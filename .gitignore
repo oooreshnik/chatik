@@ -1,0 +1,35 @@
+# Safety baseline — review before first import
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.log
+node_modules/
+dist/
+build/
+release/
+release-*/
+.venv/
+__pycache__/
+.pytest_cache/
+coverage/
+.cache/
+.DS_Store
+Thumbs.db
+# Ignore actual credentials, signed releases, profiles and data via reviewed local paths.
+secrets/
+credentials/
+userData/
+data/
