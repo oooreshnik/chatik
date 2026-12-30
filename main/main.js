@@ -225,7 +225,7 @@ handle('app:compact',(_,on)=>{
   fullBounds={bounds:win.getNormalBounds(),maximized:win.isMaximized()}
   const area=screen.getDisplayMatching(win.getBounds()).workArea
   if(fullBounds.maximized)win.unmaximize()
-  win.setMinimumSize(390,540)
+  win.setMinimumSize(360,540)
   const width=Math.min(472,area.width),height=Math.min(900,area.height)
   win.setBounds({x:area.x+area.width-width,y:area.y+Math.round((area.height-height)/2),width,height})
  }else if(!on&&fullBounds){

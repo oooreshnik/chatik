@@ -1,6 +1,15 @@
 import {mountDispatcher} from './command-dispatcher.mjs'
 import {mascotMark,normalizeIdentity} from './profile-identity.mjs'
-export function commandProfileMark(profile){try{const identity=normalizeIdentity(profile?.identity,{legacy:true});if(!identity)return null;const mark=mascotMark(identity,{size:35});mark.dataset.mascot=identity.mascot;mark.setAttribute('aria-hidden','true');return mark}catch{return null}}
+export function commandProfileMark(profile){
+ try{
+  const identity=normalizeIdentity(profile?.identity,{legacy:true})
+  if(!identity)return null
+  const mark=mascotMark(identity,{size:profile.current?132:35})
+  mark.dataset.mascot=identity.mascot
+  mark.setAttribute('aria-hidden','true')
+  return mark
+ }catch{return null}
+}
 import {mountNotificationCenter} from './notification-center.mjs'
 const text={thinking:'Думает',reading:'Читает',editing:'Редактирует',checking:'Проверяет',tool:'Инструмент',approval:'Ждёт подтверждения',responding:'Отвечает',completed:'Завершено',cancelled:'Остановлено',error:'Ошибка','waiting-quota':'Ждёт лимит (восстановление)','limit-stop':'Остановлено лимитом',unknown:'Не подтверждено'}
 const num=v=>v==null?'Нет данных':new Intl.NumberFormat('ru-RU').format(v),duration=v=>v==null?'Нет данных':Math.round(v/1000)+' с'

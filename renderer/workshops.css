@@ -29,7 +29,16 @@
 .ws-options,.ws-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ws-tools button,.mode-router-hint button{padding:8px 12px;border:1px solid var(--line);border-radius:11px;line-height:1.25;font-size:13px;font-weight:700;color:var(--ink);white-space:normal}
 .ws-tools button:hover,.ws-options button[aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent)}
-.ws-actions{margin-top:auto}
+.ws-actions{margin-top:4px}
+.ws-tools .ws-advanced summary{padding:0;min-height:36px;color:var(--accent);font-weight:700}
+.ws-tools .ws-advanced summary::after{content:'⌄'}
+.ws-tools .ws-advanced[open] summary::after{transform:rotate(180deg)}
+.ws-partners{display:grid;gap:9px;min-width:0;margin:0;padding:10px 0 0;border:none;border-top:1px solid var(--line)}
+.ws-partners legend{color:var(--muted);font-size:13px;font-weight:650;padding:0 10px 0 0}
+.ws-partners label{display:grid;grid-template-columns:20px minmax(0,1fr);gap:4px 8px;cursor:pointer;line-height:1.4}
+.ws-partners input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:1px 0}
+.ws-partners small{grid-column:2;color:var(--muted);font-size:12px}
+.ws-partners textarea{min-width:0;width:100%;min-height:82px;padding:9px;border-radius:10px;background:var(--base);color:var(--ink);border:1px solid var(--line);resize:vertical}
 body .ws-actions .ws-apply,.mode-router-hint button:first-of-type{background:var(--accent);color:var(--base);font-weight:850}
 .ws-actions .ws-apply{margin-left:auto}
 .ws-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
@@ -151,3 +160,9 @@ body.compact22 .mode-router-hint button{min-height:34px}
 @media(prefers-reduced-motion:reduce){.inspect-stage img{will-change:auto}}
 
 .ws-static-hero{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+#modeCatalogPage .mc-symbol{display:grid;place-items:center;flex:none;width:64px;height:64px;border-radius:20px;background:#103243}
+#modeCatalogPage .mc-symbol svg{width:86%!important;height:86%!important}
+@media(max-width:540px){
+ #modeCatalogPage.mc-page{width:100vw!important;max-width:100vw!important}
+ #modeCatalogPage .mc-category{min-height:36px}
+}

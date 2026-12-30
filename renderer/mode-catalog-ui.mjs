@@ -1,3 +1,4 @@
+import {categoryArt} from './category-art.mjs'
 import {createModeHeroes} from './mode-heroes.mjs'
 // 1.9.3.6 visual catalog. Future workspaces are descriptive cards, never an execution path.
 import catalog from '../main/mode-catalog.js'
@@ -111,6 +112,8 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
   card.append(openButton,favorite)
   return card
  }
+ const icons=new Map()
+ function releaseIcons(){for(const item of icons.values())item?.destroy();icons.clear()}
  function render(){
   if(!page.open)return
   heroes.reset();readFavorites();renderControls();grid.replaceChildren();detail.replaceChildren();detail.hidden=true;grid.hidden=false
@@ -121,6 +124,9 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
   for(const cat of catalog.categories){
    const rows=shown.filter(m=>m.category===cat.id);if(!rows.length)continue
    const section=el('section','mc-group'),heading=el('header','mc-group-head');heading.append(el('h3','',cat.label),el('span','mc-group-count',String(rows.length)))
+   if(!icons.has(cat.id))icons.set(cat.id,categoryArt(cat.id))
+   const art=icons.get(cat.id)
+   if(art){heading.prepend(art.host);heading.onpointerenter=art.play}
    const list=el('div','mc-grid');for(const mode of rows)list.append(card(mode));section.append(heading,list);grid.append(section)
   }
  }
@@ -153,7 +159,8 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
   category='all';filter='all';detailId=null;search.value='';catalog=null;readFavorites()
   count.textContent='';page.showModal();button.setAttribute('aria-expanded','true');grid.replaceChildren(el('p','mc-empty','Загружаем каталог…'));renderControls();search.focus();void refresh()
  }
- function close(){heroes.reset();if(page.open)page.close()}
+ page.addEventListener('close',releaseIcons)
+ function close(){releaseIcons();heroes.reset();if(page.open)page.close()}
  function clear(){heroes.destroy();++epoch;catalog=null;detailId=null;favorites.clear();favoriteKey=null;close();grid.replaceChildren();detail.replaceChildren();if(button.onclick===open)button.onclick=null;page.remove()}
  button.onclick=open
  search.oninput=()=>{detailId=null;render();body.scrollTop=0}
