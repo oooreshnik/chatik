@@ -39,7 +39,7 @@ dialog img{display:block;cursor:zoom-out;max-height:98vh;max-width:98vw}
 dialog button{position:fixed;top:10px;right:10px;background:#082732;border:1px solid var(--mint)}
 @media(max-width:800px){main{grid-template-columns:100%}header{margin-bottom:20px;padding:14px 0}nav{display:flex;overflow:auto;padding:5px}nav button{flex:none}nav span{display:none}p{margin-bottom:14px}.row{gap:6px}footer{margin-top:16px}}
 </style>
-<header><b><img src="renderer/bird.svg" alt="">Чатик</b><small>Windows · 2.3.0-preview.1</small></header>
+<header><b><img src="renderer/bird.svg" alt="">Чатик</b><small>Windows · 2.3.0-preview.2</small></header>
 <main>
 <section>
 <em>ОБЗОР ИЗМЕНЕНИЙ</em>
@@ -57,6 +57,8 @@ dialog button{position:fixed;top:10px;right:10px;background:#082732;border:1px s
 <dialog aria-label="Просмотр снимка"><img alt=""><button>Закрыть ×</button></dialog>
 <script>
 const rows=[
+ ['office23/sheet','Чатик Офис','План и фактические расходы. Справа открыта таблица с формулами и диаграммой выбранного диапазона, слева доступен чат.'],
+ ['office23/narrow','Таблицы на 360 px','Проверка после экспорта и повторного импорта XLSX. Итог пересчитан после изменения строки «Дизайн».'],
  ['brief','Общий бриф','Для сайта выбрана дополнительная задача по дизайну. Описание можно изменить до вставки в чат.'],
  ['quote','Вопрос по тексту','Выделите фрагмент в превью и нажмите правую кнопку мыши. Чатик добавит цитату и ссылку в черновик.'],
  ['profiles','Командный центр','Маскот Orbit выбран для текущего профиля. Показатели расположены отдельно под именем.'],
@@ -77,7 +79,7 @@ function show(i,before=false){
  Array.from(toggle.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===Number(!before)))
  find('#screen').textContent=name
  img.alt=name+(before?' · 2.2':' · 2.3 Preview')
- img.src='qa/'+(before?'before23':'after23')+'/'+file+'.jpg'
+ img.src='qa/'+(file.startsWith('office23/')?'':before?'before23/':'after23/')+file+'.jpg'
  find('figcaption').textContent=before?'Исходный интерфейс 2.2.0 · '+({compact:'390 × 800',dark:'360 × 800',narrow:'360 × 800',catalog:'1280 × 820'}[file]||'1575 × 793')+'. Для сравнения выберите «После».':caption
 }
 rows.forEach(([,name],i)=>{

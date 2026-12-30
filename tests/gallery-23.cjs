@@ -32,7 +32,7 @@ app.whenReady().then(async()=>{
    }
    return count
   })()`)
-  assert.equal(count,15)
+  assert.equal(count,17)
   console.log('PASS',width,count)
  }
  app.exit(0)
