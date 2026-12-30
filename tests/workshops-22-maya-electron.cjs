@@ -48,8 +48,8 @@ async function run(){
  await until('!document.querySelector(".layout").hidden&&document.querySelector("#startup").hidden&&!document.querySelector(".layout").inert','fixture licensed',35000)
  if(process.env.QA23)console.log('fixture ready')
  await until('!document.querySelector("#mainCodexAction").hidden','local entry');await click('#mainCodexAction');await wait(180);if(await q('!!document.querySelector("dialog[open] #decisionOK")'))await click('#decisionOK');await until('!document.querySelector("#assistantLiveButton").hidden','local Codex ready')
- const scenario=process.env.QA23 ? './review-23.cjs' : './workshops-22-maya-scenario.cjs'
- await require(scenario)({win,q,click,until,wait,ok,repo,packed})
+ const scenario=process.env.QA23==='office'?'./office-23.cjs':process.env.QA23?'./review-23.cjs':'./workshops-22-maya-scenario.cjs'
+ await require(scenario)({win,q,click,until,wait,ok,repo,packed,home})
 }
 app.on('browser-window-created',(_,w)=>{if(win)return;win=w;win.webContents.on('console-message',(_,level,msg)=>{if(level>=2)console.log(msg.slice(0,170))});win.hide();win.webContents.setBackgroundThrottling(false);win.webContents.once('did-finish-load',()=>{run().then(()=>finish(0),e=>finish(1,e))})});
 app.whenReady().then(()=>session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}))).catch(e=>finish(1,e));

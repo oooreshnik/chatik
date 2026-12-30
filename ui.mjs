@@ -419,6 +419,7 @@ function positionInput(chat){
 }
 const flow=follow($('talk'),$('messages'),$('bottom'))
 import {mountWorkshop} from './renderer/workshops.mjs'
+import {mountOffice} from './renderer/office.mjs'
 import {imageInspector} from './renderer/image-inspector.mjs'
 imageInspector($('attachmentImageDialog'),$('attachmentImageFull'))
 const workshop=mountWorkshop({host:$('workshop22'),call,notify,
@@ -452,7 +453,37 @@ $('compactRail').onclick=()=>setCompactDrawer(!document.body.classList.contains(
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#rail,#compactRail,.railMenu'))setCompactDrawer(false)})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer22'))setCompactDrawer(false,true)})
 function syncAmbienceScope(){workshop.sync();ambience.selectChat((mode==='code'||together)&&current?.id&&db?.root&&current.root===db.root?{chatId:current.id,root:db.root}:null);gameStudio?.select(gameStudioAllowed()&&selectedWorkMode(current)==='game'&&current.root===db.root);liveWork?.select(liveWorkScope(),current?.liveWork||[],current?.messages||[]);syncSubagents()}
+const officeScope=()=>state&&!liveWorkLocked&&!lightMode()&&!db?.room?.enabled&&current?.id&&current.root===db?.root&&!current.internalMode?compactScope():''
+const office=mountOffice({host:$('design'),scope:officeScope,notify,decide,
+ leave:()=>{together=false;view('code')},
+ reply:()=>{
+  const m=current?.messages?.at(-1)
+  return !working&&m?.role==='assistant'&&!m.detachedFrom&&!m.error&&!m.cancelled?m.text:null
+ },
+ insert:text=>{
+  if(!officeScope()||working||opBusy||inFlight||queue.length){notify('Дождитесь завершения задачи.');return false}
+  const input=$('prompt'),draft=input.value+(input.value?'\n\n':'')+text
+  if(draft.length>(input.maxLength>0?input.maxLength:100000)){notify('Не хватает места в черновике.');return false}
+  input.value=draft;input.dispatchEvent(new Event('input',{bubbles:true}))
+  if(!together)view('code')
+  input.focus();return true
+ }
+})
+$('openOffice').onclick=async()=>{
+ if(!state||liveWorkLocked||lightMode()||db?.room?.enabled||current?.internalMode)return notify('Таблицы доступны в обычном локальном чате Pro.')
+ if(!current?.id){
+  if(hasDraft())return notify('Сначала откройте чат, чтобы сохранить черновик.')
+  if(!await createChatForMode('code'))return
+ }
+ if(!officeScope())return
+ if($('toast').classList.contains('intro-toast'))$('toast').hidden=true
+ setCompactDrawer(false)
+ together=!document.body.classList.contains('compact22')
+ view('design');treeOpen(false);office.open()
+}
 function view(id){
+ if(id!=='code'||!together)office.close()
+ else office.sync()
  if(lightMode()&&id==='browser')return
  if(document.body.classList.contains('compact22')){if(compactPriorView&&id!=='code')compactPriorView.changed=true;together=false;splitWorkspace?.close({focus:false})}
  if(splitWorkspace?.active()&&(id!=='code'||together))splitWorkspace.close({focus:false})
@@ -1249,6 +1280,7 @@ api.event(e=>{
   if(e.folder===db.root){desk.reload();refresh()}
   asks=asks.filter(x=>x.folder!==e.folder);ask();if($('studio').open&&hubPage==='Задачи'&&$('hubTabs').childNodes.length)hub('Задачи');return}
  if(e.kind==='locked'){
+  office.clear()
   liveWorkLocked=true;workshop.reset();splitWorkspace?.clear();voiceDraftFeedback.clear();liveWork?.clear();subagents.clear();activeProjectsUI?.clear();modeCatalogUI?.clear();modeRouter?.clear();geminiTTS.clear();clearApprovals();autoApplied.clear()
   routeStatus.reset();clearInterval(regionTimer)
   commandCenter?.clear();cloudChat?.clear();localAlarm?.clear();$('alarmOpen').hidden=true;$('cloudChat').hidden=true;$('commandCenter').hidden=true;plannerPanel?.dispose();plannerPanel=null;plannerListener=null;if($('plannerPanel').open)$('plannerPanel').close();workflowPanel?.dispose();workflowPanel=null;workflowListener=null;if($('workflowPanel').open)$('workflowPanel').close();recoveryPanel?.clear();clearTimeout(recoveryViewTimer)
@@ -2372,6 +2404,7 @@ function syncContext(){
  $('reviewLast').hidden=!current?.messages.some(m=>m.key)
 }
 function busyUI(){
+ office.sync()
  desk.syncVisualFeedback?.()
  localTTS.sync();geminiTTS.sync();modeRouter?.refresh()
   headerProvider?.sync()

@@ -244,7 +244,7 @@ handle('app:compact',(_,on)=>{
  }
  return !!fullBounds
 })
-handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: CONFIG.displayVersion || require('../package.json').build?.buildVersion || require('../package.json').version }));
+handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: require('../package.json').version || CONFIG.displayVersion }));
 handle('settings:get', () => {
   const s=loadSettings();
   return {hasLicenseKey:!!s.licenseKey,hasDolphinToken:false,loginBrowser:'nest',backendUrl:s.backendUrl};
