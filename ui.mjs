@@ -369,7 +369,13 @@ async function commitVisualFeedback({scope,rel,hash,bytes,draft}){
  if(!sameVisualFeedbackScope(scope)||!canVisualFeedbackDraft()||typeof attachment!=='string'||!attachment.startsWith('.chatik-attachments/'))return false
  addFiles([attachment]);const input=$('prompt');input.value+=(input.value?'\n\n':'')+draft;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();return true
 }
-const desk=createEditor({$,el,btn,icon,call,notify,view,treeOpen,root:()=>db.root,attach:addFiles,refresh,visualFeedback:{scope:visualFeedbackScope,canDraft:canVisualFeedbackDraft,commit:commitVisualFeedback}})
+function quoteScope(){
+ if(!current?.id||current.root!==db?.root||artifactScope?.chatId!==current.id||artifactScope.root!==db.root)return null
+ return JSON.stringify([db.workProfile?.id||'primary',db.root,current.id,artifactScope.epoch])
+}
+const desk=createEditor({$,el,btn,icon,call,notify,view,treeOpen,root:()=>db.root,attach:addFiles,refresh,
+ quote:{scope:quoteScope,listen:api.onPreviewSelection,available:()=>!working&&!opBusy&&!inFlight&&!queue.length&&!liveWorkLocked&&!db.room?.enabled},
+ visualFeedback:{scope:visualFeedbackScope,canDraft:canVisualFeedbackDraft,commit:commitVisualFeedback}})
 document.body.classList.toggle('windowsOverlay',!!api.windowsOverlay)
 let settingsThemes=null
 function theme(){

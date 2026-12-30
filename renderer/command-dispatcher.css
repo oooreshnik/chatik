@@ -58,3 +58,4 @@
 .ccd-profile-card .ccd-current .ccd-mark.ccd-profile-mascot{width:min(100%,140px);height:auto;aspect-ratio:1;background:radial-gradient(closest-side,var(--tint),transparent);border:none;box-shadow:none;padding:0}
 .ccd-profile-head.ccd-current .ccd-state{justify-self:center;white-space:normal}
 .ccd-profile-head.ccd-current .ccd-profile-title{max-width:100%;overflow-wrap:anywhere}
+.ccd-profile-grid>.ccd-profile-card:only-child{grid-column:1/-1}

@@ -185,6 +185,15 @@ function createWindow() {
   mainWin.webContents.on('will-navigate',e=>e.preventDefault())
   // Preview scripts are confined to an opaque sandbox frame; never permit that frame to navigate to a local file or a website.
   const previewURL=require('node:url').pathToFileURL(path.join(ROOT,'renderer','preview-shell.html')).href
+  // Chromium supplies the selection even for script-free opaque srcdoc previews.
+  const contents=mainWin.webContents
+  contents.on('context-menu',(event,params)=>{
+    const {frame,selectionText,x,y}=params
+    if(!isAuthorized()||contents.getURL()!==entryURL||!frame||frame.parent!==contents.mainFrame||
+       !['about:srcdoc',previewURL].includes(frame.url.split('#')[0])||
+       !/^preview-[a-f0-9-]{36}$/.test(frame.name)||params.isEditable||!selectionText?.trim())return
+    contents.send('preview:selection',{name:frame.name,text:selectionText.slice(0,4001),x,y})
+  })
   mainWin.webContents.on('will-frame-navigate',e=>{
     const url=typeof e.url==='string'?e.url:'',base=url.split('#',1)[0]
     if(e.isMainFrame||!['about:blank','about:srcdoc',previewURL].includes(base))e.preventDefault()
