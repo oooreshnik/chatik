@@ -1,12 +1,12 @@
 // Explicit profile actions. No account credentials or secrets are shown.
 import {mountProfileIdentity,mascotMark} from './profile-identity.mjs'
 import {runNewProfileOnboarding} from './pro-onboarding.mjs'
-export function workingProfilesUI({call,notify,error,decide,getState,onName=()=>{},onProfile=()=>{},onboarding}){
+export function workingProfilesUI({call,notify,error,decide,getState,onName=()=>{},onProfile=()=>{},onboarding,beforeCreate=async()=>true}){
  const el=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
  const button=(text,action,cls='')=>{const b=el('button',cls,text);b.type='button';b.onclick=async()=>{b.disabled=true;try{await action()}catch(e){notify(error(e))}finally{if(b.isConnected)b.disabled=false}};return b}
  let modal
  const editor=mountProfileIdentity({call,notify,getState:async()=>({...await call('list',{}),plan:'pro'}),onSaved:profile=>onProfile(profile),onClosed:()=>open().catch(e=>notify(error(e)))})
- async function create(){if(!onboarding)throw Error('Настройка профиля недоступна.');modal?.close();const ok=await runNewProfileOnboarding(onboarding);if(ok)notify('Рабочий профиль создан. Вход в его аккаунт выполняется отдельно.');return ok}
+ async function create(){if(!onboarding)throw Error('Настройка профиля недоступна.');modal?.close();if(!await beforeCreate())return false;const ok=await runNewProfileOnboarding(onboarding);if(ok)notify('Рабочий профиль создан. Вход в его аккаунт выполняется отдельно.');return ok}
  async function edit(profile=null){modal?.close();try{if(!profile){await create();await open();return}await editor.openEditor({profile})}catch(e){notify(error(e));await open()}}
  async function open(){
   if(modal?.isConnected)modal.remove()

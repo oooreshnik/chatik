@@ -1740,7 +1740,7 @@ $('workflowOpen').onclick=async()=>{
   workflowPanel.show()
  }catch(e){notify(error(e))}
 }
-const workProfilePanel=workingProfilesUI({onboarding:(op,args)=>api.proOnboarding(op,args),call:(op,args)=>api.workingProfiles(op,args),notify,error,decide,getState:()=>state,onName:name=>{if(db?.workProfile)db.workProfile.name=name;$('workProfileLabel').textContent=name},onProfile:profile=>{if(db?.workProfile?.id===profile.id){db.workProfile={...db.workProfile,name:profile.name,identity:profile.identity||null};renderProfilePresentation(db.workProfile)}}})
+const workProfilePanel=workingProfilesUI({beforeCreate:prepareCodexForProfile,onboarding:(op,args)=>api.proOnboarding(op,args),call:(op,args)=>api.workingProfiles(op,args),notify,error,decide,getState:()=>state,onName:name=>{if(db?.workProfile)db.workProfile.name=name;$('workProfileLabel').textContent=name},onProfile:profile=>{if(db?.workProfile?.id===profile.id){db.workProfile={...db.workProfile,name:profile.name,identity:profile.identity||null};renderProfilePresentation(db.workProfile)}}})
 $('manageWorkProfiles').onclick=()=>{$('settings').close();workProfilePanel.open().catch(e=>notify(error(e)))}
 $('closeSettings').onclick=()=>$('settings').close()
 $('reset').onclick=async()=>{
@@ -1896,7 +1896,7 @@ gate(async session=>{
  $('mainCodexAction').onclick=()=>{
   if(!state.localTest)return toggleLocalMode()
   if(!codexInfo||codexInfo.canInstall===false)return checkCodex()
-  if(!codexInfo.installed){openCodex();return}
+  if(!codexInfo.installed){showSettingsDialog('account');$('codexCard').scrollIntoView({block:'center'});void codexAction(true);return}
   if(codexInfo.signed){openCodex();return}
   openCodex();codexAction(false,false)
  }
@@ -1927,7 +1927,7 @@ gate(async session=>{
  // Test build starts on main screen; protected mode remains mandatory until explicit opt-in.
  resumeLocal()
 })
-let localToggleBusy=false
+let localToggleBusy=false,codexSetupOffered=false,codexProgressMessage=''
 function drawMainCodex(message){
  liveWork?.select(liveWorkScope(),current?.liveWork||[],current?.messages||[])
  gameStudio?.select(gameStudioAllowed()&&selectedWorkMode(current)==='game'&&current.root===db.root)
@@ -1957,8 +1957,8 @@ function drawMainCodex(message){
   $('mainCodexHint').textContent=message||'Включите локальный режим для Codex в обычном интерфейсе. Изоляция WSL не обязательна, но прокси обязателен. Черновики не переносятся автоматически.'
   primary.textContent='Включить локальный режим'
  }else{
-  $('mainCodexStatus').textContent=codexBusy?'Подключение Codex…':!codexInfo?'Проверяю Codex CLI…':!codexInfo.installed?(codexInfo.reason==='missing'?'Codex CLI не найден':'Проверка CLI не пройдена'):codexInfo.signed?'Codex подключён':'Требуется вход в Codex'
-  $('mainCodexHint').textContent=message||codexInfo?.message||(codexInfo?.signed?'Аккаунт Codex · модели и рассуждение из CLI.':'Войдите в Codex для этого профиля через браузер или по коду устройства.')
+  $('mainCodexStatus').textContent=codexBusy?'Подключение Codex…':!codexInfo?'Проверяю Codex CLI…':!codexInfo.installed?(codexInfo.reason==='missing'?'Codex CLI не найден':'Проверка CLI не пройдена'):codexInfo.signed?'Codex подключён':'Войдите в Codex CLI'
+  $('mainCodexHint').textContent=message||codexProgressMessage||codexInfo?.message||(codexInfo?.signed?'Аккаунт Codex · модели и рассуждение из CLI.':'Войдите в Codex для этого профиля через браузер или по коду устройства.')
   primary.textContent=!codexInfo?'Проверить':codexInfo.canInstall===false?'Повторить':!codexInfo.installed?'Настроить Codex CLI':codexInfo.signed?'Аккаунт / сменить':'Войти через браузер'
  }
 }
@@ -1980,7 +1980,7 @@ async function toggleLocalMode(){
    $('authStatus').textContent='Локальный режим · Codex через штатный прокси. WSL-изоляция не используется.'
    $('cli').textContent='';if(!working)$('send').title='Отправить Codex'
    if($('settings').open)$('settings').close()
-   checkCodex()
+   checkCodex({prepare:true})
   }else shieldUI()
  }catch(e){modeError=error(e);notify(modeError)}
  finally{localToggleBusy=false;drawMainCodex(modeError)}
@@ -1990,7 +1990,7 @@ function resumeLocal(){
  shieldUI()
  db.roomDefault=false
  if(db.room)db.room.enabled=false
- if(isCodex())checkCodex()
+ if(isCodex())checkCodex({prepare:true})
  else checkAuth()
  if(!state.localTest)api.claudeCheck().then(r=>$('cli').textContent=r.ok?r.out:'Нет Claude Code').catch(()=>$('cli').textContent='CLI не найден')
 }
@@ -2653,8 +2653,29 @@ function drawCodex(message){
  drawMainCodex(message)
 }
 let codexStatusPending
-function checkCodex(){
- return codexStatusPending=readCodexStatus()
+function checkCodex({prepare=false}={}){
+ const pending=codexStatusPending=readCodexStatus()
+ if(prepare)void pending.then(()=>{
+  if(!state?.localTest||codexBusy||codexSetupOffered||codexInfo?.installed||codexInfo?.canInstall!==true||codexInfo?.reason!=='missing'||document.querySelector('dialog[open]'))return
+  codexSetupOffered=true
+  showSettingsDialog('account')
+  void codexAction(true)
+ })
+ return pending
+}
+async function prepareCodexForProfile(){
+ // Protected mode must remain available, without starting local CLI or changing the route.
+ if(!state?.localTest)return true
+ if(codexBusy){notify('Дождитесь подготовки Codex CLI.');return false}
+ await checkCodex()
+ if(codexInfo?.installed)return true
+ if(codexInfo?.canInstall!==true){notify(codexInfo?.message||'Проверьте Codex CLI.');return false}
+ codexSetupOffered=true
+ showSettingsDialog('account')
+ await codexAction(true)
+ if(codexInfo?.installed){if($('settings').open)$('settings').close();return true}
+ notify('Сначала завершите установку Codex CLI. Профиль ещё не создан.')
+ return false
 }
 async function readCodexStatus(){
  if(shieldUI())return
@@ -2687,6 +2708,8 @@ function codexProgress(data){
   return
  }
  if(Number.isFinite(data.percent)){
+  codexProgressMessage=data.percent<100?'Скачивание Codex CLI · '+data.percent+'%':'Проверка SHA-512 и распаковка…'
+  $('mainCodexHint').textContent=codexProgressMessage
   $('codexProgress').hidden=false
   $('codexProgress').value=data.percent
   $('codexStatus').textContent=data.percent<100?'Скачиваю Codex CLI · '+data.percent+'%':'Проверяю SHA-512 и распаковываю…'
@@ -2702,11 +2725,13 @@ async function codexAction(install,device=false){
 
  if(codexBusy)return
  if(install&&(!codexInfo||codexInfo.installed||codexInfo.canInstall===false))return checkCodex()
+ if(install)codexSetupOffered=true
  if(install&&!await decide('Установить Codex CLI?','Скачать официальный Codex CLI 0.180.0 с registry.npmjs.org в общую папку программ Чатика? Понадобится около 700 МБ свободного места. Вход останется отдельным для каждого профиля. Системный PATH не изменится.','Скачать и установить','download'))return
  if(!install&&codexInfo?.signed&&!await decide('Сменить аккаунт Codex?','Заменить текущий вход Codex в NestDesk после подтверждения в браузере?','Сменить','replace'))return
  if(codexBusy||!state?.localTest)return
  codexBusy=true;const seq=++codexRead;clearCodexLimits();codexModels=[];resetCodexModels()
  clearCode()
+ codexProgressMessage=''
  drawCodex(install?'Подключаюсь к npm…':'Открываю привязанный профиль браузера…')
  let message
  try{
@@ -2718,7 +2743,7 @@ async function codexAction(install,device=false){
   else if(!install)message=result.message||'Вход пока не подтверждён. Повторите проверку или выберите вход по коду.'
   if(seq===codexRead&&!$('settings').open)notify(message||(install?'Codex CLI готов':'Вход в Codex выполнен'))
  }catch(e){message=error(e);if(!install&&seq===codexRead&&codexInfo?.signed)codexInfo=null;if(seq===codexRead&&!$('settings').open)notify(message)}
- finally{clearCode();codexBusy=false;drawCodex(message);pollCodexLimits()}
+ finally{clearCode();codexProgressMessage='';codexBusy=false;drawCodex(message);pollCodexLimits()}
 }
 $('codexManage').onclick=openCodex
 $('codexCheck').onclick=checkCodex
