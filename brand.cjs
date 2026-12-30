@@ -36,7 +36,8 @@ if(require.main===module)render()
 module.exports=async function brand(context){
  if(context.electronPlatformName!=='win32')return
  const R=await import('resedit')
- const file=path.join(context.appOutDir,'Чатик.exe')
+ const name=context.packager.appInfo.productFilename
+ const file=path.join(context.appOutDir,name+'.exe')
  const exe=R.NtExecutable.from(fs.readFileSync(file))
  const res=R.NtExecutableResource.from(exe)
  const images=R.Data.IconFile.from(fs.readFileSync(ico)).icons.map(x=>x.data)
@@ -49,7 +50,7 @@ module.exports=async function brand(context){
  if(v.length!==4||v.some(x=>!Number.isInteger(x)||x<0||x>65535))throw Error('Invalid Windows version')
  vi.setFileVersion(...v,1033)
  vi.setProductVersion(...v,1033)
- vi.setStringValues({lang:1033,codepage:1200},{FileDescription:'Чатик',ProductName:'Чатик',CompanyName:'Чатик',InternalName:'Чатик',OriginalFilename:'Чатик.exe'})
+ vi.setStringValues({lang:1033,codepage:1200},{FileDescription:name,ProductName:name,CompanyName:'Чатик',InternalName:name,OriginalFilename:name+'.exe'})
  vi.outputToResourceEntries(res.entries)
  res.outputResource(exe)
  fs.writeFileSync(file,Buffer.from(exe.generate()))

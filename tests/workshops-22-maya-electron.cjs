@@ -7,6 +7,10 @@ const base=packed?path.join(repo,manifest.build.directories.output,'win-unpacked
 const home=fs.mkdtempSync(path.join(fs.realpathSync.native(app.getPath('temp')),'chatik22-maya-workshop-full-')),project=path.join(home,'NestDesk Projects');
 fs.mkdirSync(project);const other=path.join(home,'Fixture Second Project');fs.mkdirSync(other);let chooseFolder=other;dialog.showOpenDialog=async()=>({canceled:false,filePaths:[chooseFolder]});fs.mkdirSync(path.join(home,'sessionData'));app.setPath('userData',home);app.setPath('documents',home);app.setPath('sessionData',path.join(home,'sessionData'));
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');
+if(process.env.QA23){
+ app.commandLine.appendSwitch('force-prefers-reduced-motion')
+ app.commandLine.appendSwitch('force-device-scale-factor','1')
+}
 const gallery=process.env.CHECK_GALLERY==='1',galleryPath=process.env.CHATIK_GALLERY_FIXTURE||'';
 if(gallery&&!galleryPath)throw Error('Set CHATIK_GALLERY_FIXTURE to an authorized local gallery HTML fixture.');
 if(gallery)fs.copyFileSync(galleryPath,path.join(project,'gallery.html'));else fs.writeFileSync(path.join(project,'gallery.html'),'<html><body><h1>Local preview fixture</h1></body></html>');
@@ -28,6 +32,7 @@ let win,done=false,checks=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function finish(code,error){if(done)return;done=true;fs.writeFileSync(path.join(home,'result.json'),JSON.stringify({passed:!code,checks,error:error?.stack},null,2));if(error)console.error(error);console.log(home);process.exit(code)}
 const ok=(cond,label)=>{assert(cond,label);checks.push(label);console.log('PASS '+label)}
 async function run(){
+ if(process.env.QA23)console.log('renderer loaded')
  const q=s=>win.webContents.executeJavaScript(s),click=s=>q('document.querySelector('+JSON.stringify(s)+').click()')
  const until=async(s,label,time=20000)=>{const end=Date.now()+time*3;while(Date.now()<end){if(await q(s))return;await wait(80)}throw Error('timeout '+label+' '+JSON.stringify(await q('({text:document.querySelector("#toast")?.textContent,dialog:document.querySelector("dialog[open]")?.textContent?.slice(0,200)})')))}
  const sendPrompt=async text=>{
@@ -41,8 +46,10 @@ async function run(){
  const create=()=>q('[...document.querySelectorAll(".ccd button")].find(x=>x.textContent.includes("Создать профиль")).click()')
  const profileList=()=>q('window.nest.workingProfiles("list",{}).then(x=>x.profiles)')
  await until('!document.querySelector(".layout").hidden&&document.querySelector("#startup").hidden&&!document.querySelector(".layout").inert','fixture licensed',35000)
+ if(process.env.QA23)console.log('fixture ready')
  await until('!document.querySelector("#mainCodexAction").hidden','local entry');await click('#mainCodexAction');await wait(180);if(await q('!!document.querySelector("dialog[open] #decisionOK")'))await click('#decisionOK');await until('!document.querySelector("#assistantLiveButton").hidden','local Codex ready')
- await require('./workshops-22-maya-scenario.cjs')({win,q,click,until,wait,ok,repo,packed})
+ const scenario=process.env.QA23 ? './review-23.cjs' : './workshops-22-maya-scenario.cjs'
+ await require(scenario)({win,q,click,until,wait,ok,repo,packed})
 }
 app.on('browser-window-created',(_,w)=>{if(win)return;win=w;win.webContents.on('console-message',(_,level,msg)=>{if(level>=2)console.log(msg.slice(0,170))});win.hide();win.webContents.setBackgroundThrottling(false);win.webContents.once('did-finish-load',()=>{run().then(()=>finish(0),e=>finish(1,e))})});
 app.whenReady().then(()=>session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}))).catch(e=>finish(1,e));
