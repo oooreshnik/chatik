@@ -93,9 +93,10 @@ function registry(base,{now=Date.now,alive=pid=>{try{process.kill(pid,0);return 
    required(isId(id)&&id!==PRIMARY&&!profiles.some(p=>p.id===id),'Этот профиль уже существует.')
    let routeBinding
    if(a.routeBinding){
-    const {id:slot,country}=a.routeBinding
+    const {id:slot,country,region_policy}=a.routeBinding
+    required(require('./route').policy(region_policy),'Invalid route policy')
     required(isId(slot)&&slot!==PRIMARY&&require('./proxy-connection-check').country(country)&&!profiles.some(p=>p.routeBinding?.id===slot),'Маршрут уже назначен или недоступен.')
-    routeBinding={id:slot,country}
+    routeBinding={id:slot,country,...(region_policy==='flexible'?{region_policy}:{})}
    }
    const p={id,name:name(a.name),...(routeBinding?{routeBinding}:{}),...(provider?{desiredProvider:provider}:{}),status:'active',createdAt:now(),...(identity?{identity}:{})}
    profileDir(p.id,{create:true});profiles.push(p);save(profiles);return publicProfile(p)

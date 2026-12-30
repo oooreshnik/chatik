@@ -4,9 +4,15 @@
 // the raw result to the renderer or include it in a log.
 const net=require('node:net'),route=require('./route')
 const ENDPOINT='https://ipinfo.io/json',MAX=32768
+// Retain the existing route-pin schema validator for legacy callers. Actual
+// GeoIP proof and the creation wizard use the stricter country list.
+const {country:geoCountry}=require('./geo-country')
 const country=v=>typeof v==='string'&&/^[A-Z]{2}$/.test(v)&&v!=='ZZ'&&v!=='XX'?v:null
 const errors=Object.freeze({
  'not-configured':'Сервер не подтвердил корректное назначение прокси. Обновите подписку или обратитесь в поддержку.',
+ 'provider-auth-required':'Сервер сообщил о проблеме авторизации прокси у провайдера. Повторите проверку назначения или обратитесь к администратору.',
+ 'provider-region-mismatch':'Сервер сообщил о несовпадении региона у провайдера. Повторите проверку назначения или обратитесь к администратору.',
+ 'proxy-auth-required':'Прокси отклонил авторизацию (CONNECT HTTP 407). Профиль не создан. Повторите проверку или обратитесь к администратору; не передавайте пароль.',
  'timeout':'Время проверки истекло. Связь через назначенный прокси пока не подтверждена; можно повторить проверку.',
  'transport-error':'Не удалось установить соединение через назначенный прокси (CONNECT/TLS или сеть). Прямой выход заблокирован.',
  'verification-http':'Сервис проверки ответил ошибкой. Это не доказывает неисправность прокси; повторите позже.',
@@ -37,19 +43,45 @@ async function boundedBody(r){
  if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>MAX)throw Error('invalid')
  return raw
 }
-async function probeProxy(p,{request=route.via,timeoutMs=12000,signal=AbortSignal.timeout(timeoutMs),includeAddress=false}={}){
+async function probeProxy(p,{request=route.via,timeoutMs=12000,signal=AbortSignal.timeout(timeoutMs),includeAddress=false,allowUnknownCountry=false,endpoint=ENDPOINT}={}){
  try{route.check(p)}catch{return failure('not-configured')}
  let r
- try{r=await request(p,ENDPOINT,{signal})}catch{return failure(signal.aborted?'timeout':'transport-error')}
+ try{r=await request(p,endpoint,{signal})}catch(e){return failure(signal.aborted?'timeout':e?.code==='PROXY_AUTH_REQUIRED'?'proxy-auth-required':'transport-error',!signal.aborted&&e?.code==='PROXY_AUTH_REQUIRED'?407:undefined)}
  if(signal.aborted)return failure('timeout')
  if(!Number.isInteger(r?.status)||r.status<100||r.status>599)return failure('invalid-response')
  if(r.status<200||r.status>=300){try{await r.body?.cancel?.()}catch{}return failure('verification-http',r.status)}
  let data
  try{data=JSON.parse(await boundedBody(r))}catch{return failure(signal.aborted?'timeout':'invalid-response')}
  if(signal.aborted)return failure('timeout')
- if(!data||typeof data.ip!=='string'||!net.isIP(data.ip))return failure('invalid-response')
- const observed=country(data.country)
- if(!observed)return failure('region-unconfirmed')
- return {ok:true,reason:'verified',country:observed,...(includeAddress?{address:data.ip}:{})}
+ if(!data||(endpoint!==ENDPOINT&&data.success!==true)||typeof data.ip!=='string'||!net.isIP(data.ip))return failure('invalid-response')
+ const observed=geoCountry(endpoint===ENDPOINT?data.country:data.country_code)
+ if(!observed&&!allowUnknownCountry)return failure('region-unconfirmed')
+ return {ok:true,reason:observed?'verified':'region-unconfirmed',country:observed,...(includeAddress?{address:data.ip}:{})}
 }
-module.exports={probeProxy,failure,country,ENDPOINT,MAX}
+// Flexible checks prove the same current egress through two independently
+// returned records. Neither a country nor their agreement grants provider access.
+function canonicalAddress(ip){
+ if(net.isIP(ip)===4)return ip
+ if(net.isIP(ip)!==6)return null
+ const h=new URL('https://['+ip+']').hostname,m=/^\[::ffff:([a-f0-9]+):([a-f0-9]+)\]$/.exec(h)
+ return m?m.slice(1).flatMap(v=>[parseInt(v,16)>>8,parseInt(v,16)&255]).join('.'):h
+}
+function publicAddress(ip){
+ if(net.isIP(ip)===4){
+  const [a,b,c]=ip.split('.').map(Number)
+  return a>0&&a<224&&![10,127].includes(a)&&!(a===100&&b>=64&&b<=127)&&!(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&!(a===192&&(b===168||b===0&&(c===0||c===2)||b===88&&c===99))&&!(a===198&&(b===18||b===19||b===51&&c===100))&&!(a===203&&b===0&&c===113)
+ }
+ // Only ordinary global-unicast IPv6; exclude documentation and special
+ // embedded transition ranges rather than treating them as public evidence.
+ return /^\[[23][0-9a-f]{3}:/.test(ip)&&!/^\[(2001:(?:db8|0|1|2|3|4|10|20):|2002:|3fff:)/.test(ip)
+}
+async function probeFlexible(p,options={}){
+ const shared={...options,allowUnknownCountry:true,includeAddress:true}
+ const [a,b]=await Promise.all([probeProxy(p,{...shared,endpoint:ENDPOINT}),probeProxy(p,{...shared,endpoint:'https://ipwho.is/'})])
+ if(!a.ok||!b.ok)return [a,b].find(v=>v.httpStatus===407)||(!a.ok?a:b)
+ let x,y;try{x=canonicalAddress(a.address);y=canonicalAddress(b.address)}catch{return failure('comparison-failed')}
+ if(!x||!y||x!==y||!publicAddress(x))return failure('comparison-failed')
+ const country=a.country&&a.country===b.country?a.country:null
+ return {ok:true,reason:country?'verified':'region-unconfirmed',country,...(options.includeAddress?{address:a.address}:{})}
+}
+module.exports={probeProxy,probeFlexible,failure,country,ENDPOINT,MAX}
