@@ -41,7 +41,7 @@ langs.mjs=langs.cjs=langs.js;langs.htm=langs.html
 const base=s=>s.split('/').pop()
 const local=s=>s.replaceAll('\\','/')
 const attr=s=>s?.toLowerCase().split('.').pop()
-export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attach,refresh,visualFeedback}){
+export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attach,refresh,visualFeedback,quote}){
  const projects=new Map(),theme=new Compartment()
  const binary=f=>['video','image'].includes(f?.kind)
  let tabs=[],file=null,editor,request=0,panel='edit',timer,revision=0,searchId=0
@@ -275,9 +275,33 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   previewLogs.push('['+level+'] '+message.slice(0,200));$('previewLog').textContent=previewLogs.join('\n');$('previewConsoleTitle').textContent='Консоль · '+previewLogs.length
  }
  const previewKey=(here,entry)=>here+'\n'+entry
+ let source=null
+ const ask=el('button','preview-ask','Спросить у Чатика')
+ ask.type='button';ask.popover='auto';document.body.append(ask)
+ quote?.listen?.(({name,text,x,y})=>{
+  const origin=source
+  if(!origin||frame.name!==name||!frame.getClientRects().length||!origin.valid())return
+  if(!origin.scope||origin.scope!==quote.scope())return notify('Откройте превью заново в текущем чате')
+  if(text.length>4000)return notify('Выделите до 4000 символов')
+  ask.onclick=()=>{
+   ask.hidePopover()
+   if(source!==origin||!origin.valid()||origin.scope!==quote.scope()||!quote.available())return notify('Черновик недоступен. Выделите текст ещё раз.')
+   const input=$('prompt')
+   const link=origin.entry.split('/').map(encodeURIComponent).join('/')
+   const value=input.value+(input.value?'\n\n':'')+'Источник: ['+origin.entry.replace(/[\[\]]/g,'')+'](./'+link+')\n> '+text.trim().replace(/\r?\n/g,'\n> ')+'\n\n'
+   if(value.length>(input.maxLength>0?input.maxLength:100000))return notify('Не хватает места в черновике')
+   input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));view('code');input.setSelectionRange(value.length,value.length)
+  }
+  ask.showPopover()
+  ask.style.left=Math.max(8,Math.min(x,innerWidth-ask.offsetWidth-8))+'px'
+  ask.style.top=(y+ask.offsetHeight+52<=innerHeight?y+42:Math.max(8,y-ask.offsetHeight-42))+'px'
+  ask.focus()
+ })
  function resetFrame(interactive=false){
+  source=null;ask.hidePopover();ask.onclick=null
   feedback?.clear();stopVideo();pendingPreview=null;resetPreviewLog(interactive)
   const next=frame.cloneNode(false)
+  next.name='preview-'+crypto.randomUUID()
   next.removeAttribute('src');next.removeAttribute('srcdoc');next.setAttribute('sandbox',interactive?'allow-scripts':'');next.setAttribute('referrerpolicy','no-referrer')
   frame.replaceWith(next);frame=next;fitPage()
  }
@@ -368,6 +392,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  function preview(delay=230,still=previewGuard){
   clearTimeout(timer)
   const seq=++revision,here=root(),entry=previewPath
+  const scope=quote?.scope()
   const alive=()=>{try{return seq===revision&&here===root()&&still()===true}catch{return false}}
   if(!alive())return
   feedback?.clear()
@@ -458,6 +483,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
      resetFrame();previewStatus(discovered.length?'JavaScript не запущен — нажмите «Запустить JS»':'Локальное превью · сеть отключена')
      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'+doc.documentElement.outerHTML
     }
+    source={scope,entry,valid:alive}
    }catch{if(alive()){$('previewLabel').textContent='Выберите HTML, Markdown или MP4';resetFrame();pendingHistory=null;syncPreviewNavigation();$('previewRun').hidden=true;previewStatus('Не удалось открыть локальное превью')}}
   },delay)
  }

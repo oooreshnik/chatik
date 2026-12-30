@@ -2,6 +2,7 @@ import catalog from '../main/mode-catalog.js'
 import core from '../main/workshops.js'
 import {createModeHeroes,heroPoster} from './mode-heroes.mjs'
 import {localCheck} from './workshop-tools.mjs'
+import {recommendations,composeBrief} from './combined-brief.mjs'
 const node=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
 const btn=(label,action,cls='')=>{const b=node('button',cls,label);b.type='button';b.onclick=action;return b}
 const templates={
@@ -24,7 +25,8 @@ export function mountWorkshop({host,context,call,insert,notify,site}){
   clear();key=scope;wasBusy=ctx.busy
   const serial=epoch,current=()=>{const now=context();return serial===epoch&&now.active&&now.profile===ctx.profile&&now.chat===ctx.chat&&now.root===ctx.root&&now.id===w.id}
   const mode=catalog.getMode(w.id)
-  const v=histories.get(key)||{option:w.options[0],rate:w.surface==='tempo'?120:60,length:w.surface==='tempo'?8:4,paper:'#123742',ink:'#91ffe3'}
+  const auto=['game','web-dev','mobile-dev'].includes(w.id)
+  const v=histories.get(key)||{choices:{},option:auto?'Авто':w.options[0],rate:w.surface==='tempo'?120:60,length:w.surface==='tempo'?8:4,paper:'#123742',ink:'#91ffe3'}
   histories.delete(key);histories.set(key,v)
   if(histories.size>24)histories.delete(histories.keys().next().value)
   const panel=node('details','ws-panel'),summary=node('summary'),title=node('strong','',mode.label),marker=node('span','ws-chip',ctx.busy?'В работе':'Мастерская')
@@ -44,9 +46,15 @@ export function mountWorkshop({host,context,call,insert,notify,site}){
    }
   }
   panel.ontoggle=animate
-  right.append(options,form)
+  if(auto){
+   const advanced=node('details','ws-advanced')
+   const tech=node('summary')
+   advanced.append(tech,options);right.append(advanced)
+  }else right.append(options)
+  right.append(form)
   const paint=()=>{
    result.replaceChildren()
+   if(auto)options.previousElementSibling.textContent='Технологии · '+v.option
    for(const b of options.children)b.setAttribute('aria-pressed',String(b.textContent===v.option))
    if(w.surface==='frame'){result.style.setProperty('--ratio',v.option.replace(':',' / '))}
    if(w.surface==='palette'){result.style.color=v.ink;result.style.background=v.paper}
@@ -55,7 +63,7 @@ export function mountWorkshop({host,context,call,insert,notify,site}){
     for(const text of list)result.append(node('span','',text))
    }catch(e){result.textContent=e.message}
   }
-  for(const name of w.options)options.append(btn(name,()=>{v.option=name;paint()}))
+  for(const name of auto?['Авто',...w.options]:w.options)options.append(btn(name,()=>{v.option=name;paint()}))
   const labels=new Map()
   function field(id,label,type='text',placeholder=''){
    const wrap=node('label',type==='area'?'ws-wide':''),el=node(type==='area'?'textarea':'input')
@@ -72,6 +80,25 @@ export function mountWorkshop({host,context,call,insert,notify,site}){
   else if(templates[w.surface]){const [label,hint]=templates[w.surface];field('data',label,'area',hint)}
   if(w.surface==='mobile'){field('device','Устройство или эмулятор');field('flavor','Вариант сборки','text','debug / release')}
   const project=node('div','ws-inspection')
+  const label=id=>catalog.getMode(id).label
+  const suggestions=recommendations(w.id)
+  if(suggestions.length){
+   const group=node('fieldset','ws-partners')
+   group.append(node('legend','','Добавить задачу в этот чат'))
+   for(const [id,text] of suggestions){
+    const choice=v.choices[id]??={enabled:false,text}
+    const line=node('label'),check=node('input'),description=node('textarea')
+    check.type='checkbox';check.checked=choice.enabled
+    description.hidden=!choice.enabled;description.maxLength=800;description.value=choice.text
+    description.setAttribute('aria-label','Задача · '+label(id))
+    description.oninput=()=>{choice.text=description.value}
+    const reason=node('small','',text);reason.hidden=choice.enabled
+    check.onchange=()=>{choice.enabled=check.checked;description.hidden=!choice.enabled;reason.hidden=choice.enabled}
+    line.append(check,node('strong','',label(id)),reason)
+    group.append(line,description)
+   }
+   right.append(group)
+  }
   if(['project','mobile','scenes','motion','flow','timeline'].includes(w.surface)){
    const scan=btn('Проверить проект',async()=>{
     if(!current())return
@@ -95,13 +122,14 @@ export function mountWorkshop({host,context,call,insert,notify,site}){
   const apply=btn('Вставить в чат',()=>{
    if(!current()||context().busy)return
    const values=[...labels].filter(([id])=>String(v[id]??'').trim()).map(([id,label])=>label+' — '+v[id])
-   const brief=[mode.label+' · '+v.option,...values,'Ожидаемый результат — '+w.output+'.','Проверить: '+w.tests.join(', ')+'.'].join('\n')
-   if(!insert(brief))return
+   const option=v.option==='Авто'?'Выбери технологии и при необходимости движок по задаче и доступному окружению.':v.option
+   const brief=[mode.label+' · '+option,...values,'Ожидаемый результат — '+w.output+'.','Проверить: '+w.tests.join(', ')+'.'].join('\n')
+   try{if(!insert(composeBrief(brief,w.id,v.choices,label)))return}catch(e){notify(e.message);return}
    panel.open=false
   },'ws-apply')
   apply.disabled=ctx.busy;actions.append(apply)
   result.setAttribute('aria-live','polite');result.dataset.surface=w.surface
-  right.append(result,project,node('small','ws-accept','Проверка · '+w.tests.join(' · ')),actions)
+  right.append(result,project,node('small','ws-accept','Критерии готовности · '+w.tests.join(' · ')),actions)
   paint();animate()
  }
  return {sync,reset(){clear();histories.clear()}}

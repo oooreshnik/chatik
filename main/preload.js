@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('nest', {
+  onPreviewSelection:callback=>{ipcRenderer.on('preview:selection',(_,selection)=>callback(selection))},
   dropPaths:files=>files.slice(0,8).map(file=>require('electron').webUtils?.getPathForFile?.(file)||file.path||''),
   windowsOverlay:process.platform==='win32',
   theme:theme=>ipcRenderer.invoke('app:theme',theme),

@@ -1,6 +1,6 @@
 {
   "name": "nestdesk-desktop",
-  "version": "2.2.0",
+  "version": "2.3.0-preview.2",
   "description": "Чатик — рабочее пространство для Claude Code и Codex.",
   "main": "main/main.js",
   "author": "NestDesk",
@@ -38,6 +38,7 @@
     "electron": "^31.0.0",
     "electron-builder": "^24.13.3",
     "esbuild": "^0.28.2",
+    "fflate": "0.8.2",
     "highlight.js": "^11.13.0",
     "lucide": "^1.96.0",
     "markdown-it": "^15.2.1",
@@ -45,8 +46,11 @@
     "resedit": "^3.1.1"
   },
   "build": {
-    "appId": "com.nestdesk.desktop",
-    "productName": "Чатик",
+    "appId": "com.nestdesk.desktop.preview23",
+    "productName": "Чатик Preview 2.3",
+    "extraMetadata": {
+      "productName": "Чатик Preview 2.3"
+    },
     "files": [
       "main/dolphin.js",
       "main/checkpoints.js",
@@ -147,6 +151,7 @@
       "main/workshops.js",
       "main/codex-runtime.js",
       "renderer/workshops.css",
+      "renderer/fflate-license.txt",
       "main/voice-auto-confirm.js",
       "renderer/compact-codex-reset.mjs",
       "renderer/compact-codex-reset.css",
@@ -203,11 +208,11 @@
       "renderer/mode-heroes/mode-writing-hero-preview.png"
     ],
     "directories": {
-      "output": "release-220"
+      "output": "release-230-preview2"
     },
     "win": {
       "target": "nsis",
-      "artifactName": "Chatik-Setup-2.2.0.${ext}",
+      "artifactName": "Chatik-Preview-2.3.0-2.${ext}",
       "signAndEditExecutable": false,
       "icon": "build/nestdesk.ico"
     },
@@ -253,9 +258,9 @@
         "to": "subagent-mcp.cjs"
       }
     ],
-    "buildVersion": "2.2.0",
+    "buildVersion": "2.3.0.2",
     "afterPack": "./brand.cjs",
-    "artifactName": "Chatik-Setup-2.2.0.${ext}",
+    "artifactName": "Chatik-Preview-2.3.0-2.${ext}",
     "npmRebuild": false,
     "asarUnpack": [
       "main/voice-worker.js"

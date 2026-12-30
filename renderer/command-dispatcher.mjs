@@ -96,6 +96,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    const top=e('div','ccd-profile-head'),mark=e('div','ccd-mark',name.trim().slice(0,1).toUpperCase()),title=e('div','ccd-profile-title')
    title.append(e('strong','',name),e('small','',p.current?'Текущее окно':'Окно: '+(p.running===true?'Открыто':p.running===false?'Закрыто':U)))
    const mascot=profileMark?.(p);if(mascot){mark.replaceChildren(mascot);mark.classList.add('ccd-profile-mascot');mark.setAttribute('aria-hidden','true')}
+   if(mascot&&p.current)top.classList.add('ccd-current')
    top.append(mark,title,e('span','ccd-state',states[state]))
    const data=e('div','ccd-profile-data')
    data.append(pair('Авторизация',info.authorized===true||t&&info===t?'Подтверждена':info.authorized===false?'Требуется вход':str(info.connection)),pair('Провайдер / модель',str(info.provider)+' / '+str(info.model)),pair('Последнее наблюдение',stamp(s.asOf??s.lastSeen??s.updatedAt)))

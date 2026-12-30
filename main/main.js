@@ -185,6 +185,15 @@ function createWindow() {
   mainWin.webContents.on('will-navigate',e=>e.preventDefault())
   // Preview scripts are confined to an opaque sandbox frame; never permit that frame to navigate to a local file or a website.
   const previewURL=require('node:url').pathToFileURL(path.join(ROOT,'renderer','preview-shell.html')).href
+  // Chromium supplies the selection even for script-free opaque srcdoc previews.
+  const contents=mainWin.webContents
+  contents.on('context-menu',(event,params)=>{
+    const {frame,selectionText,x,y}=params
+    if(!isAuthorized()||contents.getURL()!==entryURL||!frame||frame.parent!==contents.mainFrame||
+       !['about:srcdoc',previewURL].includes(frame.url.split('#')[0])||
+       !/^preview-[a-f0-9-]{36}$/.test(frame.name)||params.isEditable||!selectionText?.trim())return
+    contents.send('preview:selection',{name:frame.name,text:selectionText.slice(0,4001),x,y})
+  })
   mainWin.webContents.on('will-frame-navigate',e=>{
     const url=typeof e.url==='string'?e.url:'',base=url.split('#',1)[0]
     if(e.isMainFrame||!['about:blank','about:srcdoc',previewURL].includes(base))e.preventDefault()
@@ -225,7 +234,7 @@ handle('app:compact',(_,on)=>{
   fullBounds={bounds:win.getNormalBounds(),maximized:win.isMaximized()}
   const area=screen.getDisplayMatching(win.getBounds()).workArea
   if(fullBounds.maximized)win.unmaximize()
-  win.setMinimumSize(390,540)
+  win.setMinimumSize(360,540)
   const width=Math.min(472,area.width),height=Math.min(900,area.height)
   win.setBounds({x:area.x+area.width-width,y:area.y+Math.round((area.height-height)/2),width,height})
  }else if(!on&&fullBounds){
@@ -235,7 +244,7 @@ handle('app:compact',(_,on)=>{
  }
  return !!fullBounds
 })
-handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: CONFIG.displayVersion || require('../package.json').build?.buildVersion || require('../package.json').version }));
+handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: require('../package.json').version || CONFIG.displayVersion }));
 handle('settings:get', () => {
   const s=loadSettings();
   return {hasLicenseKey:!!s.licenseKey,hasDolphinToken:false,loginBrowser:'nest',backendUrl:s.backendUrl};

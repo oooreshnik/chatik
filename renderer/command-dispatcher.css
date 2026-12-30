@@ -54,3 +54,8 @@
 .ccd-profile-card .ccd-state::before{background:var(--ccd-indicator);box-shadow:0 0 7px color-mix(in srgb,var(--ccd-indicator) 40%,transparent)}
 .ccd-active-task[data-status=approval]{border-inline-start:3px solid #d49136}
 .ccd-active-task[data-status=preparing]{border-inline-start:3px solid #6f9ee6}
+.ccd-profile-card .ccd-profile-head.ccd-current{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
+.ccd-profile-card .ccd-current .ccd-mark.ccd-profile-mascot{width:min(100%,140px);height:auto;aspect-ratio:1;background:radial-gradient(closest-side,var(--tint),transparent);border:none;box-shadow:none;padding:0}
+.ccd-profile-head.ccd-current .ccd-state{justify-self:center;white-space:normal}
+.ccd-profile-head.ccd-current .ccd-profile-title{max-width:100%;overflow-wrap:anywhere}
+.ccd-profile-grid>.ccd-profile-card:only-child{grid-column:1/-1}
