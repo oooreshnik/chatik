@@ -1,4 +1,10 @@
-# Chatik 2.2.0 — desktop source snapshot
+# Чатик 2.3.0-preview.1
+
+Локальная предварительная версия для ревью. [Обзор экранов](index.html) открывается без сервера. Это галерея, само приложение запускается через Electron. [Проверки, ограничения и инструкция](qa/HANDOFF-2.3.md). [Граница облачного исполнения](docs/ADR-23-target.md) и [исследование Офиса](docs/OFFICE-23.md) описывают будущую разработку.
+
+Сборка ветки использует имя «Чатик Preview 2.3», отдельный appId и каталог release-230-preview. Для проверки используйте только синтетический профиль. Установщик не публиковался.
+
+## Chatik 2.2.0 — desktop source snapshot
 Private development handoff. This snapshot preserves the tested desktop source, not a deployed service or installed app. The original main-agent and Maya continuation boundary is recorded in CHANGELOG.md and qa/HANDOFF-2.2.md; release receipts and SHA256 hashes are in qa/RELEASE-2.2.0.md and qa/SHA256SUMS-2.2.0.txt.
 
 ## Reproduce the renderer and Windows build
