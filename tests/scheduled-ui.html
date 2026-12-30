@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><button id="voiceButton">Mic</button><link rel="stylesheet" href="../renderer/scheduled.css">
+<script type="module">
+import {mountScheduled} from '../renderer/scheduled.mjs'
+let rows=[],listener;window.operations=[];window.notice=''
+const ctx={root:'C:/mock',projectId:'p1',projectName:'Test',chatId:'c1',chatTitle:'Test chat',model:'mock-model',effort:'high',agent:'codex',access:'write',draft:'Initial message'}
+const call=async(op,v={})=>{
+ operations.push([op,v])
+ if(op==='scheduled:list')return rows
+ if(op==='scheduled:create'||op==='scheduled:edit'){let data={...v,id:v.id||'schedule-1',profile:'primary',createdAt:Date.now(),status:'planned',resetAt:Date.now()+10000,message:'Ожидает'};rows=rows.filter(r=>r.id!==data.id);rows.push(data);return data}
+ if(op==='scheduled:cancel'){rows=rows.map(r=>r.id===v.id?{...r,status:'cancelled'}:r);return {ok:true}}
+ if(op==='scheduled:delete'){rows=rows.filter(r=>r.id!==v.id);return {ok:true}}
+}
+window.panel=mountScheduled({call,api:{event:fn=>listener=fn},context:()=>ctx,available:()=>true,canCreate:()=>true,notify:t=>notice=t,decide:async()=>true,onResult:()=>{}})
+window.ready=true
+</script>

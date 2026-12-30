@@ -1,0 +1,4 @@
+.ego-chat-badge{display:inline-flex;align-items:center;gap:3px;color:#7ebdff;background:rgba(38,112,210,.16);border:1px solid rgba(79,152,255,.4);border-radius:8px;white-space:nowrap;min-height:26px;padding:0 3px 0 6px}
+.ego-chat-badge[hidden]{display:none!important}.ego-chat-badge button{font:inherit;color:inherit;background:transparent;border:0;padding:4px;cursor:pointer}
+.ego-chat-badge-label:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#65aaff;box-shadow:0 0 8px #3e8eff;margin-right:6px;vertical-align:1px}
+.ego-chat-badge-close{font-size:16px!important;line-height:1}.ego-chat-badge button:focus-visible{outline:2px solid #65aaff;outline-offset:1px}.ego-chat-badge button:disabled{opacity:.55;cursor:default}

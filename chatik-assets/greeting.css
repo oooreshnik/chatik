@@ -1,0 +1,60 @@
+body #helloRobot,html body #gate #helloRobot{
+ position:relative;width:100%;height:100%;padding:0;margin:0;display:block;cursor:pointer;background:none;
+ border:0;border-radius:38%;outline-offset:0;opacity:1;z-index:2;isolation:isolate;overflow:visible
+}
+body #helloRobot:focus-visible{outline:2px solid #68ffda}
+body #helloRobot::before{content:'';position:absolute;inset:-17% -15% -11%;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse,#0c877d9e 3%,#07565e80 31%,#063d4900 69%)}
+#launchPoster,#startupRobot,#giftArt,#giftOrbit,#giftFlare{position:absolute;inset:0;display:block;pointer-events:none}
+#launchPoster svg,#giftArt svg{display:block;width:100%;height:100%;overflow:visible}
+#giftFlare span{display:block;position:absolute;left:87%;top:21%;width:3.6%;aspect-ratio:1;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+body #gate #helloRobot:disabled{opacity:1;cursor:default}
+html body #gate{min-height:100vh;padding:24px 4vw;overflow:auto}
+body #gate .wizard{width:min(1120px,100%);padding:0;display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(24px,5vw,86px);
+ align-items:center;background:transparent;border:0;box-shadow:none;border-radius:0}
+body #gate .greeting{display:grid;min-width:0;justify-items:center;align-content:center;position:relative}
+body #gate #greetSlot{width:min(100%,72vh);aspect-ratio:5/4}
+body #gate .giftCaption{position:relative;z-index:3;pointer-events:none;width:100%;text-align:center;min-height:96px}
+body #gate #giftTitle{display:block;font-size:clamp(30px,3.54vw,46px);text-wrap:balance}
+body #gate .giftCaption em{display:block;font-style:normal}
+body #gate .gateBody{position:relative;z-index:3;padding:clamp(28px,3.15vw,45px);align-self:center;border-radius:32px;
+ background:linear-gradient(146deg,#0d303c,#051f2ecc 88%);border:1px solid #25505c;box-shadow:0 28px 84px #0003,inset 0 1px #bcfff609}
+body #gate .stepsBar,body #gate #step{display:none}
+body #gate h1{font-size:clamp(26px,2.52vw,36px);line-height:1.18;font-weight:910;margin:0 0 8px;letter-spacing:-.035em;color:#f6fffe}
+body #gate p{color:#aac9d3;margin:0 0 28px;font-size:16px;line-height:1.45}
+body #gate label{color:#e4ffff;font-size:14px;font-weight:750;margin:20px 0 8px}
+body #gate .keyEntry{position:relative}
+body #gate input{box-sizing:border-box;color:white;background:#001923;border:1px solid #32606a;padding:15px 16px;letter-spacing:.04em;border-radius:14px}
+body #gate #activation{padding-right:49px}
+body #gate input:focus{outline:2px solid #61f3d4;outline-offset:1px}
+body #gate input::placeholder{color:#82a8b2;letter-spacing:normal}
+body #gate button:not(.link){background:linear-gradient(112deg,#71fbd7,#36deca);color:#002a30;font-weight:900;font-size:17px;border-radius:14px;margin-top:16px}
+body #gate #activateKey{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px}
+body #gate button:not(.link):hover{background:linear-gradient(105deg,#9affea,#46ebce)}
+body #gate button.link{color:#62efd3;font-weight:700}
+body #gate button.link:hover{color:#d1fff5}
+body #gate #showKey.link{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:40px;height:40px;margin:0;color:#9bccd2}
+#showKey[aria-pressed=false] .eyeSlash{display:none}
+body #gate #botLink{margin:12px auto 0;display:block}
+body #gate footer{gap:20px;align-items:baseline;border-color:#23505a;margin-top:8px}
+body #gate #help{margin-right:auto;white-space:nowrap;color:#c5e0e5}
+body #gate #notice{color:#ffbc91;line-height:1.36;min-height:1.36em;margin:4px 0 0;text-align:center;overflow-wrap:anywhere}
+body #gate[data-gift=success] #notice,body #gate[data-gift=checking] #notice{color:#6effdf}
+body #gate .routeNote{color:#91b2bc;font-size:12px;line-height:1.5;margin-top:6px}
+@media(prefers-reduced-motion:no-preference){
+ body #gate[data-gift=checking] #activateKey{background:linear-gradient(105deg,#54efcb 25%,#e0fff8,#54efcb 75%);background-size:230% 100%;animation:keyShine 1.3s ease-in-out infinite alternate}
+ @keyframes keyShine{to{background-position:100% 0}}
+}
+@media(max-height:700px),(max-width:930px){
+ html body #gate{padding:18px 3.5vw}
+ body #gate .gateBody{padding:26px 30px}
+ body #gate .wizard{grid-template-columns:1.1fr 1fr;gap:3.4vw}
+ body #gate p{margin-bottom:20px;font-size:15px}
+ body #gate .giftCaption{min-height:80px}
+}
+@media(max-width:720px){
+ body #gate .wizard{grid-template-columns:1fr;max-width:450px;gap:18px}
+ body #gate #greetSlot{width:min(64vw,280px)}
+ body #gate .giftCaption{min-height:66px}
+ body #gate .gateBody{padding:25px 22px}
+}

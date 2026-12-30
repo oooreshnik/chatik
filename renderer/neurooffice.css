@@ -1,0 +1,23 @@
+#neuroOfficePanel{flex:none;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--base);display:grid;gap:7px;min-width:0}
+#neuroOfficePanel[hidden]{display:none}
+#neuroOfficePanel .neuro-head{display:flex;align-items:center;gap:8px;min-width:0}
+#neuroOfficePanel strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#neuroOfficePanel small{color:var(--muted);font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+#neuroOfficeTabs{display:flex;gap:5px}
+#neuroOfficeTabs button{flex:1}
+#neuroOfficeTabs button[aria-selected=true]{outline:1px solid var(--accent);background:var(--side)}
+#neuroOfficeArtifacts{display:flex;flex-wrap:wrap;gap:4px;max-height:90px;overflow:auto}
+#neuroOfficeArtifacts button{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#neuroOfficePanel details{font-size:11px;color:var(--muted)}
+#neuroOfficePanel summary{cursor:pointer}
+
+#neuroOfficePanel .neuro-head>strong{flex:1}
+#neuroOfficePanel .neuro-head>.grow{flex:0 0 0}
+#neuroOfficePanel .neuro-browser-indicator{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:3px 6px;white-space:nowrap;color:var(--muted)}
+#neuroOfficePanel .neuro-browser-indicator[data-state=running]{color:var(--accent);border-color:var(--accent)}
+#neuroOfficePanel .neuro-browser-indicator[data-state=paused]{color:#e8a65d;border-color:#e8a65d}
+#neuroOfficePanel .neuro-external-hint{margin-bottom:2px}
+#neuroOfficeTabs button{display:grid;gap:3px;justify-items:start;text-align:left;min-width:0;padding:8px 10px}
+#neuroOfficeTabs .neuro-tab-name{font-weight:650;font-size:12px}
+#neuroOfficeTabs .neuro-tab-action{font-size:10px;overflow-wrap:anywhere;white-space:normal}
+#neuroOfficeTabs button:disabled{opacity:.55}

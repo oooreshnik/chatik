@@ -1,0 +1,12 @@
+/* The full Lite product name remains real text; it can wrap in a tight rail. */
+body .layout #rail .brand .brand-title[data-plan=light]{
+ flex:1 1 auto;min-width:0;font-size:clamp(14px,1.14vw,18px)!important;
+ line-height:1.16;white-space:normal!important;overflow-wrap:normal;word-break:normal;
+ text-overflow:clip;letter-spacing:-.4px
+}
+
+/* Lite retains the same settings shell and appearance gallery. The visible
+   settings only describe capabilities actually available to its account. */
+#settings[data-plan=light] #settingsModelsPane>:not(h3):not([data-lite-allowed]),
+#settings[data-plan=light] #settingsVoicePane>:not(h3):not([data-lite-allowed]),
+#settings[data-plan=light] [data-lite-pro-only]{display:none!important}

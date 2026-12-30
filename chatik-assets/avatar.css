@@ -1,0 +1,7 @@
+.chatikActor{display:inline-flex;align-items:center;gap:8px;color:var(--accent);font:800 13px 'Nunito Variable',sans-serif;vertical-align:middle}
+.chatikActor>span:first-child{width:46px;height:46px;display:block;filter:drop-shadow(0 3px 5px #009e8938)}
+.chatikActor[data-state=error]{color:#e76643}
+#rFeed .chatikProgress{display:flex;align-items:center;gap:12px;padding:4px 12px;min-height:56px;border-radius:16px;background:var(--card);margin:8px 0}
+#rFeed .chatikProgress:empty{display:none}
+.speaker:has(.chatikActor)>svg{display:none}
+@media(prefers-reduced-motion:no-preference){.chatikActor>span:first-child{animation:actorEnter .28s ease-out}@keyframes actorEnter{from{transform:translateY(3px) scale(.93)}to{transform:none}}}

@@ -1,0 +1,13 @@
+#composer #send[data-intent=steer]{color:var(--base,#102124);background:var(--accent,#66cbb4)}
+#composer #send[data-intent=unavailable]{opacity:.78}
+#composer #send[data-intent=stop]{color:var(--ink,#f4f4f4)}
+#composer #send[data-intent=steer]:disabled{opacity:.55}
+#composer #send:focus-visible,#composer #steer:focus-visible,#deck button:focus-visible{outline:2px solid var(--accent,#6acdb7);outline-offset:2px}
+#inputArea #deck{margin:5px 0 0;flex-wrap:wrap;min-width:0}
+#inputArea #deck .bottom-profile{display:flex;align-items:center;gap:4px;max-width:180px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#inputArea #deck .bottom-profile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#inputArea #deck .bottom-access{max-width:158px;min-width:0;display:flex;gap:3px;align-items:center}
+#inputArea #deck .bottom-access select{max-width:150px;min-width:0}
+#inputArea #deck .bottom-access small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#inputArea #deck>.grow{flex:1}
+@media(max-width:700px){#inputArea #deck .bottom-profile{max-width:115px}#inputArea #deck .bottom-access{max-width:116px}#inputArea #deck .bottom-access select{max-width:114px}#inputArea #deck{gap:4px}}

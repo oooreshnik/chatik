@@ -1,0 +1,47 @@
+--- a/app/main.py
++++ b/app/main.py
+@@ -13,7 +13,7 @@
+ from fastapi.staticfiles import StaticFiles
+ from pydantic import BaseModel, Field
+ 
+-from . import db as dbmod, light
++from . import db as dbmod, light, pro_routes
+ 
+ BASE = Path(__file__).resolve().parent
+ ROOT = BASE.parents[1]                      # nestdesk/
+@@ -82,6 +82,7 @@
+     raise RuntimeError("Production requires NEST_ENCRYPTION_KEY and a strong NEST_ADMIN_KEY (32+ characters)")
+ with closing(dbmod.init_db(DB_PATH)) as startup_db:
+     light.install(startup_db)
++    pro_routes.install(startup_db)
+     if production or os.environ.get("NEST_ENCRYPTION_KEY"):
+         migrate_passwords(startup_db)
+ 
+@@ -103,6 +104,11 @@
+ # ---------- схемы ----------
+ class ValidateReq(BaseModel):
+     light_protocol: int = 0
++    route_protocol: int = Field(default=1, ge=1, le=2)
++    route_action: str = Field(default="validate", max_length=12)
++    profile_id: str = Field(default="primary", max_length=36)
++    route_id: str | None = Field(default=None, max_length=36)
++    primary_id: str | None = Field(default=None, max_length=36)
+     key: str = Field(min_length=1, max_length=128)
+     hwid: str = Field(min_length=4, max_length=128)
+ 
+@@ -155,7 +161,14 @@
+         lic=dbmod.get_license(db,req.key)
+         if lic and lic['plan']=='light' and req.light_protocol!=1:
+             return {'ok':False,'message':'Для Light обновите Чатик до 1.6.0'}
+-        result=dbmod.validate_license(db, req.key, req.hwid)
++        if req.route_protocol == 2:
++            result = pro_routes.validate(db, req.key, req.hwid,
++                                         profile_id=req.profile_id, action=req.route_action,
++                                         route_id=req.route_id, primary_id=req.primary_id)
++        elif req.profile_id != "primary" or req.route_action != "validate":
++            return {"ok": False, "error": "UNSUPPORTED_ROUTE_PROTOCOL"}
++        else:
++            result = dbmod.validate_license(db, req.key, req.hwid)
+         if result.get('ok') and result['license']['plan']=='light':
+             result['light']=light.session(db,req.key,req.hwid)
+         return result

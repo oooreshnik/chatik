@@ -1,0 +1,332 @@
+/* Windows controls are rendered on the same surface as the workspace. */
+body select:not([multiple]){appearance:none!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23787c95' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-size:16px!important;background-position:right 5px center!important;padding-right:24px!important;cursor:pointer;text-overflow:ellipsis}
+body select[aria-expanded=true]{background-color:var(--tint)!important;color:var(--accent)!important;outline:0!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent)}
+#ndPicker{position:fixed;inset:auto;margin:0;padding:6px;border-radius:15px;box-shadow:0 12px 40px #18173824,0 2px 6px #2320480a;background:var(--card);border:1px solid var(--line);color:var(--ink);font:13px/1.45 Inter,"Segoe UI",sans-serif;width:max-content;max-width:min(370px,95vw);scrollbar-width:thin;overflow:auto;overscroll-behavior:contain}
+body[data-theme=dark] #ndPicker{background:#272934;box-shadow:0 16px 56px #05061099,0 2px 5px #0001;border-color:#404352}
+#ndPicker .ndPickerTitle{font-weight:550;padding:6px 10px 9px;color:var(--muted);font-size:11.5px}
+#ndPicker .ndChoice{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:10px;font-weight:510;cursor:pointer;text-align:left;min-height:36px}
+#ndPicker .ndChoiceName{flex:1;overflow-wrap:anywhere;white-space:normal;margin-right:10px}
+#ndPicker .ndChoice small{display:block;color:var(--muted);font-size:11.5px;margin:2px 0 0;font-weight:420}
+#ndPicker .ndChoice svg{color:var(--muted);flex-shrink:0}
+#ndPicker .hot{background:var(--soft)}
+#ndPicker .ndChoice[aria-selected=true]{background:var(--tint);color:var(--accent)}
+#ndPicker .ndChoice[aria-selected=true] svg{color:var(--accent)}
+#ndPicker .ndChoice[aria-disabled=true]{opacity:.5;pointer-events:none}
+body dialog::backdrop{background:#11132b52;backdrop-filter:blur(4px)}
+body dialog#decision{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 25px 85px #0e0e2a35;width:min(438px,92vw);max-height:90vh;color:var(--ink);padding:24px}
+#decision .decisionIcon{display:grid;place-items:center;background:var(--tint);width:40px;height:40px;border-radius:13px;color:var(--accent)}
+#decision .decisionIcon svg{width:21px;height:21px}
+#decision h2{font-size:20px;line-height:1.26;letter-spacing:-.6px;font-weight:650;margin:17px 0 10px}
+#decision p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:13.5px;max-height:42vh;overflow:auto;color:var(--muted);margin:0;user-select:text}
+#decision .decisionBtns{margin-top:24px;display:flex;align-items:center;justify-content:end;gap:9px;flex-wrap:wrap}
+#decision button{font-size:13px;font-weight:550;border-radius:11px;padding:11px 16px;cursor:pointer}
+#decision button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#decisionCancel{background:var(--side);border:1px solid var(--line);color:var(--ink)}
+#decision button:hover{filter:brightness(.94)}
+#decision:is(.danger,.delete) .decisionIcon{background:#e14c6318;color:#dc4f64}
+#decision:is(.danger,.delete) #decisionOK{background:#c0394e}
+@media(prefers-reduced-motion:no-preference){#ndPicker:popover-open,#decision[open]{animation:ndReveal .14s ease-out}@keyframes ndReveal{from{opacity:0;transform:translateY(3px) scale(.99)}}}
+
+body #limits{width:min(590px,94vw);padding:24px;max-height:91vh;overflow-y:auto;background:var(--card);border:1px solid var(--line);color:var(--ink);scrollbar-width:thin}
+#limits h2{margin:0;font-size:23px}
+#limits #devices{display:block;color:var(--muted);margin:3px 0 19px}
+#limits #spending{border-top:1px solid var(--line);padding-top:13px;font-size:14px}
+#period{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12px;background:var(--card);color:var(--ink)}
+#providerRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+#limits .spendCard{background:var(--side);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:12px;line-height:1.55}
+.spendCard b{display:flex;align-items:center;gap:7px;color:var(--accent);font-size:13px}
+.spendCard strong{display:block;font-size:23px;font-weight:620;letter-spacing:-.7px;margin-top:8px;line-height:1.12}
+#limits small,#limits #meterTime{font-size:12px;line-height:1.5;color:var(--muted)}
+#limits .spendCard small{display:block;font-size:11.5px}
+.spendCard div{margin-top:7px}
+#ecoSwitch{margin:15px 0;display:flex;gap:12px;align-items:center;cursor:pointer;font-size:13px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+#ecoSwitch b{font-weight:600}
+#ecoSwitch small{display:block;margin-top:3px}
+#ecoSwitch svg{flex-shrink:0;color:var(--green)}
+#eco{appearance:none;display:block;flex:none;cursor:pointer;padding:3px;width:39px;height:23px;background:var(--muted);border:0;border-radius:20px;transition:background .15s}
+#eco:checked{background:var(--focus)}
+#eco:after{content:'';display:block;background:white;width:17px;height:17px;border-radius:50%;transition:transform .15s}
+#eco:checked:after{transform:translateX(16px)}
+#eco:disabled{opacity:.55}
+#limits #limitHeading{font-size:14px;margin-bottom:8px}
+#limits #loadUsage{margin-top:12px}
+#workbench #ecoBadge{color:var(--green);font-weight:560}
+#quotaAlert,#quotaNotice{display:block;font-size:12px;padding:7px 12px;border-radius:10px;background:#ffa33019;color:#995315;margin:4px auto 8px}
+body[data-theme=dark] :is(#quotaAlert,#quotaNotice){color:#ffc479}
+#activity:after{content:attr(data-elapsed);color:var(--muted);padding-left:9px}
+#messages .speaker .turnMeta{margin-left:auto;color:var(--muted);font:440 11.5px Inter,sans-serif;letter-spacing:0}
+#messages .runTrail{border-radius:12px;border:1px solid var(--line);margin:9px 0;overflow:hidden;font-size:12.5px}
+.runTrail>summary{display:flex;align-items:center;gap:9px;cursor:pointer;background:var(--side);color:var(--ink);padding:10px 13px;font-weight:520}
+.runTrail>summary svg:first-child{color:var(--accent)}
+.runTrail>summary svg:last-child{margin-left:auto;width:14px;color:var(--muted);transform:rotate(-90deg)}
+.runTrail[open]>summary svg:last-child{transform:none}
+.runTrail .stepTool{margin:0;border:0;border-top:1px solid var(--line);padding:8px 13px}
+#messages .stepTool summary{font-size:12px;color:var(--ink)}
+#messages .stepTool summary small{color:var(--muted);font-size:12px}
+.stepTool .outcome{margin-left:auto;color:var(--green);font-weight:520}
+.stepTool .outcome.failed{color:#dd5b69}
+#messages .fileSummary{border-radius:11px;background:var(--side);padding:4px;margin:10px 0 5px}
+#messages .touched{color:var(--ink);width:100%;display:flex;align-items:center;gap:8px;white-space:normal;overflow-wrap:anywhere;justify-content:start;padding:7px 10px;font-size:12px;text-align:left}
+#messages .touched small{margin-left:auto;color:var(--accent)}
+#messages .touched svg{flex-shrink:0;color:var(--accent)}
+#messages .touched small.new{color:var(--green)}
+#messages .touched small.deleted{color:#d25564}
+
+#center,#console{position:relative}
+.panelGrip{position:absolute;z-index:6;touch-action:none;cursor:col-resize;top:0;bottom:0;width:7px;user-select:none;background:transparent}
+.panelGrip:after{content:'';position:absolute;inset:0 2px;background:var(--accent);opacity:0;transition:opacity .15s}
+.panelGrip:hover:after,.panelGrip:active:after,.panelGrip:focus-visible:after{opacity:.52}
+.panelGrip.left{right:-3px}
+.panelGrip.right{left:-3px}
+.panelGrip.top{height:8px;top:-4px;bottom:auto;width:100%;left:0;cursor:row-resize}
+.panelGrip.top:after{inset:2px 0}
+.layout.noleft .panelGrip.right,.layout.noright .panelGrip.left{display:none}
+@media(max-width:1120px){.layout.paired:not(.noright) .panelGrip.right{display:none}}
+#fileStrip .fileTab{gap:1px;min-height:39px}
+#fileStrip .pinTab{opacity:0;padding:4px}
+#fileStrip .fileTab .pinTab:is(:focus-visible,:hover),#fileStrip .fileTab:hover .pinTab,#fileStrip .pinned .pinTab{opacity:1;color:var(--accent)}
+#fileStrip .pinTab svg{width:13px;height:13px}
+#fileStrip .pinned .pinTab svg{fill:var(--tint)}
+.fileTab.tabOver{box-shadow:inset 2px 0 var(--accent)}
+#previewBox{background:var(--side);container-type:inline-size}
+#previewBox>.line{padding:7px 10px;gap:4px;border-bottom:1px solid var(--line);background:var(--base)}
+#previewBox>.line button{padding:5px}
+#previewBox>.line svg{width:15px;height:15px}
+#previewLabel.preview-sr-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#previewAddress{flex:1;min-width:42px;width:100%;padding:6px 8px;border-radius:8px;font-size:12px;background:var(--side);color:var(--text);border:1px solid var(--line);font-family:inherit}
+#previewAddress:focus{outline:1px solid var(--muted)}
+#previewBack,#previewForward{font-size:15px;line-height:1;flex:none}
+#previewBack:disabled,#previewForward:disabled{opacity:.35}
+#previewConsole{flex:none;padding:0 12px 8px;color:var(--muted);font-size:11px;max-height:105px;overflow:auto}
+#previewConsole summary{cursor:pointer;user-select:none;padding:4px 0}
+#previewLog{font-family:monospace;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:76px;overflow:auto;margin:2px 0 0;padding:5px 7px;background:var(--side);border:1px solid var(--line);border-radius:5px}
+#previewMeta #previewStatus{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0} 
+ #previewSize{padding:6px 7px;width:96px;flex-shrink:0;border-radius:8px;background:var(--side);font-size:12px}
+#previewStage{display:block;width:100%;position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/14px 14px}
+#previewStage #previewVideo{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain;background:#080808;border-radius:7px;box-shadow:0 0 0 1px var(--line);}
+#previewStage #previewVideo[hidden],#previewStage #preview[hidden]{display:none}
+#previewStage #preview{position:absolute;top:12px;flex:none;border-radius:7px;transform-origin:top left;background:#fff;box-shadow:0 0 0 1px var(--line),0 4px 10px #1817380a;color-scheme:light}
+#previewMeta{display:flex;justify-content:space-between;color:var(--muted);gap:10px;font-size:11px;width:100%;padding:0 13px 10px}
+@container(max-width:380px){#previewSize{width:64px}#previewMeta{gap:4px}#previewBox>.line{padding:5px 4px;gap:2px}}
+#limits #meterTime{display:block;margin:10px 0 4px}
+#limits #loadUsage{margin-top:7px}
+#console #shellKind{color:#e5e6f4}
+#center #console{background:#1b1c25}
+#design .toolbar{overflow-x:auto;scrollbar-width:thin;flex:none}
+@container(max-width:550px){#design .toolbar{justify-content:start}#design .toolbar button{font-size:11px}}
+
+
+.dailyTime{display:flex;align-items:center;gap:7px;margin:17px 0;font-size:13px;font-weight:550}
+.dailyTime span{margin-right:8px}
+.dailyTime svg{color:var(--accent)}
+#hubBody .dailyTime select{background-color:var(--side);width:74px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font:540 14px Inter,sans-serif}
+#workbench #composer .agentSelect #agent{padding-left:29px}
+#workbench #composer .agentSelect svg{width:15px;left:8px}
+@container(max-width:510px){#workbench #composer .agentSelect svg{display:none}#workbench #composer .agentSelect #agent{padding-left:5px}}
+#workbench #composer .line select:disabled{opacity:.62;cursor:default}
+#workbench #composer .line #effort:disabled{max-width:92px}
+#workbench #composer .line select:focus-visible{outline:2px solid var(--accent)}
+#browser .sheet{width:min(710px,96%);max-width:710px;text-align:left;margin:32px auto;padding:10px 20px}
+#browser h2{margin:0 0 3px;font-size:23px}
+#browser .nbBadge{background:#8776fa26;color:var(--accent);border-radius:14px;padding:13px;display:grid;place-items:center}
+#browser .nbBadge svg{width:24px;height:24px}
+#browser .nbCard{margin:20px 0;padding:20px;border:1px solid var(--line);border-radius:16px;background:#8882a008}
+#browser .nbCard p{line-height:1.55;font-size:14px;margin:10px 0 16px}
+#browser .line{flex-wrap:wrap;gap:8px}
+#browser .nbCard button{background:#8882a015;padding:9px 13px;border:1px solid var(--line)}
+#browser .nbCard button.primary{background:#6955d7;color:white}
+#browser .nbCard button[aria-pressed=true]{border-color:#9784ff;background:#8878ed25}
+#browser .nbCard button[aria-pressed=true]:before{content:'✓';margin-right:5px}
+#browser .nbCard button:hover{border-color:#9784ff}
+#browser details{margin-top:16px}
+#browser summary{font-size:13px;cursor:pointer}
+#browser #nbState,#browser small{font-size:12px;color:var(--muted)}
+#browser .nbCheck{padding-top:12px;margin-top:16px;border-top:1px solid var(--line)}
+#browser .nbCheck button{background:transparent;border:0;padding:4px 0;font-size:12px}
+/* Project sidebar */
+body .layout #rail{padding:0 12px;width:246px;min-height:0;gap:2px;overflow-x:hidden}
+#rail .brand{height:61px}
+#rail .projectCard{background:color-mix(in srgb,var(--card) 72%,transparent);border:1px solid var(--line);border-radius:13px;margin:0 1px 9px;padding:6px 6px 5px}
+#rail #selectProject{display:flex;width:100%;padding:5px 6px;gap:9px;justify-content:flex-start;font-size:13px}
+#selectProject strong{font-weight:560;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#selectProject svg:last-child{width:14px;color:var(--muted)}
+#rail .environment{display:flex;align-items:center;font-size:11.5px;line-height:20px;gap:7px;color:var(--muted);padding-left:32px}
+.environment span{height:6px;width:6px;border-radius:50%;background:#48bb93}
+#rail #projectMore{margin-left:auto;padding:2px 6px;color:var(--muted)}
+#rail #projectMore:hover{color:var(--ink)}
+body .layout #rail :is(#new,#search,#toolsButton,#meters){display:flex;align-items:center;border:0;background:transparent;box-shadow:none;padding:9px 11px;font-size:13px;font-weight:510;color:var(--ink);gap:10px;height:37px;width:100%;justify-content:flex-start}
+body .layout #rail :is(#new,#search,#toolsButton,#meters):hover,#rail .railMenu button:hover,#rail .railMenu button:focus-visible,#rail .railTabs button:hover,#rail .onlyDock:hover{background:var(--soft)}
+#rail :is(#new,#search,#toolsButton,#meters) svg{color:var(--muted)}
+#rail #new svg{color:var(--accent)}
+#rail .railTabs{display:flex;margin:13px 3px 4px;gap:6px;border-bottom:1px solid var(--line)}
+#rail .railTabs button{flex:1;justify-content:center;gap:7px;color:var(--muted);height:39px;font-size:12px;border-radius:7px 7px 0 0;border-bottom:2px solid transparent}
+#rail .railTabs svg{width:15px}
+#rail .railTabs button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+#rail #sessions,#rail #sideTree{flex:1 1 0;min-height:62px;overflow:auto;scrollbar-width:thin}
+#rail #sessions .dateGroup{font-weight:500;font-size:11.5px;padding:15px 11px 6px;color:var(--muted)}
+#rail .session button:first-child{padding:9px 11px;font-weight:430}
+#rail .session:not(.pinned) button:first-child svg{display:none}
+#rail #sideTree #treePanel{display:flex!important;flex-direction:column;border:0;width:100%!important;height:100%;padding:0}
+#rail #sideTree #treePanel header{padding:0 1px;height:34px}
+#rail #sideTree header strong,#rail #sideTree #treeFoot,#rail #sideTree #rootName{display:none}
+#rail #sideTree #treeFilter{margin:2px 0 6px}
+#rail #sideTree #tree{overflow:auto;flex:1}
+#rail #sideTree .entry{padding-right:3px}
+#rail .railEnd{padding:8px 0;margin-top:auto;border:0}
+#rail #modeSlot .nd-work-modes{position:relative;padding:0;border:0;margin:0 0 6px;display:block}
+#rail .nd-work-modes .nd-mode-caption,#rail .nd-work-modes .nd-mode-status{display:none}
+#rail #modeSlot #ndWorkMode{display:block;width:100%;height:38px;font-size:13px;letter-spacing:0;font-weight:500;cursor:pointer;background-color:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding-left:36px}
+#rail .modeMark{position:absolute;left:11px;top:10px;display:flex;color:var(--muted);pointer-events:none}
+#rail #toolsButton svg:last-child,#rail #meterShort{margin-left:auto;display:inline;color:var(--muted);font-size:12px}
+#rail #compact{padding:0 11px}
+#rail #compact .line{display:none}
+#rail #compact .meter{margin:0;line-height:4px}
+#rail #compact progress{height:4px}
+#rail .account{padding:9px 0 1px;gap:2px;margin-top:8px;border-top:1px solid var(--line)}
+#rail #cabinet{display:flex;flex:1;min-width:0;text-align:left;justify-content:flex-start;gap:10px}
+#rail #cabinet span{min-width:0;display:grid;gap:3px}
+#rail #cabinet b{flex-shrink:0;display:grid;place-items:center}
+#rail #cabinet strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rail #openSettings{padding:8px}
+#rail .railMenu{inset:auto;position:fixed;top:8px;left:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;box-shadow:0 12px 36px #0003;padding:6px;width:235px;max-height:min(65vh,480px);margin:0;overflow:auto}
+#rail .railMenu:not(:popover-open){display:none!important}
+#rail .railMenu>small{display:block;padding:7px 10px;font-size:12px;color:var(--muted)}
+#rail .railMenu #projects{max-height:44vh;overflow:auto}
+#rail .railMenu :is(button,#labOpen,#roomOpen,#hub){padding:10px;width:100%;justify-content:flex-start;background:transparent;color:var(--ink);font-weight:480;font-size:13px;gap:10px}
+#rail .railMenu :is(button,#labOpen,#roomOpen,#hub):hover{background:var(--soft)}
+#rail .railMenu #project{color:var(--accent);border-top:1px solid var(--line)}
+#rail .onlyDock{display:none}
+body .layout.noleft #rail{display:flex!important;width:57px!important;min-width:57px;padding:0 7px;align-items:center;gap:6px}
+body .layout.noleft #expand{display:none}
+.noleft #rail :is(.brand span,.railTabs,#sessions,#sideTree,#modeSlot,#compact,kbd,#meterShort,#cabinet span,#toolsButton svg:last-child,#selectProject svg:last-child,#activeProject,.environment span){display:none!important}
+.noleft #rail .onlyDock{display:flex}
+.noleft #rail .brand{margin:0;padding:0;height:54px}
+.noleft #rail .projectCard,.noleft #rail .environment,.noleft #rail .railEnd,.noleft #rail .account{display:flex;flex-direction:column;align-items:center;padding:0;margin:0;border:0;background:transparent;gap:5px;font-size:0}
+.noleft #rail .railEnd{margin-top:auto;padding-bottom:10px}
+body .layout.noleft #rail :is(#new,#search,#toolsButton,#meters,#selectProject,#projectMore,#collapse,#fileDock,#recentDock,#openSettings,#cabinet){display:flex;justify-content:center;gap:0;align-items:center;font-size:0;padding:0;margin:0;width:39px;height:39px}
+.noleft #rail #planLetter{font-size:13px}
+.noleft #rail #selectProject{color:var(--accent);background:var(--tint)}
+.noleft #rail #selectProject svg{width:18px}
+.noleft #rail #projectMore{height:24px!important}
+.noleft #rail #noticeCount{font-size:9px}
+@media(max-height:710px){#rail .brand{height:47px}#rail .railTabs{margin-top:5px}#rail .projectCard{margin-bottom:3px}#rail .railEnd{padding:3px 0}#rail .account{padding-top:4px}}
+#rail #localStatus{padding:1px 3px;color:inherit;font-size:inherit;font-weight:450}
+#rail #localStatus:hover{color:var(--ink)}
+.noleft #rail #localStatus{display:none}
+.noleft #rail .environment{line-height:0;gap:0}
+.noleft #rail #projectMore{margin:0}
+#rail .session button:first-child:has(.lucide-pin) svg{display:inline}
+#rail .session:focus-within button:last-child{opacity:1;visibility:visible}
+#rail #compact .meter progress{display:block}
+
+/* Organized settings: compact real controls grouped by purpose. */
+#settings{width:min(760px,94vw);max-height:88vh;overflow:auto}
+#settings .settings-heading{position:sticky;top:0;background:var(--base);z-index:2;padding:0 0 10px}
+.settings-grid{display:grid;grid-template-columns:154px minmax(0,1fr);gap:18px;min-height:320px}
+.settings-tabs{display:flex;flex-direction:column;gap:4px;padding-right:10px;border-right:1px solid var(--line);align-self:stretch}
+.settings-tabs button{font-size:12px;text-align:left;white-space:normal;padding:11px 9px;border-radius:9px}
+.settings-tabs button[aria-selected="true"]{font-weight:600;background:var(--side);box-shadow:inset 2px 0 var(--accent)}
+.settings-content{min-width:0}
+.settings-content section[hidden]{display:none}
+.settings-content h3{margin:4px 0 14px;font-size:17px}
+.settings-option{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}
+.settings-option>div{min-width:0;display:grid;gap:5px}
+.settings-option small{display:block;color:var(--muted);overflow-wrap:anywhere;line-height:1.45}
+.settings-option button{flex:none}
+.settings-note{padding:12px 0;color:var(--muted)}
+.settings-note strong{color:var(--ink)}
+.settings-note ul{padding-left:17px;line-height:1.65}
+.settings-advanced{margin-top:12px;color:var(--muted)}
+.settings-advanced summary{cursor:pointer;padding:7px 0}
+#settingsAccount #hwidLabel{overflow-wrap:anywhere}
+@media(max-width:650px){.settings-grid{grid-template-columns:1fr;gap:12px}.settings-tabs{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.settings-tabs button{padding:8px}.settings-content{min-height:270px}}
+
+/* One continuous bottom divider across the central status and right file pane.
+   The left sidebar tree is deliberately not affected. */
+.layout{--nd-bottom-row:38px}
+.layout > #center > footer,.layout > #treePanel > #treeFoot{
+ box-sizing:border-box;flex:0 0 var(--nd-bottom-row);height:var(--nd-bottom-row);min-height:var(--nd-bottom-row);
+ border-top:1px solid var(--line);align-items:center;
+}
+.layout > #treePanel > #treeFoot{display:flex;padding:0 14px;line-height:1.3}
+
+/* One top divider. Compact labels according to the actual central pane width,
+   not the monitor width. Icon controls remain real, focusable controls. */
+.layout{--nd-top-row:59px}
+.layout > #center{min-width:0;container-type:inline-size}
+.layout > #center > header,.layout > #treePanel > header{
+ box-sizing:border-box;flex:0 0 var(--nd-top-row);height:var(--nd-top-row)!important;min-height:var(--nd-top-row);
+ border-bottom:1px solid var(--line);min-width:0;
+}
+.layout > #center > header{display:flex;align-items:center;gap:6px;padding:0 12px}
+.layout > #center > header > .grow{min-width:0;flex:1 1 0}
+.layout > #center > header > :is(button,details,nav){flex:0 0 auto;min-width:0}
+.layout > #center > header #modes{min-width:0;gap:3px}
+.layout > #center > header #modes button{flex:0 0 auto;min-width:0}
+.layout > #center > header #modes button svg{display:block!important}
+.layout > #center > header #codexCompactLabel{max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layout > #treePanel > header{gap:4px;padding:0 10px 0 12px}
+.layout > #treePanel > header > strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layout > #treePanel > header > button{flex:0 0 auto;padding:6px}
+@media(max-height:760px){.layout{--nd-top-row:52px}}
+/* With a full-height file pane open, it owns the native caption-control corner.
+   Keep both rows below that occupied titlebar strip; never hide actionable tools. */
+body.windowsOverlay .layout{--nd-top-row:max(80px,calc(env(titlebar-area-height,44px) + 36px))}
+body.windowsOverlay .layout > #center > header,
+body.windowsOverlay .layout:not(.noright) > #treePanel > header{
+ padding-top:max(44px,env(titlebar-area-height,44px))!important;
+}
+body.windowsOverlay .layout > #center > header{padding-right:12px!important}
+@container(max-width:930px){
+ .layout > #center > header{gap:4px!important;padding-left:9px}
+ .layout > #center > header :is(#modes button,#files){font-size:0!important;gap:0!important;padding:7px!important;min-width:30px}
+ .layout > #center > header #modes button svg,.layout > #center > header #files svg{display:block!important;width:17px;height:17px}
+ .layout > #center > header #githubLabel{display:none!important}
+ .layout > #center > header #network{padding:5px!important;gap:4px}
+ .layout > #center > header #network #country .mode-proxy-status{display:none!important}
+ .layout > #center > header #codexCompactLabel{max-width:82px}
+}
+@container(max-width:760px){
+ .layout > #center > header{gap:3px!important;padding-left:7px}
+ .layout > #center > header > :is(button,details){padding-left:4px;padding-right:4px}
+ .layout > #center > header #codexCompact summary{gap:4px;padding:5px 6px}
+}
+
+#codexCompact[data-connected=false] .dot{background:var(--muted)!important;box-shadow:none!important}
+
+/* Proxy indicator only: actual flag, verified-state dot, accessible title supplied by renderer. */
+body .layout > #center > header #network #country{display:inline-flex!important;gap:4px}
+body .layout > #center > header #network :is(.mode-proxy-status,.mode-proxy-fallback){display:none!important}
+body .layout > #center > header #network #country:empty{display:none!important}
+body .layout > #center > header #network{padding:5px!important;gap:5px!important;min-width:20px!important}
+
+/* Standalone editor entry is intentionally hidden; existing preview and split actions still use its underlying page. */
+.layout > #center > header #modes [data-page=design]{display:none!important}
+
+/* One continuous global caption strip above the app toolbars. The vertical
+   file-pane separator starts below it; native caption buttons are not file tools. */
+body.windowsOverlay .layout > #center > header,
+body.windowsOverlay .layout:not(.noright) > #treePanel > header{position:relative}
+body.windowsOverlay .layout > #center > header::before,
+body.windowsOverlay .layout:not(.noright) > #treePanel > header::before{
+ content:"";position:absolute;inset:0 0 auto 0;height:max(44px,env(titlebar-area-height,44px));
+ background:var(--base);border-bottom:1px solid var(--line);pointer-events:none;z-index:1;
+}
+body.windowsOverlay .layout:not(.noright) > #treePanel > header::before{left:-1px}
+
+/* One stable caption/toolbar row and coherent personal sidebar controls. */
+body .layout:not(.noleft) #rail .brand{gap:5px;min-width:0}
+body .layout:not(.noleft) #rail .brand .brand-title{flex:0 1 auto;min-width:0;font-size:clamp(15px,1.18vw,19px);line-height:1.13}
+body .layout:not(.noleft) #rail .brand .mode-header-provider{flex:0 0 auto;margin-left:1px;padding:3px 5px;max-width:54px}
+body .layout:not(.noleft) #rail .brand #collapse{margin-left:auto;flex:0 0 27px;width:27px;padding:4px;justify-content:center}
+body .layout:not(.noleft) #rail .projectCard{display:grid;gap:2px;padding:7px 8px 6px}
+body .layout:not(.noleft) #rail .projectCard #selectProject,
+body .layout:not(.noleft) #rail .projectCard .environment{display:grid;grid-template-columns:22px minmax(0,1fr) 24px;align-items:center;gap:6px;padding:1px 3px;min-width:0}
+body .layout:not(.noleft) #rail #selectProject > :is(svg,i){justify-self:center}
+body .layout:not(.noleft) #rail #selectProject strong{min-width:0}
+body .layout:not(.noleft) #rail #localStatus{padding:1px 0;text-align:left;justify-content:flex-start;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body .layout:not(.noleft) #rail .environment > span{justify-self:center}
+body .layout:not(.noleft) #rail #projectMore{margin:0;padding:4px;width:24px;justify-content:center}
+#rail .account #theme{flex:0 0 32px;width:32px;height:34px;padding:6px;color:var(--muted);justify-content:center}
+#rail .account #theme:hover{color:var(--ink);background:var(--soft)}
+body .layout.noleft #rail .account #theme{width:39px;height:34px;flex:none;margin:0;padding:0}

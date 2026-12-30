@@ -1,0 +1,127 @@
+{
+  "id": "piper-1.9.3-denis-ru",
+  "platform": "win32-x64",
+  "speechLanguage": "ru-RU",
+  "voice": "Denis (Piper)",
+  "status": "metadata-pinned-needs-native-smoke",
+  "files": [
+    {
+      "id": "python",
+      "filename": "python-3.14.4-embed-amd64.zip",
+      "url": "https://www.python.org/ftp/python/3.14.4/python-3.14.4-embed-amd64.zip",
+      "bytes": 12034740,
+      "sha256": "cda80a9b1e75c0f1b4f9872ca1b417f0d19bce32facc811aea9180e70fad5fb9",
+      "kind": "python",
+      "source": "https://www.python.org/downloads/release/python-3144/",
+      "license": "PSF-2.0"
+    },
+    {
+      "id": "piper-tts",
+      "filename": "piper_tts-1.9.3-cp39-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/3e/01/8554117faaccb410c6010df0ab1f5e4ed0d754b1127a6d531b80cdfbb855/piper_tts-1.9.3-cp39-abi3-win_amd64.whl",
+      "bytes": 34805038,
+      "sha256": "afa19c21053251dfbcacf803b8ec56c34c905a25b75b65e7a5216ac6d711bf7c",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/piper-tts/1.9.3/",
+      "license": "GPL-3.0-or-later"
+    },
+    {
+      "id": "onnxruntime",
+      "filename": "onnxruntime-1.32.0-cp314-cp314-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/da/50/bcc038601b4c044f07925ac11dc04e8ad4bbea87db9b4b3a2ac0823c6ddb/onnxruntime-1.32.0-cp314-cp314-win_amd64.whl",
+      "bytes": 17123630,
+      "sha256": "2b08ee990d00ab2ee129c5e039f7339963335a4d76f5bd22bfb4f896ae1cec0a",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/onnxruntime/1.32.0/",
+      "license": "MIT License"
+    },
+    {
+      "id": "numpy",
+      "filename": "numpy-2.6.0-cp314-cp314-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/48/1d/aeee1f52708337ff427aefb5b69e9eb32f78c03cae4bfdaa6c3740fe0d0a/numpy-2.6.0-cp314-cp314-win_amd64.whl",
+      "bytes": 14277821,
+      "sha256": "5b527e3b2b601d6c9cd38ff18bdc06c8a78f22d79f2c691044d0e21302c57774",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/numpy/2.6.0/",
+      "license": "BSD-3-Clause AND 0BSD AND MIT AND CC0-1.0"
+    },
+    {
+      "id": "pathvalidate",
+      "filename": "pathvalidate-3.3.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/9a/70/875f4a23bfc4731703a5835487d0d2fb999031bd415e7d17c0ae615c18b7/pathvalidate-3.3.1-py3-none-any.whl",
+      "bytes": 24305,
+      "sha256": "5263baab691f8e1af96092fa5137ee17df5bdfbd6cff1fcac4d6ef4bc2e1735f",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/pathvalidate/3.3.1/",
+      "license": "MIT License"
+    },
+    {
+      "id": "flatbuffers",
+      "filename": "flatbuffers-26.12.11-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl",
+      "bytes": 30962,
+      "sha256": "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/flatbuffers/26.12.11/",
+      "license": "Apache 2.0"
+    },
+    {
+      "id": "packaging",
+      "filename": "packaging-26.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "bytes": 140049,
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/packaging/26.4/",
+      "license": "Apache-2.0 OR BSD-2-Clause"
+    },
+    {
+      "id": "protobuf",
+      "filename": "protobuf-7.37.1-cp310-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/42/58/ad17a11e101083565f338e9d21aa31bff4a10a81cbfec25f3dc6153bee11/protobuf-7.37.1-cp310-abi3-win_amd64.whl",
+      "bytes": 473735,
+      "sha256": "95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8",
+      "kind": "wheel",
+      "source": "https://pypi.org/project/protobuf/7.37.1/",
+      "license": "BSD-3-Clause"
+    },
+    {
+      "id": "denis-model",
+      "filename": "ru_RU-denis-medium.onnx",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx",
+      "bytes": 63221984,
+      "sha256": "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841",
+      "kind": "model",
+      "source": "https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx",
+      "license": "CC0 training data chain per official model card"
+    },
+    {
+      "id": "denis-config",
+      "filename": "ru_RU-denis-medium.onnx.json",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json",
+      "bytes": 6196,
+      "sha256": "5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb",
+      "kind": "model",
+      "source": "https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json",
+      "license": "See MODEL_CARD"
+    },
+    {
+      "id": "denis-card",
+      "filename": "MODEL_CARD",
+      "url": "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/MODEL_CARD",
+      "bytes": 418,
+      "sha256": "917110d5056810771fd3daea2644bbadf1341816b7631f2043b33be245903432",
+      "kind": "model",
+      "source": "https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ru/ru_RU/denis/medium/MODEL_CARD",
+      "license": "See MODEL_CARD"
+    }
+  ],
+  "bytes": 142138878,
+  "sources": [
+    "https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md",
+    "https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md",
+    "https://github.com/OHF-Voice/piper1-gpl/tree/1b1c60ceee4f1c861f1159aaae03d05050c2999c",
+    "https://www.python.org/downloads/release/python-3144/"
+  ],
+  "notice": "Piper GPL-3.0-or-later external subprocess; Python PSF; model card and wheel licenses retained; review copyleft / redistribution before commercial product release."
+}

@@ -1,0 +1,58 @@
+/* NestDesk work modes and skill library. Uses the workspace theme variables. */
+.nd-work-modes{padding:9px 5px 12px;margin:6px 0 0;border-bottom:1px solid var(--line,#e6e4dd);display:grid;gap:6px;min-width:0}
+.nd-mode-caption{font-size:11px;font-weight:650;letter-spacing:.045em;text-transform:uppercase;color:var(--muted,#707670);padding:0 6px}
+.nd-mode-select,.nd-work-modes .nd-library-btn{width:100%;justify-content:space-between;text-align:left;border:1px solid var(--line,#e6e4dd);background:var(--card,#fff);padding:7px 8px;min-width:0;white-space:normal}
+.nd-work-modes .nd-library-btn{font-weight:550;display:flex;justify-content:flex-start}
+.nd-work-modes .nd-library-btn:before{content:'⁕';font-size:18px;color:var(--accent,#bf542f);line-height:1}
+.nd-mode-status{padding:0 6px;overflow-wrap:anywhere;line-height:1.35}
+.nd-skill-summary{display:flex;align-items:center;gap:8px;justify-content:space-between;color:var(--muted,#707670);font-size:11px;padding:2px 6px;min-height:22px;border-bottom:1px solid var(--line,#e6e4dd)}
+.nd-skill-summary[data-mode=game] span,.nd-skill-summary[data-mode=slides] span{font-weight:650;color:var(--accent,#bf542f)}
+.nd-skill-summary .nd-skill-link{padding:3px 7px;text-decoration:underline;text-underline-offset:2px;color:var(--accent,#bf542f);font-size:11px}
+.nd-skills-dialog{width:min(790px,calc(100vw - 56px));max-width:790px;max-height:calc(100vh - 60px);padding:22px;box-sizing:border-box;color:var(--ink,#242c2b);background:var(--base,#fffefa);border:1px solid var(--line,#e6e4dd);border-radius:16px;box-shadow:0 18px 70px #0004;overflow:auto}
+.nd-skills-dialog:not([open]){display:none!important}
+.nd-skills-dialog::backdrop{background:rgba(20,25,24,.52)}
+.nd-skills-dialog .nd-skill-head{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+.nd-skills-dialog h2{font-size:23px;margin:0 0 3px;letter-spacing:-.6px}
+.nd-skills-dialog p{color:var(--muted,#707670);margin:0;overflow-wrap:anywhere}
+.nd-skills-dialog .nd-close{font-size:22px;line-height:1;padding:3px 9px;border-radius:8px}
+.nd-skill-tools{display:grid;grid-template-columns:minmax(180px,1fr) minmax(100px,.7fr) minmax(120px,.8fr) auto;gap:8px;align-items:center;margin-bottom:9px}
+.nd-skill-tools input,.nd-skill-tools select{box-sizing:border-box;background:var(--card,#fff);border:1px solid var(--line,#e6e4dd);border-radius:8px;padding:9px;color:var(--ink,#242c2b);font:inherit;width:100%;min-width:0}
+.nd-skill-tools input:focus,.nd-skill-tools select:focus{outline:2px solid var(--accent,#bf542f);outline-offset:1px}
+.nd-skill-tools .nd-import{font-size:13px}
+.nd-skill-info{font-size:12px;padding:7px 0;color:var(--muted,#707670)}
+.nd-skill-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow:auto}
+.nd-skill-card{border:1px solid var(--line,#e6e4dd);border-radius:11px;background:var(--card,#fff);padding:13px;display:grid;align-content:start;gap:8px;min-width:0}
+.nd-skill-card.nd-skill-active{border-color:var(--green,#24795f);box-shadow:inset 0 0 0 1px var(--green,#24795f)}
+.nd-skill-card .nd-skill-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.nd-skill-card h3{margin:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere;min-width:0}
+.nd-skill-card .nd-skill-badge{flex-shrink:0;font-size:10px;font-weight:600;line-height:1.4;background:var(--soft,#eae9e2);padding:3px 6px;border-radius:5px;color:var(--ink,#242c2b)}
+.nd-skill-card .nd-skill-description{font-size:12px;line-height:1.45;min-height:32px;overflow-wrap:anywhere}
+.nd-skill-card .nd-skill-card-meta{font-size:11px;line-height:1.2}
+.nd-skill-card-actions,.nd-skill-review-actions{display:flex;gap:4px;flex-wrap:wrap}
+.nd-skill-card-actions button,.nd-skill-review-actions button:not(.primary){font-size:12px;background:var(--soft,#eae9e2);padding:7px 9px}
+.nd-skill-card-actions button.nd-skill-preview{color:var(--accent,#bf542f);font-weight:600}
+.nd-skill-card-actions button.nd-danger{color:#c45c45}
+.nd-skill-foot{display:block;color:var(--muted,#707670);margin-top:13px;line-height:1.4}
+.nd-skill-empty{grid-column:1/-1;text-align:center;padding:24px!important;border:1px dashed var(--line,#e6e4dd);border-radius:9px}
+.nd-skill-review{width:min(670px,calc(100vw - 56px))}
+.nd-skill-review .nd-skill-warning{padding:12px;border:1px solid var(--line,#e6e4dd);border-radius:9px;background:var(--side,#f4f3ee);font-size:12px;line-height:1.5}
+.nd-skill-instruction{max-height:min(45vh,380px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card,#fff);border:1px solid var(--line,#e6e4dd);border-radius:8px;padding:12px;font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--ink,#242c2b);min-height:110px}
+.nd-skill-consent{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.45;margin:10px 0 14px}
+.nd-skill-consent input{margin-top:2px;accent-color:var(--accent,#bf542f)}
+.nd-skill-consent[hidden],.nd-skill-review-actions button[hidden]{display:none!important}
+.nd-skill-review-actions{justify-content:flex-end;align-items:center}
+@media(max-width:700px){.nd-skill-list{grid-template-columns:1fr}.nd-skill-tools{grid-template-columns:1fr 1fr}.nd-skill-tools input{grid-column:1/-1}}
+
+.nd-work-modes .nd-library-btn[hidden],.nd-skill-summary .nd-skill-link[hidden]{display:none!important}
+
+/* Accessible recovery, search and filter controls. */
+.nd-mode-recovery{display:grid;grid-template-columns:1fr;gap:4px;padding:3px 4px}
+.nd-mode-recovery[hidden]{display:none!important}
+.nd-mode-recovery button,.nd-skill-empty button{font-size:11px;padding:6px 7px;background:var(--soft,#eae9e2);white-space:normal}
+.nd-mode-recovery button:first-child{color:var(--accent,#bf542f);font-weight:600}
+.nd-skill-empty{display:grid;gap:10px;justify-items:center}
+.nd-work-modes :focus-visible,.nd-skills-dialog :focus-visible,.nd-skill-summary :focus-visible{outline:2px solid var(--accent,#bf542f);outline-offset:2px}
+/* Keep the consent checkbox intrinsic; global form styles must not stretch it. */
+.nd-skill-consent input{inline-size:16px;block-size:16px;flex:0 0 16px;margin:3px 4px 0 0;padding:0}
+.nd-skills-dialog .nd-skill-head>div:first-child{min-width:0}
+.nd-skills-dialog h2{overflow-wrap:anywhere}

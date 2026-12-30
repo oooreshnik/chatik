@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"></head><body>
+<script>
+for (const name of ['RTCPeerConnection','webkitRTCPeerConnection']) {
+  try { Object.defineProperty(window,name,{value:undefined,writable:false,configurable:false}); } catch {}
+}
+addEventListener('message',function run(e){
+  if(e.source!==window.parent||e.data?.kind!=='chatik-preview-document'||typeof e.data.html!=='string'||e.data.html.length>12000000)return;
+  removeEventListener('message',run);
+  document.open();document.write(e.data.html);document.close();
+});
+window.parent.postMessage({kind:'chatik-preview-ready'},'*');
+</script></body></html>

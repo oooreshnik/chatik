@@ -1,0 +1,380 @@
+/* Voice conversation launcher, distinct from the ordinary TinyASR microphone. */
+#workbench #composer .line #assistantLiveButton{
+ display:inline-grid;place-items:center;flex:0 0 32px;width:32px;height:32px;padding:0;
+ line-height:1;font-size:19px;font-weight:800;border-radius:10px;
+ background:transparent;color:#007664;border:1px solid transparent;
+ box-shadow:none;
+}
+#workbench #composer .line #assistantLiveButton svg{width:19px;height:19px;stroke:currentColor;stroke-width:2.25}
+#workbench #composer .line #assistantLiveButton[hidden]{display:none!important}
+#workbench #composer .line #assistantLiveButton:hover:enabled{background:#b4f4e3;color:#005e53;border-color:#469f91}
+#workbench #composer .line #assistantLiveButton:active:enabled{background:#94e6d3}
+body[data-theme=dark] #workbench #composer .line #assistantLiveButton{background:transparent;color:#58f3cd;border-color:transparent}
+body[data-theme=dark] #workbench #composer .line #assistantLiveButton:hover:enabled{background:#195b52;color:#89ffe2;border-color:#2ed9bb}
+body[data-theme=dark] #workbench #composer .line #assistantLiveButton:active:enabled{background:#205f55}
+#workbench #composer .line #assistantLiveButton[data-active=true],body[data-theme=dark] #workbench #composer .line #assistantLiveButton[data-active=true]{background:#086f64;color:#c7ffee;border-color:#2ed9bb;box-shadow:0 0 0 2px #28d9b945}
+#workbench #composer .line #assistantLiveButton[data-active=true]:hover:enabled,body[data-theme=dark] #workbench #composer .line #assistantLiveButton[data-active=true]:hover:enabled{background:#075a51;color:#e0fff8;border-color:#2ed9bb}
+#workbench #composer .line #assistantLiveButton:focus-visible{outline:2px solid #086f64;outline-offset:3px}
+body[data-theme=dark] #workbench #composer .line #assistantLiveButton:focus-visible{outline-color:#89ffe2}
+#workbench #composer .line #assistantLiveButton:disabled{background:transparent;color:#55756e;border-color:transparent;box-shadow:none;cursor:default;opacity:1}
+body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{background:transparent;color:#638f84;border-color:transparent}
+
+.al-shade{position:fixed;inset:0;z-index:998;background:#000f1c96;backdrop-filter:blur(7px);animation:al-veil .18s ease-out}
+.al-shade[hidden],#assistantLiveDialog [hidden]{display:none!important}
+#assistantLiveDialog{
+ --a:#65f3cf;--sub:#a4bfcb;--fg:#f0fbff;--edge:#214754;--sheet:#061f2b;--pane:#0b2836;
+ color-scheme:dark;position:fixed;inset:0;margin:auto;z-index:1000;
+ width:min(984px,calc(100vw - 56px));height:min(724px,calc(100vh - 66px));max-width:none;max-height:none;
+ padding:0;border:1px solid #32606b;border-radius:28px;overflow:hidden;
+ background:radial-gradient(ellipse at 22% 40%,#0a3f4b77,transparent 58%),linear-gradient(120deg,#021825,#031b28);
+ box-shadow:0 40px 120px #0007,0 6px 22px #00131f55,inset 0 1px #b1faff0a;
+ font:550 15px/1.45 'Nunito Variable','Segoe UI',sans-serif;color:var(--fg);text-align:left;
+ box-sizing:border-box;isolation:isolate
+}
+#assistantLiveDialog[open]{display:grid;grid-template-rows:68px minmax(0,1fr) 54px;animation:al-arrive .24s cubic-bezier(.2,.8,.25,1)}
+#assistantLiveDialog *{box-sizing:border-box;min-width:0;scrollbar-color:#325768 transparent;scrollbar-width:thin}
+#assistantLiveDialog :is(h2,h3,p){margin:0;color:inherit;line-height:1.28}
+#assistantLiveDialog :is(button,input,select,textarea){font:inherit;letter-spacing:normal;color:inherit}
+#assistantLiveDialog button{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ border:1px solid transparent;background:transparent;border-radius:12px;padding:8px 12px;line-height:1.25;
+ font-weight:750;cursor:pointer;transition:background .16s,color .16s,translate .16s,border-color .16s}
+#assistantLiveDialog button:hover:enabled{background:#a4f5ff10;color:#fff}
+#assistantLiveDialog button:active:enabled{translate:0 1px}
+#assistantLiveDialog button:disabled{opacity:.52;cursor:default}
+#assistantLiveDialog :focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#assistantLiveDialog [tabindex]:focus-visible{outline-offset:-3px}
+#assistantLiveDialog svg{flex:none;display:block}
+#assistantLiveDialog i[data-g]{display:grid;place-items:center;flex:none}
+#assistantLiveDialog small{font-size:13px;font-weight:550;line-height:1.42;color:var(--sub)}
+.al-head,.al-clock,.al-subhead,.al-foot,.al-option,.al-keyhead,.al-reserve,.al-intro>div,.assistant-live-controls{display:flex;align-items:center}
+.al-head{gap:9px;padding:0 21px 0 25px;border-bottom:1px solid #25516199}
+#assistantLiveDialog h2{flex:1;font-size:20px;letter-spacing:-.55px;font-weight:850}
+.al-emblem{display:grid;place-items:center;background:linear-gradient(145deg,#193f48,#0a333f);border:1px solid #2e655f;color:var(--a);width:36px;height:36px;border-radius:12px;margin-right:3px}
+.al-emblem svg{width:23px;height:23px}
+.al-clock{gap:6px;color:#d4eaef;font-size:15px;font-weight:760;font-variant-numeric:tabular-nums;margin-right:8px;white-space:nowrap}
+.al-clock i svg{width:16px;color:#98b3bf}
+#assistantLiveDialog[data-phase=ready] .al-clock i svg{color:var(--a)}
+#assistantLiveDialog .al-tool{padding:0;width:36px;height:36px;color:#bbd7df;flex:none}
+#assistantLiveDialog .al-tool[aria-expanded=true]{background:#133e46;color:var(--a)}
+#assistantLiveDialog .al-settings[data-unsaved]{position:relative}
+#assistantLiveDialog .al-settings[data-unsaved]::after{content:'';position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;background:#ffcf80;box-shadow:0 0 0 2px var(--sheet)}
+#assistantLiveDialog .al-close:hover{background:#ff71691f;color:#ff9a86}
+.al-body{min-height:0;display:grid;grid-template-columns:1.05fr 1fr;padding:20px 22px 4px;gap:18px}
+.al-scene{position:relative;display:grid;grid-template-rows:minmax(0,1fr) 87px 62px;min-height:0;isolation:isolate;padding-bottom:12px}
+.al-scene:before,.al-scene:after{content:'';position:absolute;inset:-5% -5% 0;z-index:-1;pointer-events:none}
+.al-scene:before{background:radial-gradient(circle,#8feae1 .8px,transparent 1px) 0 0/8px 8px;opacity:.19;
+ mask-image:radial-gradient(ellipse 52% 32% at 26% 26%,black,transparent),radial-gradient(ellipse 42% 34% at 88% 55%,black,transparent)}
+.al-scene:after{background:radial-gradient(ellipse 57% 51% at 50% 35%,#0e857c88,#07566055 53%,transparent 86%);transition:opacity .4s}
+.al-stage{display:grid;min-height:0;place-items:center;container-type:size;position:relative}
+.al-stage:before{content:'';position:absolute;inset:2% 5%;border-radius:50%;background:radial-gradient(ellipse,#41ffcf66,transparent 69%);opacity:0;transition:opacity .4s}
+#assistantLiveDialog[data-pose=listen] .al-stage:before{opacity:.4}
+#assistantLiveDialog[data-pose=think] .al-stage:before{opacity:.8;background:radial-gradient(ellipse,#9184f96b,transparent 72%)}
+#assistantLiveDialog[data-pose=speak] .al-stage:before{opacity:1;animation:al-light 1.8s ease-in-out infinite alternate}
+#assistantLiveDialog .al-hero,#assistantLiveDialog .al-hero:hover{position:relative;width:min(105cqw,129cqh);aspect-ratio:5/4;display:block;padding:0;background:none;border:0;border-radius:46%;overflow:visible}
+.al-art,.al-fx{position:absolute;display:block;inset:0;pointer-events:none}
+.al-art>svg{width:100%;height:100%;overflow:visible}
+.al-art img{width:36%;margin:12% 32%}
+.al-fx span{position:absolute;left:87%;top:20%;width:4%;aspect-ratio:1;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)}
+.al-status{text-align:center;align-self:start;display:grid;justify-items:center;gap:5px}
+#assistantLiveDialog .assistant-live-state{font-size:clamp(23px,2.4vw,32px);font-weight:920;letter-spacing:-.8px;transition:color .25s}
+#assistantLiveDialog:is([data-pose=listen],[data-pose=speak]) .assistant-live-state{color:var(--a)}
+#assistantLiveDialog[data-pose=think] .assistant-live-state{color:#ccc1ff}
+#assistantLiveDialog[data-pose=error] .assistant-live-state{color:#ffb39e}
+.al-detail{color:var(--sub);max-width:95%;line-height:1.32;max-height:2.7em;overflow:auto;overflow-wrap:anywhere;white-space:normal}
+#assistantLiveDialog .assistant-live-controls{align-self:center;gap:12px;justify-content:center;flex-wrap:wrap}
+#assistantLiveDialog .assistant-live-controls button{height:52px;padding:0 22px;border-radius:18px;font-size:16px;font-weight:860;gap:10px}
+#assistantLiveDialog button.al-action,#assistantLiveDialog .assistant-proposal button.primary{background:linear-gradient(105deg,#73fbd7,#42e8c1);color:#002928;border-color:#70ffda;box-shadow:0 5px 25px #16edc318}
+#assistantLiveDialog .al-action:hover:enabled,#assistantLiveDialog .assistant-proposal button.primary:enabled:hover{background:#8fffe1;color:#012731}
+#assistantLiveDialog .al-scene .al-action{min-width:min(208px,90%)}
+#assistantLiveDialog .al-stop{background:#ff8979;color:#351319;border-color:#ff968a;min-width:155px}
+#assistantLiveDialog .al-stop:hover:enabled{color:#310f11;background:#ffa190}
+#assistantLiveDialog .al-mute{width:54px;padding:0;background:#133946;border:1px solid #34606d;color:#dcfcfa}
+#assistantLiveDialog .al-mute[aria-pressed=true]{background:#502f36;color:#ffa48c;border-color:#824542}
+.al-sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.al-foot{gap:8px;color:#96b9c3;font-size:13px;justify-content:center;line-height:1.35;padding:0 18px;text-align:center}
+.al-foot svg{width:16px;color:#62cbba}
+.al-panel{border-radius:21px;border:1px solid #28505d;background:#092430b8;min-height:0;overflow:hidden;position:relative;box-shadow:inset 0 1px #69e1de06}
+.al-conversation,#assistantLiveDialog .assistant-config{height:100%;min-height:0;display:flex;flex-direction:column}
+.al-subhead{padding:0 19px;min-height:56px;gap:9px;border-bottom:1px solid var(--edge);color:var(--a)}
+#assistantLiveDialog .al-subhead h3{color:var(--fg);font-size:17px;font-weight:820;letter-spacing:-.3px}
+#assistantLiveDialog .al-help{margin-left:auto;color:var(--sub);font-size:13px;padding:7px;gap:6px}
+.al-help svg,.al-remove svg{width:16px;height:16px}
+.al-help[aria-expanded=true]{color:var(--a)!important}
+.al-scroll,.al-fields,.al-manual,.al-dock>.assistant-proposals{overflow:auto;overscroll-behavior:contain;min-height:0}
+.al-scroll,.al-fields,.al-manual{padding:20px;flex:1}
+.al-scroll{overflow-anchor:auto;position:relative}
+.al-intro{display:grid;gap:12px;align-content:center;min-height:100%}
+.al-intro>strong{font-size:18px;font-weight:800;letter-spacing:-.3px}
+.al-intro>div{gap:12px;font-size:15px;font-weight:680;line-height:1.32}
+.al-intro i{width:36px;height:36px;border-radius:11px;color:#65f4d0;background:#153e41}
+.al-intro>div:nth-of-type(2) i{color:#bbabff;background:#2c2d4d}
+.al-intro>div:nth-of-type(3) i{color:#ffb498;background:#403135}
+#assistantLiveDialog .al-intro small{display:flex;align-items:center;gap:10px;margin-top:8px;padding-top:16px;border-top:1px solid var(--edge)}
+.al-intro small i{width:24px;height:24px;color:#96bfc8;background:transparent}
+.al-manual strong{color:var(--a)}
+#assistantLiveDialog .al-manual p{color:#c3d9df;line-height:1.54;margin:7px 0 18px}
+.assistant-transcript{display:flex;flex-direction:column;gap:17px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-line{display:grid;max-width:93%;align-self:flex-start;gap:6px}
+.assistant-line[data-role=user]{align-self:flex-end;justify-items:end}
+.assistant-line strong{font-size:13px;color:var(--a);padding:0 3px;display:flex;gap:9px;align-items:baseline;font-weight:800}
+.assistant-line strong time{font-weight:580;font-size:12px;color:#92adb9;font-variant-numeric:tabular-nums}
+.assistant-line[data-role=user] strong{color:#cabfff}
+.assistant-line>span,.assistant-fallback .assistant-transcript p{display:block;color:#f0fbff;border-radius:4px 16px 16px;padding:12px 15px;line-height:1.52;font-size:15px;background:#103b42;border:1px solid #1a5356;user-select:text;cursor:text}
+.assistant-line[data-role=user]>span{background:#272e4d;border-color:#38476e;border-radius:16px 4px 16px 16px}
+.al-break{text-align:center;font-size:12px;color:var(--sub);margin-top:5px}
+#assistantLiveDialog .al-latest{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:24px;white-space:nowrap;color:var(--a);background:#143845;border:1px solid #316674;font-size:13px;box-shadow:0 4px 14px #0005}
+.assistant-sources{display:grid;gap:6px}
+#assistantLiveDialog .assistant-sources button{font-size:13px;color:#86e9da;overflow-wrap:anywhere;text-align:left;justify-content:start;background:#103340}
+.assistant-sources:not(:empty){margin-top:14px}
+#assistantLiveDialog .al-dock{flex:none;max-height:52%;display:grid;grid-template-rows:minmax(0,1fr)}
+#assistantLiveDialog .al-dock .assistant-proposals{position:static;width:auto;max-height:100%;border-radius:0;gap:0}
+#assistantLiveDialog .assistant-proposal{color:var(--fg);border:0;border-radius:0;background:#122f40;box-shadow:none;padding:14px 18px;border-bottom:1px solid #31546c}
+#assistantLiveDialog .assistant-proposal strong{color:#ffe0a2}
+#assistantLiveDialog .assistant-proposal p{font-size:14px;max-height:none;overflow:visible;line-height:1.42;user-select:text}
+#assistantLiveDialog .assistant-proposal footer{display:flex;background:inherit;padding:5px 0 0;position:sticky;bottom:0}
+#assistantLiveDialog .assistant-proposal button{border:1px solid #386072}
+
+#assistantLiveDialog .al-back{margin-left:-9px}
+.al-fields{display:flex;flex-direction:column;gap:12px;padding:14px 20px;font-size:14px}
+.al-fields>*{flex:none}
+.al-keyhead{justify-content:space-between;gap:8px;margin-bottom:-7px}
+.al-fields label{font-weight:730}
+#assistantLiveDialog .al-remove{color:#ffb8a7;font-size:12px;padding:4px;gap:4px}
+#assistantLiveDialog :is(input:not([type=checkbox]),textarea,select){border-radius:11px;width:100%;border:1px solid #2a5362;background:#041b26;padding:9px 12px;color:var(--fg);font-weight:570;line-height:1.35}
+#assistantLiveDialog select{padding-right:25px}
+#assistantLiveDialog input::placeholder{color:#91acb8}
+.al-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.al-pair label{display:grid;gap:5px}
+.al-option{gap:10px;cursor:pointer}
+.al-option>span{flex:1}
+.al-option small{display:block}
+.al-option i{color:#9fc6d6}
+#assistantLiveDialog input[role=switch]{appearance:none;display:block;width:40px;height:24px;padding:3px;flex:none;border-radius:20px;cursor:pointer;background:#405562;margin:0;border:none;transition:background .16s}
+#assistantLiveDialog input[role=switch]::after{content:'';display:block;width:18px;height:18px;border-radius:100%;background:#eef9fc;transition:transform .16s}
+#assistantLiveDialog input[role=switch]:checked{background:var(--a)}
+#assistantLiveDialog input[role=switch]:checked::after{background:#053331;transform:translateX(16px)}
+#assistantLiveDialog :is(input,textarea,select):disabled{opacity:.68;cursor:default}
+#assistantLiveDialog .al-reserve{padding:10px 12px;background:#12333e;color:#b8e3ea;justify-content:start}
+.al-reserve i:last-child{margin-left:auto}
+.al-safety{color:var(--sub);font-size:13px;overflow-wrap:anywhere;user-select:text}
+.al-safety strong{color:var(--fg)}
+#assistantLiveDialog .al-safety p,.assistant-live-info{margin-top:7px;line-height:1.46}
+#assistantLiveDialog .al-feedback{color:var(--a);font-size:14px;overflow-wrap:anywhere}
+#assistantLiveDialog .al-feedback.bad{color:#ffbda9}
+.al-savebar{display:grid;padding:12px 20px;border-top:1px solid var(--edge)}
+#assistantLiveDialog .al-save{height:42px}
+#assistantLiveDialog .assistant-fallback{height:100%;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:20px}
+#assistantLiveDialog .assistant-fallback>*{flex:none}
+#assistantLiveDialog .assistant-fallback:has(textarea:not([hidden]))>small{display:none}
+#assistantLiveDialog .assistant-fallback .assistant-transcript{flex:auto;min-height:60px;overflow:auto}
+#assistantLiveDialog .assistant-fallback .assistant-transcript:empty{display:none}
+#assistantLiveDialog .assistant-fallback .assistant-live-controls{gap:6px;flex-wrap:wrap;margin-top:auto}
+#assistantLiveDialog .assistant-fallback button{height:auto;min-height:38px;padding:9px;font-size:14px;background:#183c46;border-radius:10px}
+#assistantLiveDialog .assistant-fallback button:is(:first-child,:nth-child(4)){background:var(--a);color:#082526}
+#assistantLiveDialog .assistant-fallback button:last-child{color:#ffae9f}
+#assistantLiveDialog .assistant-fallback p{overflow-wrap:anywhere;user-select:text;font-size:14px;line-height:1.4}
+#assistantLiveDialog .assistant-fallback textarea{resize:none}
+#assistantLiveDialog[data-phase=fallback] .al-scene{grid-template-rows:minmax(0,1fr) 92px}
+#assistantLiveDialog[data-covered] .al-stage:before{animation:none}
+@keyframes al-arrive{from{opacity:0;translate:0 10px;scale:.99}}
+@keyframes al-veil{from{opacity:0}}
+@keyframes al-light{to{opacity:.54;transform:scale(.94)}}
+@media(max-height:680px),(max-width:900px){
+ #assistantLiveDialog[open]{width:min(948px,calc(100vw - 32px));height:calc(100vh - 50px);max-height:650px;grid-template-rows:50px minmax(0,1fr) 38px;border-radius:21px}
+ .al-body{padding:10px 16px 3px;gap:12px;grid-template-columns:1fr 1fr}
+ .al-scene{grid-template-rows:minmax(0,1fr) 77px 50px;padding-bottom:5px}
+ #assistantLiveDialog .al-scene .assistant-live-controls button{height:46px}
+ #assistantLiveDialog .assistant-live-state{font-size:24px}
+ .al-detail,.al-intro>div{font-size:14px}
+ .al-subhead{min-height:48px;padding:0 15px}
+ .al-fields,.al-scroll{padding:14px}
+ .al-fields{gap:10px}
+ .al-foot{font-size:12px}
+ .al-intro{gap:9px}
+}
+@media(max-width:710px){
+ #assistantLiveDialog[open]{grid-template-rows:50px minmax(0,1fr) 54px;height:calc(100vh - 40px);max-height:850px}
+ .al-head{padding:0 10px;gap:4px}
+ #assistantLiveDialog h2{font-size:16px}
+ .al-clock{gap:4px;margin-right:2px}
+ .al-emblem,.al-clock small{display:none}
+ .al-body{grid-template-columns:1fr;grid-template-rows:minmax(108px,33%) minmax(0,1fr);padding:9px}
+ .al-scene,#assistantLiveDialog[data-phase=fallback] .al-scene{grid-template-columns:38% 1fr;grid-template-rows:1fr auto;padding:0}
+ .al-status{align-self:center}
+ .al-stage{grid-row:1/3;height:100%}
+ #assistantLiveDialog .al-scene .assistant-live-controls button{padding:0 12px;font-size:14px;height:40px;min-width:0}
+ #assistantLiveDialog .al-scene .assistant-live-controls{gap:6px}
+ #assistantLiveDialog .assistant-live-state{font-size:19px}
+ .al-detail{font-size:12px}
+ .al-foot{font-size:12px}
+}
+#assistantLiveDialog[data-mini][open]{
+ inset:auto var(--al-mini-right,16px) var(--al-mini-bottom,16px) auto;margin:0;
+ width:min(276px,var(--al-mini-width,276px));max-width:calc(100vw - 32px);height:132px;
+ display:grid;grid-template-columns:minmax(76px,104px) minmax(0,1fr) 30px 30px;grid-template-rows:26px minmax(0,1fr) 34px;
+ grid-template-areas:"hero clock expand close" "hero status status status" "hero controls controls controls";
+ gap:4px;padding:10px;border-radius:20px;box-shadow:0 12px 42px #0007;animation:none;
+}
+#assistantLiveDialog[data-mini] :is(.al-panel,.al-foot,.al-settings,.al-detail,.al-clock small,h2,.al-emblem){display:none}
+#assistantLiveDialog[data-mini] :is(.al-scene,.al-body,.al-head){display:contents}
+#assistantLiveDialog[data-mini] .al-stage{display:grid;grid-area:hero;align-self:stretch;width:min(104px,100%);height:100%;min-height:0;place-items:center}
+#assistantLiveDialog[data-mini] .al-hero,#assistantLiveDialog[data-mini] .al-hero:hover{width:98px;max-width:100%;aspect-ratio:5/4}
+#assistantLiveDialog[data-mini] .al-mini{grid-area:expand;width:30px;height:26px}
+#assistantLiveDialog[data-mini] .al-close{grid-area:close;width:30px;height:26px}
+#assistantLiveDialog[data-mini] .al-mini svg,#assistantLiveDialog[data-mini] .al-close svg{width:16px;height:16px}
+#assistantLiveDialog[data-mini] .assistant-live-state{font-size:14px;line-height:1.15;letter-spacing:0;text-wrap:pretty;overflow-wrap:anywhere}
+#assistantLiveDialog[data-mini] .al-scene:before,#assistantLiveDialog[data-mini] .al-scene:after{display:none}
+#assistantLiveDialog[data-mini] .al-status{grid-area:status;align-self:center;justify-items:start;text-align:left;gap:0;min-width:0}
+#assistantLiveDialog[data-mini] .assistant-live-controls{grid-area:controls;gap:6px;justify-content:start;flex-wrap:nowrap}
+#assistantLiveDialog[data-mini] .assistant-live-controls button{padding:0;width:34px;height:34px;min-width:0;font-size:0;gap:0;border-radius:10px}
+#assistantLiveDialog[data-mini] .al-clock{grid-area:clock;margin:0;font-size:12px;justify-content:start}
+#assistantLiveDialog[data-mini] .al-clock svg{width:14px;height:14px}
+@media(max-width:530px){#assistantLiveDialog[data-mini][open]{width:min(252px,calc(100vw - 20px));grid-template-columns:82px minmax(0,1fr) 28px 28px}#assistantLiveDialog[data-mini] .al-stage{width:82px}#assistantLiveDialog[data-mini] .al-hero{width:80px}}
+@media(prefers-reduced-motion:reduce){
+ .al-shade,#assistantLiveDialog[open],#assistantLiveDialog *,#assistantLiveDialog *::before,#assistantLiveDialog *::after{animation:none!important;transition:none!important}
+}
+
+/* One-session dispatcher consent and dedicated compact drag grip. */
+#assistantLiveDialog .al-dispatch-consent{display:flex;align-items:flex-start;gap:8px;flex:none;padding:9px 16px;border-bottom:1px solid var(--edge);font-size:13px;font-weight:750;color:var(--fg)}
+#assistantLiveDialog .al-dispatch-consent input{accent-color:var(--a);margin:3px 0 0;flex:none}
+#assistantLiveDialog .al-dispatch-consent small{display:block;font-size:11px;line-height:1.28;margin-top:3px;color:var(--sub)}
+#assistantLiveDialog .al-drag{display:none}
+#assistantLiveDialog[data-mini] .al-drag{display:grid;place-items:center;flex:0 0 19px;width:19px;height:24px;padding:0;cursor:grab;color:#9be7d4;touch-action:none;border-radius:6px;user-select:none}
+#assistantLiveDialog[data-mini] .al-drag svg{width:17px;height:17px}
+#assistantLiveDialog[data-mini] .al-clock>i{display:none}
+#assistantLiveDialog[data-mini] .al-clock{gap:3px}
+#assistantLiveDialog[data-dragging] .al-drag{cursor:grabbing}
+
+/* Scoped voice approvals follow the compact conversation, not the global dashboard.
+   Position/available height are measured by assistantView. */
+.assistant-proposals[data-al-mini]{
+ position:fixed;inset:auto;left:var(--al-proposal-left,12px);top:var(--al-proposal-top,12px);
+ width:min(var(--al-proposal-width,340px),calc(100vw - 24px));
+ max-height:var(--al-proposal-max-height,calc(100vh - 166px));
+ padding:2px;box-sizing:border-box;z-index:1101;display:grid;align-content:start;
+ gap:8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ color-scheme:dark;scrollbar-color:#325768 transparent;
+}
+.assistant-proposals[data-al-mini]:empty{display:none!important}
+.assistant-proposals[data-al-mini] .assistant-proposal{
+ display:grid;gap:8px;min-width:0;padding:13px;border-radius:17px;
+ border:1px solid #54716f;background:linear-gradient(145deg,#122f39,#0a222e);
+ color:#f0fbff;box-shadow:0 12px 30px #00131b9c,inset 0 1px #e3ffff0a;
+ font:550 13px/1.43 'Nunito Variable','Segoe UI',sans-serif;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal>strong{
+ color:#ffe0a2;font-size:15px;line-height:1.3;font-weight:800;
+ display:flex;gap:7px;align-items:flex-start;overflow-wrap:anywhere;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal>strong:before{
+ content:'';width:8px;height:8px;flex:none;margin-top:6px;border-radius:3px;
+ background:#ffd88d;box-shadow:0 0 10px #ffc66a33;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal p{
+ margin:0;padding:9px 10px;border:1px solid #294f5a;border-radius:9px;
+ max-height:116px;overflow:auto;background:#061b26;color:#d9ecf1;
+ white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:12px;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal p:empty{display:none}
+.assistant-proposals[data-al-mini] .assistant-proposal footer{
+ display:grid;grid-template-columns:1fr 1.15fr;gap:7px;padding:0;
+ position:static;min-height:0;height:auto;max-height:none;background:transparent;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal button{
+ display:flex;align-items:center;justify-content:center;min-height:38px;min-width:0;
+ padding:7px 8px;border-radius:10px;border:1px solid #41626c;
+ color:#f0fbff;background:#183642;font:750 13px/1.25 'Nunito Variable','Segoe UI',sans-serif;white-space:normal;
+}
+.assistant-proposals[data-al-mini] .assistant-proposal button.primary{background:#65f3cf;color:#062e32;border-color:#65f3cf}
+.assistant-proposals[data-al-mini] .assistant-proposal button:enabled:hover{border-color:#9dfbe7;background:#244652}
+.assistant-proposals[data-al-mini] .assistant-proposal button.primary:enabled:hover{background:#a0ffe9;color:#05292e}
+.assistant-proposals[data-al-mini] .assistant-proposal button:disabled{opacity:.55;cursor:default}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-approval{
+ color:#d5f7f0;display:grid;gap:5px;padding:11px 12px;border:1px solid #326258;
+ border-radius:11px;background:#0d373b;line-height:1.35;font-size:13px;
+}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-approval[data-auto-enabled=false]{
+ border-color:#32505a;background:#102d38;color:#c1d7de;
+}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-summary{font-weight:750;overflow-wrap:anywhere}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-note{color:#afd3cf;line-height:1.35;overflow-wrap:anywhere}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-toggle{
+ display:flex;justify-content:center;align-items:center;min-height:32px;padding:5px 9px;
+ border:1px solid #41626c;background:#183642;color:#d5f7f0;border-radius:8px;
+ font:750 12px/1.25 'Nunito Variable','Segoe UI',sans-serif;
+}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-toggle[aria-checked=true]{border-color:#69dcca;color:#a6f9e6;background:#14564e}
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-toggle:disabled{opacity:.52}
+.assistant-proposals[data-al-mini] .assistant-proposal button:focus-visible,
+:is(#assistantLiveDialog,.assistant-proposals[data-al-mini]) .al-auto-toggle:focus-visible{outline:2px solid #ffe0a2;outline-offset:2px}
+.assistant-proposals[data-al-mini] .al-auto-approval{
+ padding:8px;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;font-size:11px;
+ box-shadow:0 8px 18px #00131b80;
+}
+.assistant-proposals[data-al-mini] .al-auto-toggle{grid-row:1;grid-column:2;min-height:28px;padding:3px 7px;font-size:11px}
+.assistant-proposals[data-al-mini] .al-auto-summary{grid-row:1;grid-column:1}
+.assistant-proposals[data-al-mini] .al-auto-note{grid-row:2;grid-column:1/-1;font-size:11px}
+@media(max-width:530px){
+ .assistant-proposals[data-al-mini] .assistant-proposal{padding:11px;gap:6px;border-radius:14px}
+ .assistant-proposals[data-al-mini] .assistant-proposal p{max-height:88px}
+}
+
+/* Existing brand mascot now opens the voice window without starting the microphone. */
+#rail .brand #brandVoiceOpen{margin-left:0;padding:0;border:0;cursor:pointer;flex-shrink:0}
+#rail .brand #brandVoiceOpen:disabled{opacity:1;cursor:default}
+#rail .brand #brandVoiceOpen:enabled:hover{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+#rail .brand #brandVoiceOpen:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+/* Keep the current decision visually first, with optional session control below. */
+.assistant-proposals[data-al-mini] .al-auto-approval{order:2;font-family:Nunito Variable,Segoe UI,sans-serif}
+
+/* 2.0 · a compact call, in Chatik's own teal/graphite visual language. */
+#assistantLiveDialog[data-al-full-placed]:not([data-mini])[open]{inset:auto;left:var(--al-full-left);top:var(--al-full-top);margin:0;animation:none}
+#assistantLiveDialog .al-hero{touch-action:none;cursor:grab}
+#assistantLiveDialog[data-dragging] .al-hero{cursor:grabbing}
+#assistantLiveDialog .al-task-context{display:block;color:var(--sub);font-size:11px;line-height:1.28;max-width:100%;overflow-wrap:anywhere}
+#assistantLiveDialog .al-memory-open{display:flex;align-items:center;gap:8px;min-height:38px;text-align:left;background:transparent;border:1px solid var(--edge);color:var(--fg);border-radius:8px;padding:8px}
+#assistantLiveDialog .al-memory-open svg{width:17px;height:17px;flex:none}
+#assistantLiveDialog .al-memory-open svg:last-child{margin-left:auto}
+#assistantLiveDialog[data-mini][open]{
+ width:min(304px,var(--al-mini-width,304px));height:168px;
+ grid-template-columns:minmax(98px,120px) minmax(0,1fr) 30px 30px;
+ grid-template-rows:24px 22px minmax(0,1fr) 44px;
+ grid-template-areas:"hero name expand close" "hero clock clock clock" "hero status status status" "controls controls controls controls";
+ gap:4px;padding:10px;border-radius:20px
+}
+#assistantLiveDialog[data-mini] .al-stage{width:min(120px,100%);height:100%;align-self:center}
+#assistantLiveDialog[data-mini] .al-hero,#assistantLiveDialog[data-mini] .al-hero:hover{width:118px;max-width:100%;aspect-ratio:5/4}
+#assistantLiveDialog[data-mini] h2{display:block;grid-area:name;align-self:center;font-size:13px;font-weight:800;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+#assistantLiveDialog[data-mini] #alTitle{font-size:0}
+#assistantLiveDialog[data-mini] #alTitle::after{content:"Чатик";font-size:14px}
+#assistantLiveDialog[data-mini] .al-clock{grid-area:clock}
+#assistantLiveDialog[data-mini] .al-status{gap:2px;align-self:center}
+#assistantLiveDialog[data-mini] .assistant-live-state{font-size:13px;line-height:1.08}
+#assistantLiveDialog[data-mini] .al-task-context{font-size:10px;line-height:1.12;max-height:24px;overflow:hidden}
+#assistantLiveDialog[data-mini] .assistant-live-controls{grid-area:controls;display:flex;gap:7px;align-items:stretch;width:100%}
+#assistantLiveDialog[data-mini] .assistant-live-controls button{flex:1 1 0;width:auto;height:44px;border-radius:12px;padding:0 12px;font-size:0;justify-content:center;min-width:0}
+#assistantLiveDialog[data-mini] .assistant-live-controls button svg{width:23px;height:23px;flex:none}
+#assistantLiveDialog[data-mini] .assistant-live-controls .al-stop{background:#a83c46;border:1px solid #d45a62;color:#fff}
+#assistantLiveDialog[data-mini] .assistant-live-controls .al-stop:hover:enabled{background:#bd4a54}
+#assistantLiveDialog[data-mini] .assistant-live-controls .al-mute{background:#123d47;border:1px solid #367681;color:#c9f8ef}
+#assistantLiveDialog[data-mini][data-muted] .assistant-live-controls .al-mute{background:#47303b;border-color:#80515e;color:#ffe1e6}
+.assistant-proposals[data-al-mini]:not(:has(.assistant-proposal,.al-auto-approval:not([hidden]))){display:none!important}
+.assistant-proposals .al-auto-approval[hidden]{display:none!important}
+@media(max-width:530px){#assistantLiveDialog[data-mini][open]{width:min(292px,var(--al-mini-width,292px),calc(100vw - 20px));grid-template-columns:104px minmax(0,1fr) 28px 28px}#assistantLiveDialog[data-mini] .al-stage{width:104px}#assistantLiveDialog[data-mini] .al-hero,#assistantLiveDialog[data-mini] .al-hero:hover{width:104px}}
+
+#assistantLiveDialog .al-memory-review{padding:8px 12px;border-top:1px solid var(--edge);flex:none}
+#assistantLiveDialog .al-memory-review-open{display:flex;align-items:center;gap:7px;background:transparent;color:var(--a);border:0;font:inherit;font-size:12px;padding:4px 0}
+#assistantLiveDialog .al-memory-review-open svg{width:16px;height:16px}
+#assistantLiveDialog .al-memory-draft{display:grid;gap:6px;padding:8px 0;max-height:180px;overflow:auto}
+#assistantLiveDialog .al-memory-draft label{display:grid;gap:4px;font-size:12px;color:var(--sub)}
+#assistantLiveDialog .al-memory-draft textarea,#assistantLiveDialog .al-memory-draft select{border:1px solid var(--edge);background:var(--pane);color:var(--fg);border-radius:8px;padding:6px;font:inherit;font-size:12px;width:100%}
+#assistantLiveDialog .al-memory-draft small{font-size:11px;color:var(--sub)}
+#assistantLiveDialog .al-memory-review-actions{display:flex;justify-content:flex-end;gap:8px}
+#assistantLiveDialog .al-memory-review-actions button{background:var(--pane);border:1px solid var(--edge);border-radius:7px;padding:6px 9px;color:var(--fg);font-size:12px}
+
+#assistantLiveDialog[data-lite] .al-dispatch-consent,
+#assistantLiveDialog[data-lite] .al-reserve,
+#assistantLiveDialog[data-lite] .al-auto-approval{display:none!important}
+#assistantLiveDialog[data-lite] .al-intro>div{display:none}
+#assistantLiveDialog[data-lite] .al-intro>strong::after{content:' • Lite: разговор и статус выбранного чата';display:block;font-size:12px;font-weight:400}

@@ -1,0 +1,30 @@
+/* Compact, independent adjacent indicator; #localStatus and #projectMore retain original actions. */
+.environment.project-active-environment{flex-wrap:wrap;column-gap:4px;row-gap:2px}
+.project-active-toggle{appearance:none;min-width:0;max-width:100%;padding:2px 3px;border:0;border-radius:4px;background:transparent;color:var(--muted,#a1b0bb);font:inherit;font-size:11px;line-height:1.35;white-space:normal;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.project-active-toggle[data-active=true]{color:var(--accent,#51d9ba)}
+.project-active-toggle:hover,.project-active-toggle:focus-visible{background:rgba(127,190,188,.12)}
+.project-active-toggle:focus-visible,.project-active-chat:focus-visible{outline:2px solid var(--accent,#51d9ba);outline-offset:1px}
+.project-active-toggle[hidden],.project-activity-panel[hidden]{display:none!important}
+.project-activity-panel{box-sizing:border-box;min-width:0;max-width:100%;margin:5px 0 0;padding:7px 6px;border:1px solid var(--line,rgba(130,160,169,.25));border-radius:8px;background:var(--surface2,rgba(80,115,130,.08));max-height:250px;overflow:auto;overscroll-behavior:contain}
+.project-active-heading{font-size:11px;font-weight:650;color:var(--text,#e6eef1);padding:0 3px 4px}
+.project-active-group{min-width:0;margin:0 0 5px}
+.project-active-group:last-child{margin-bottom:0}
+.project-active-group-title{font-size:11px;font-weight:600;line-height:1.3;color:var(--muted,#a1b0bb);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 3px 2px}
+.project-active-chat{display:flex;flex-direction:column;align-items:stretch;gap:3px;box-sizing:border-box;width:100%;min-width:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text,#e6eef1);padding:5px 5px;text-align:left;cursor:pointer;font:inherit}
+.project-active-chat:hover{background:rgba(127,190,188,.12);border-color:rgba(127,190,188,.15)}
+.project-active-chat:disabled{opacity:.55;cursor:wait}
+.project-active-chat-title{font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-active-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;font-size:10px;line-height:1.3;color:var(--muted,#a1b0bb)}
+.project-active-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-active-elapsed{flex-shrink:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.project-active-empty{padding:5px 3px;font-size:11px;line-height:1.4;color:var(--muted,#a1b0bb)}
+
+
+/* Existing expanded rail uses an explicit three-column grid. When the trigger
+   is visible, add a fourth slot without moving the project-more button. */
+body .layout:not(.noleft) #rail .projectCard .environment.project-active-environment:has(.project-active-toggle:not([hidden])){grid-template-columns:22px max-content minmax(0,1fr) 24px;gap:4px}
+body .layout:not(.noleft) #rail .environment.project-active-environment:has(.project-active-toggle:not([hidden])) > span{grid-row:1;grid-column:1}
+body .layout:not(.noleft) #rail .environment.project-active-environment:has(.project-active-toggle:not([hidden])) > #localStatus{grid-row:1;grid-column:2}
+body .layout:not(.noleft) #rail .environment.project-active-environment:has(.project-active-toggle:not([hidden])) > .project-active-toggle{grid-row:1;grid-column:3;justify-self:start;line-height:1.15}
+body .layout:not(.noleft) #rail .environment.project-active-environment:has(.project-active-toggle:not([hidden])) > #projectMore{grid-row:1;grid-column:4}
+

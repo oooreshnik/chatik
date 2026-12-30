@@ -1,0 +1,9 @@
+.pw-region-flag{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:23px;border-radius:4px;overflow:hidden;font-size:22px;line-height:1;background:#27333b;outline:1px solid #71859655}.pw-region-flag svg{width:100%;height:100%;display:block}
+.pro-welcome .pw-route:not(.pw-reserve) .pw-tag{color:#b4d8ff;background:#223c57;border:1px solid #567d9c55}
+.pro-welcome .pw-check[data-connection] {color:#b3c2cb;border-color:#53636b}
+.pro-welcome .pw-check[data-connection]>span{background:#293940;color:#bcc8cd}
+.pro-welcome .pw-check[data-connection="checking"]>span{background:#243c57;color:#a6ccfd}
+.pro-welcome .pw-check[data-connection="verified"]{border-color:#429a85;color:#7ce6ce}
+.pro-welcome .pw-check[data-connection="verified"]>span{background:#0d4540;color:#79e6d0}
+.pro-welcome .pw-check[data-connection="warning"]>span,.pro-welcome .pw-check[data-connection="error"]>span{background:#523928;color:#ffbe8e}
+.pro-welcome .pw-check[data-connection="warning"],.pro-welcome .pw-check[data-connection="error"]{border-color:#9c7353;color:#ffbe8e}

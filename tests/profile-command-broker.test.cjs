@@ -1,0 +1,98 @@
+'use strict'
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto')
+const {createProfileCommandBroker,createRootLease,TTL,FRESH}=require('../main/profile-command-broker')
+const base=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik-broker-190-')),homeA=path.join(base,'a'),homeB=path.join(base,'b')
+fs.mkdirSync(homeA);fs.mkdirSync(homeB)
+const key=crypto.randomBytes(32)
+const safe={isEncryptionAvailable:()=>true,encryptString(text){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv),body=Buffer.concat([c.update(text,'utf8'),c.final()]);return Buffer.concat([iv,c.getAuthTag(),body])},decryptString(bytes){const d=crypto.createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12));d.setAuthTag(bytes.subarray(12,28));return Buffer.concat([d.update(bytes.subarray(28)),d.final()]).toString('utf8')}}
+const profileA='primary',profileB=crypto.randomUUID(),registry=[profileA,profileB].map(id=>({id,status:'active',running:true}))
+let now=1000000,identityA='account-a-proof',identityB='account-b-proof',authA=true,authB=true,execCount=0,report,activeTurn=null,canSteer=true,canStop=true
+const view=()=>({projects:[{projectId:'p1',name:'Project',canCreate:!activeTurn,createAccess:['read','write'],chats:[{chatId:'c1',title:'Chat',access:'read',canStart:!activeTurn,canSteer:!!activeTurn&&canSteer,canStop:!!activeTurn&&canStop,turnId:activeTurn,status:activeTurn?'running':'idle'},{chatId:'c2',title:'C:\\private\\secret.txt',access:'write',canStart:false,canSteer:true,canStop:true,unavailableReason:'private-root-required',status:'idle'}]}],busy:!!activeTurn})
+const options=(profileId,home,authorized,identity)=>({base,home,profileId,safe,transportSafe:safe,profiles:()=>registry,authorized,identity,describe:view,now:()=>now,execute(cmd,r){execCount++;report=r;return undefined}})
+const a=createProfileCommandBroker(options(profileA,homeA,()=>authA,()=>identityA))
+let b=createProfileCommandBroker(options(profileB,homeB,()=>authB,()=>identityB))
+const opts=()=>{const t=a.targets().find(x=>x.profileId===profileB);assert(t);return {targetProfileId:profileB,targetEpoch:t.epoch,identity:t.identity,projectId:'p1',chatId:'c1',kind:'start',access:'read',prompt:'Do not execute except mock'}}
+const inbox=(c)=>path.join(base,'profile-command-v2','inboxes',profileB,c+'.bin')
+async function run(){
+ assert.equal(a.config().enabled,false)
+ a.configure({enabled:true,senders:[]});b.configure({enabled:true,senders:[]})
+ a.heartbeat();b.heartbeat();assert.equal(a.targets().length,0)
+ b.configure({enabled:true,senders:[profileA]});b.heartbeat()
+ assert.equal(a.targets()[0].projects[0].chats[1].title,'')
+ assert.equal(a.targets()[0].projects[0].chats[0].canStart,true)
+ assert.equal(a.targets()[0].projects[0].chats[1].canSteer,false)
+ assert.equal(a.targets()[0].projects[0].chats[1].canStop,false)
+ assert.equal(a.targets()[0].projects[0].chats[1].unavailableReason,'private-root-required')
+ assert.throws(()=>a.submit(opts()),/confirmation/)
+ assert.throws(()=>a.submit({...opts(),arbitrary:'shell'},{confirmed:true}))
+ assert.throws(()=>a.submit({...opts(),chatId:'c2',access:'write'},{confirmed:true}),/scope changed/)
+ const cmd=a.submit(opts(),{confirmed:true});assert.equal(cmd.state,'queued')
+ const bytes=fs.readFileSync(inbox(cmd.commandId));assert(!bytes.includes(Buffer.from('Do not execute')))
+ assert.equal(await b.poll(),1);assert.equal(execCount,1);assert.equal(a.status(cmd.commandId).state,'accepted')
+ assert.equal(report({state:'started',turnId:'turn1'}),true);assert.equal(a.status(cmd.commandId).state,'started')
+ fs.writeFileSync(inbox(cmd.commandId),bytes);await b.poll();assert.equal(execCount,1)
+ report({state:'finished',turnId:'turn1'});assert.equal(a.status(cmd.commandId).state,'finished')
+ assert.equal(report({state:'started',turnId:'turn1'}),false)
+ // Scope and signature mismatch, without executing.
+ const forged=a.submit(opts(),{confirmed:true}),envelope=JSON.parse(safe.decryptString(fs.readFileSync(inbox(forged.commandId))))
+ envelope.body.intent.prompt='tampered';fs.writeFileSync(inbox(forged.commandId),safe.encryptString(JSON.stringify(envelope)))
+ await b.poll();assert.equal(execCount,1)
+ identityB='new-proof';b.heartbeat();assert.throws(()=>a.submit({...opts(),identity:'account-b-proof'},{confirmed:true}),/scope changed/)
+ // Explicit steer/stop is bound to an existing turn and cannot gain write.
+ activeTurn='active-turn';b.heartbeat()
+ const targeted={...opts(),kind:'stop',access:'read',turnId:activeTurn};delete targeted.prompt
+ assert.throws(()=>a.submit({...targeted,turnId:'other'},{confirmed:true}))
+ assert.throws(()=>a.submit({...targeted,access:'write'},{confirmed:true}))
+ canSteer=false;canStop=false;b.heartbeat()
+ assert.throws(()=>a.submit({...targeted,kind:'steer',prompt:'no'},{confirmed:true}),/scope changed/)
+ assert.throws(()=>a.submit(targeted,{confirmed:true}),/scope changed/)
+ canStop=true;b.heartbeat()
+ // Receiver-side capability changes after advertisement are checked again.
+ const revoked=a.submit(targeted,{confirmed:true});canStop=false
+ assert.equal(await b.poll(),1);assert.equal(execCount,1);assert.equal(a.status(revoked.commandId).state,'rejected')
+ canStop=true;b.heartbeat()
+ const stop=a.submit(targeted,{confirmed:true});assert.equal(await b.poll(),1);assert.equal(execCount,2)
+ report({state:'finished',turnId:activeTurn});assert.equal(a.status(stop.commandId).state,'finished')
+ // Restart after durable acceptance: status is unknown and no automatic replay.
+ activeTurn=null;b.heartbeat()
+ const uncertain=a.submit(opts(),{confirmed:true}),original=fs.readFileSync(inbox(uncertain.commandId));await b.poll();assert.equal(execCount,3)
+ b.close();b=createProfileCommandBroker(options(profileB,homeB,()=>authB,()=>identityB));b.heartbeat()
+ fs.writeFileSync(inbox(uncertain.commandId),original);await b.poll()
+ assert.equal(a.status(uncertain.commandId).state,'unknown');assert.equal(execCount,3)
+ // Create-chat pins generated ID once; same-step replay and changed ID rejected.
+ const t=a.targets()[0],create={targetProfileId:profileB,targetEpoch:t.epoch,identity:t.identity,projectId:'p1',chatId:null,kind:'create-chat',access:'read',title:'New chat',prompt:'Optional task'}
+ const created=a.submit(create,{confirmed:true});assert.equal(created.chatId,null)
+ const createBytes=fs.readFileSync(inbox(created.commandId));assert.equal(await b.poll(),1);assert.equal(execCount,4)
+ assert.equal(report({state:'accepted',chatId:'generated-chat',code:'chat-created'}),true)
+ assert.equal(a.status(created.commandId).chatId,'generated-chat')
+ assert.equal(report({state:'started',chatId:'wrong-chat',turnId:'turn-created'}),false)
+ assert.equal(report({state:'started',chatId:'generated-chat',turnId:'turn-created'}),true)
+ fs.writeFileSync(inbox(created.commandId),createBytes);await b.poll();assert.equal(execCount,4)
+ assert.equal(report({state:'finished',chatId:'generated-chat',turnId:'turn-created'}),true)
+ assert.equal(a.status(created.commandId).state,'finished')
+ assert.equal(a.status(created.commandId).chatId,'generated-chat')
+ // Expired/stale peer cannot accept or start old work.
+ const expire=a.submit(opts(),{confirmed:true});now+=TTL+FRESH;a.heartbeat();b.heartbeat()
+ await b.poll();assert.equal(execCount,4);assert.equal(a.status(expire.commandId).state,'unknown')
+ authB=false;b.heartbeat();assert.equal(a.targets().length,0)
+ authB=true;b.configure({enabled:false,senders:[profileA]});assert.equal(a.targets().length,0)
+ // Root lease: overlapping read/write and ancestor/descendant fail closed.
+ const project=path.join(base,'project'),nested=path.join(project,'nested'),other=path.join(base,'other')
+ fs.mkdirSync(project);fs.mkdirSync(nested);fs.mkdirSync(other)
+ const leaseA=createRootLease({base,safe,profileId:profileA,authorized:()=>authA}),leaseB=createRootLease({base,safe,profileId:profileB,authorized:()=>authB})
+ const ac=(acquire,profileId,canonicalRoot,readonly)=>acquire({profileId,canonicalRoot,kind:'task',readonly})
+ const releaseA=ac(leaseA,profileA,project,false)
+ assert.throws(()=>ac(leaseB,profileB,nested,true),e=>e.code==='ROOT_OVERLAP')
+ const releaseB=ac(leaseB,profileB,other,false);releaseB();releaseA();releaseA()
+ const readA=ac(leaseA,profileA,project,true),readB=ac(leaseB,profileB,nested,true)
+ assert.throws(()=>ac(leaseA,profileA,nested,false),e=>e.code==='ROOT_OVERLAP')
+ readA();readB()
+ // A busy or crash-stale mutex must never permit a local bypass.
+ const mutex=path.join(base,'profile-root-lease-v1','mutex')
+ fs.mkdirSync(mutex);assert.throws(()=>ac(leaseA,profileA,project,false),e=>e.code==='ROOT_OVERLAP');fs.rmdirSync(mutex)
+ authB=false;assert.throws(()=>ac(leaseB,profileB,other,true),e=>e.code==='LEASE_UNAVAILABLE')
+ a.close();b.close()
+ console.log('profile-command-broker: signed/encrypted, consent, exact scope, replay/restart, expiry, turn IDs and root lease checks passed')
+}
+run().catch(e=>{console.error(e);process.exitCode=1})
+

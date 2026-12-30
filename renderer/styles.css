@@ -1,0 +1,16 @@
+#gate{height:100vh;display:grid;place-items:center;overflow:auto;padding:24px;background:radial-gradient(ellipse at 90% 0%,#ffdfc7,transparent 50%),#f6f3ec}
+#gate [hidden],#gate[hidden],.layout[hidden]{display:none!important}
+.wizard{width:485px;background:#fffefa;border:1px solid #e9dfd3;border-radius:26px;padding:32px 42px;box-shadow:0 25px 75px #53381a14}
+.word{font-weight:800;font-size:23px;letter-spacing:-1px}.word i{color:#cf5025;font-style:normal}
+.stepsBar{display:flex;gap:6px;margin:24px 0 14px}.stepsBar b{flex:1;height:4px;border-radius:8px;background:#ede9e1}.stepsBar .done{background:#dc6233}
+#gate small{color:#a4431e;font-weight:700;letter-spacing:1px}
+#gate h1{font-size:29px;letter-spacing:-1px;margin:12px 0}
+#gate p{line-height:1.55;color:#55616d;font-size:15px}
+#gate label{font-size:13px;font-weight:600;display:block;margin:16px 0 6px}
+#gate input,#gate button{font:inherit;border-radius:11px;width:100%;padding:14px}
+#gate input{border:1px solid #d6d0c5;background:white;color:#162532}
+#gate button{cursor:pointer;border:0;background:#192d36;color:white;margin-top:12px;font-weight:600}
+#gate .link{background:none;color:#ad431b;width:auto;padding:5px 0;font-size:14px}
+#gate button:disabled{opacity:.55;cursor:wait}
+#gate footer{display:flex;justify-content:space-between;border-top:1px solid #eee6dc;margin-top:18px}
+#notice{color:#854525;font-size:14px;margin-top:12px;line-height:1.5}

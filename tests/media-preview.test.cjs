@@ -1,0 +1,16 @@
+'use strict'
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+const M=require('../main/media-preview')
+test('MP4 capability has ranges and revokes safely, no whole-file load',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-media-fixture-')),file=path.join(root,'fake.mp4')
+ t.after(()=>{fs.unlinkSync(file);fs.rmdirSync(root)})
+ const sample=Buffer.alloc(400000,7);sample.writeUInt32BE(24,0);sample.write('ftypisom',4);fs.writeFileSync(file,sample)
+ const media=M.createMediaPreview(),before=await M.snapshot(root)
+ let allow=true;const x=await media.open(root,'fake.mp4',()=>allow)
+ const full=await media.handle(new Request(x.url,{method:'HEAD'}));assert.equal(full.status,200);assert.equal(Number(full.headers.get('content-length')),sample.length)
+ const part=await media.handle(new Request(x.url,{headers:{range:'bytes=400-499'}}));assert.equal(part.status,206);assert.deepEqual(Buffer.from(await part.arrayBuffer()),sample.subarray(400,500))
+ const bad=await media.handle(new Request(x.url,{headers:{range:'bytes=999999-'}}));assert.equal(bad.status,416)
+ allow=false;assert.equal((await media.handle(new Request(x.url))).status,404);media.revoke()
+ await assert.rejects(media.open(root,'../fake.mp4',()=>true))
+ fs.appendFileSync(file,'x');assert.equal(await M.changedVideo(root,before),'fake.mp4')
+})
