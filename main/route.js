@@ -2,6 +2,7 @@
 const http=require('node:http'),https=require('node:https'),tls=require('node:tls'),net=require('node:net')
 const {Readable}=require('node:stream')
 const unavailable=()=>Error('Прокси недоступен. Прямое подключение запрещено.')
+const proxyAuth=Symbol('CONNECT 407')
 function check(proxy){
  if(!proxy||!['http','https'].includes(proxy.type)||typeof proxy.host!=='string'||(!net.isIP(proxy.host)&&!/^[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]$/i.test(proxy.host))||!Number.isInteger(+proxy.port)||+proxy.port<1||+proxy.port>65535)throw unavailable()
  return proxy
@@ -16,20 +17,20 @@ function via(p,url,{method='GET',headers={},body,signal,publicRedirect=false}={}
   const host=dest.hostname,authority=host+':443',h={Host:authority}
   if(proxy.login)h['Proxy-Authorization']='Basic '+Buffer.from(proxy.login+':'+(proxy.password||'')).toString('base64')
   let pending,socket,agent,inner,response,done=false
-  const fail=()=>{
+  const fail=reason=>{
    if(done)return
    done=true;signal?.removeEventListener('abort',fail)
    pending?.destroy();socket?.destroy();agent?.destroy();inner?.destroy();response?.destroy()
-   no(unavailable())
+   const error=unavailable();if(reason===proxyAuth)error.code='PROXY_AUTH_REQUIRED';no(error)
   }
   if(signal?.aborted)return fail()
   signal?.addEventListener('abort',fail,{once:true})
   const transport=proxy.type==='https'?https:http
   pending=transport.request({host:proxy.host,port:+proxy.port,method:'CONNECT',path:authority,headers:h,agent:false})
-  pending.on('error',fail).on('response',fail)
+  pending.on('error',fail).on('response',r=>fail(r?.statusCode===407?proxyAuth:undefined))
   pending.setTimeout(18000,fail)
   pending.once('connect',(r,s,head)=>{
-   if(done||r.statusCode!==200||head.length){s.destroy();fail();return}
+   if(done||r.statusCode!==200||head.length){s.destroy();fail(r.statusCode===407?proxyAuth:undefined);return}
    socket=s
    socket.setTimeout(0);socket.on('error',fail)
    agent=new https.Agent({keepAlive:false,maxSockets:1})

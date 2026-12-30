@@ -4,7 +4,7 @@ const {randomUUID}=require('node:crypto')
 const {desiredProvider}=require('./onboarding-environment')
 const SLOT='server-assigned'
 const nameOf=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=60&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v)?v.trim():null
-const {country,failure}=require('./proxy-connection-check'),route=require('./route')
+const {failure}=require('./proxy-connection-check'),{country,providerHealth,providerFailure}=require('./geo-country'),route=require('./route')
 const display=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g,' ').slice(0,100):''
 const requireThat=(ok,message)=>{if(!ok)throw Error(message)}
 function prepareRecord({profileId,secondary=false,plan,stored,prior={},key,now=Date.now()}){
@@ -24,7 +24,7 @@ function createProOnboarding({profileId,secondary=false,load,save,verify,rename,
  const verified=()=>!!session&&session.license?.plan==='pro'&&current(session)===true&&!secondary
  const required=()=>verified()&&record?.status==='pending'
  const hasRoute=()=>{try{return !!country(session?.license?.country)&&!!route.check(session?.proxy)}catch{return false}}
- const slot=()=>({id:SLOT,number:session.route?.slot||1,region:display(session?.profile?.country_name)||country(session?.license?.country)||'Регион назначает сервер',country:country(session?.license?.country),status:hasRoute()?'assigned':'unavailable',configured:hasRoute(),directBlocked:true,protocol:hasRoute()?session.proxy.type:null})
+ const slot=()=>({id:SLOT,number:session.route?.slot||1,region:display(session?.profile?.country_name)||country(session?.license?.country)||'Регион назначает сервер',country:country(session?.license?.country),status:hasRoute()?'assigned':'unavailable',configured:hasRoute(),directBlocked:true,protocol:hasRoute()?session.proxy.type:null,providerHealth:providerHealth(session.route?.health,session.route?.healthCheckedAt,now())})
  function status(){
   if(!required())return {required:false}
   return {required:true,desiredProvider:null,environment:inspectEnvironment(),name:nameOf(getName())||'Основной',identity:require('./profile-identity-contract').identity(getIdentity(),{legacy:true}),assigned:hasRoute()?[slot()]:[],secondSlot:session.route?.slot===2?'assigned':'unconfirmed',serverSwitchAvailable:false,checking,connection:checking?{status:'checking'}:lastResult?.ok===true&&(!proof||proof.until<=now())?{status:'expired'}:lastResult||{status:'unknown'},proof:proof&&proof.until>now()?{proofId:proof.id,observedCountry:proof.country,verifiedAt:proof.verifiedAt,expiresAt:proof.until}:null}
@@ -40,12 +40,22 @@ function createProOnboarding({profileId,secondary=false,load,save,verify,rename,
    try{result=await verify(s.proxy)}catch{result=null}
    requireThat(g===generation&&session===s&&required(),'Профиль или подписка изменились.')
    const observed=country(result?.country)
-   if(result?.ok!==true||!observed){lastResult={...failure(result?.reason||(!observed&&result?.ok===true?'region-unconfirmed':'transport-error'),result?.httpStatus),status:'unavailable'};return {...lastResult}}
-   if(!expected){lastResult={...failure('region-unconfirmed'),status:'unavailable'};return {...lastResult}}
+   if(result?.ok!==true||!observed){lastResult={...failure(result?.reason||(!observed&&result?.ok===true?'region-unconfirmed':'transport-error'),result?.httpStatus),status:'unavailable',expectedCountry:expected,observedCountry:observed};return {...lastResult}}
+   if(!expected){lastResult={...failure('region-unconfirmed'),status:'unavailable',expectedCountry:null,observedCountry:observed};return {...lastResult}}
    if(expected!==observed){lastResult={ok:false,status:'region-mismatch',reason:'region-mismatch',observedCountry:observed,expectedCountry:expected,message:'Регион проверки не совпадает с назначенным регионом. Проверьте подключение или обратитесь в поддержку.'};return {...lastResult}}
+   const providerProblem=providerFailure(s.route?.health)
+   if(providerProblem){lastResult={...failure(providerProblem),status:'unavailable',expectedCountry:expected,observedCountry:observed,geoipConfirmed:true};return {...lastResult}}
    const at=now();proof={id:id(),country:observed,verifiedAt:at,until:at+120000}
    lastResult={ok:true,status:'verified',observedCountry:observed,expectedCountry:expected};return {...lastResult,proofId:proof.id,verifiedAt:proof.verifiedAt,expiresAt:proof.until}
   }finally{if(g===generation)checking=false}
+ }
+ // A rejected bind/post-bind check revokes the old proof; only a new
+ // explicit verification may produce another proof.
+ function invalidateProof(result={}){
+  proof=null;result=result&&typeof result==='object'?result:{}
+  const expected=country(session?.license?.country),observed=country(result.country??result.observedCountry)
+  if(expected&&observed&&expected!==observed){lastResult={ok:false,status:'region-mismatch',reason:'region-mismatch',expectedCountry:expected,observedCountry:observed,message:'Регион проверки не совпадает с назначенным регионом. Повторите проверку или обратитесь к администратору.'};return}
+  lastResult={...failure(result.reason||'transport-error',result.httpStatus),status:'unavailable',expectedCountry:expected,observedCountry:observed,...(result.geoipConfirmed===true&&observed===expected?{geoipConfirmed:true}:{})}
  }
  function complete({slotId,proofId,name,confirmed,identity,provider}={},commitDraft=null){
   const title=nameOf(name)
@@ -63,6 +73,6 @@ function createProOnboarding({profileId,secondary=false,load,save,verify,rename,
   record=next;proof=null
   return {ok:true,required:false,name:title,desiredProvider:wanted}
  }
- return {bind,clear,status,required,checkRoute,complete}
+ return {bind,clear,status,required,checkRoute,invalidateProof,complete}
 }
 module.exports={prepareRecord,createProOnboarding,SLOT}
