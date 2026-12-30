@@ -1,0 +1,23 @@
+'use strict'
+const {app,BrowserWindow,session}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-draft-ui-')),root=path.resolve(__dirname,'..');app.setPath('userData',temp)
+app.commandLine.appendSwitch('disable-gpu');app.commandLine.appendSwitch('disable-background-networking')
+const src='import {mountVoiceDraftFeedback} from "./renderer/voice-draft-feedback.mjs";import "./renderer/voice-draft-feedback.css";let scope={profileId:"p",root:"r",chatId:"c"};const input=document.querySelector("#prompt"),f=mountVoiceDraftFeedback({host:document.querySelector("#composer"),input,getScope:()=>scope});window.fixture={f,scope,write:()=>f.apply(scope,"новое поручение",()=>{input.value="новое поручение"}),change:()=>{scope={...scope,chatId:"other"};f.sync()}};document.querySelector("#approve").onclick=()=>fixture.write();'
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel:!d.url.startsWith('file:')}))
+ const out=require('esbuild').buildSync({stdin:{resolveDir:root,contents:src},bundle:true,write:false,outfile:'fixture.js'})
+ for(const file of out.outputFiles)fs.writeFileSync(path.join(temp,path.basename(file.path)),file.contents)
+ fs.writeFileSync(path.join(temp,'index.html'),'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fixture.css"><style>body{background:#131e21;color:#eee;font:14px system-ui}#composer{display:flex;flex-direction:column;padding:12px;border:1px solid #444;border-radius:12px;width:460px}textarea{background:#111;color:#fff;height:80px}</style><button id="approve">Approve fixture</button><form id="composer"><textarea id="prompt"></textarea></form><script src="fixture.js"></script>')
+ const w=new BrowserWindow({width:700,height:400,show:false,webPreferences:{offscreen:true,contextIsolation:true,nodeIntegration:false}})
+ await w.loadFile(path.join(temp,'index.html'));const q=s=>w.webContents.executeJavaScript(s,true)
+ const point=await q("(()=>{const n=document.querySelector('#approve'),r=n.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()")
+ for(const type of ['mouseMove','mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...point,button:'left',clickCount:1})
+ await new Promise(r=>setTimeout(r,100))
+ assert.equal(await q("document.querySelector('#prompt').value"),'новое поручение')
+ assert.equal(await q("document.querySelector('.voice-draft-feedback').dataset.state"),'written')
+ assert.equal(await q("document.querySelector('.voice-draft-feedback').hidden"),false)
+ assert.equal(await q("(()=>{const a=document.querySelector('.voice-draft-feedback').getBoundingClientRect(),b=document.querySelector('#prompt').getBoundingClientRect();return a.bottom<=b.top})()"),true)
+ await q('fixture.change()');assert.equal(await q("document.querySelector('.voice-draft-feedback').hidden"),true)
+ console.log(JSON.stringify({passed:true,temp}));w.destroy();app.exit(0)
+}).catch(e=>{console.error(e.stack);app.exit(1)})
+setTimeout(()=>app.exit(2),30000).unref()

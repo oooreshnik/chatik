@@ -1,0 +1,86 @@
+#rail #roomOpen{background:var(--tint);color:var(--accent);font-weight:600;gap:10px;padding:10px}
+#room[open]{margin:auto;padding:0;width:100vw;max-width:none;height:100vh;max-height:none;display:flex;flex-direction:column;border:0;border-radius:0;background:var(--base);color:var(--ink);font:13px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#room [hidden]{display:none!important}
+#room *{box-sizing:border-box;scrollbar-width:thin}
+#room button,.rTop,.rTop b,.rBar,#room nav,.rLabel,#rAttach{display:flex;align-items:center;gap:8px}
+#room button{background:transparent;color:var(--muted);font:inherit;font-weight:520;text-align:left;border-radius:10px;padding:9px 12px;border:0;cursor:pointer;line-height:1.35;overflow-wrap:anywhere;box-shadow:none}
+#room button svg{flex-shrink:0}
+#room button:hover,#room button[aria-pressed=true],#room #rDemo{color:var(--accent);background:var(--tint)}
+#room button.primary{background:var(--accent);color:white}
+#room button:disabled{opacity:.52;cursor:default}
+#room button:focus-visible,#room input:focus-visible{outline:2px solid var(--accent)}
+#room .grow{flex:1}
+.rTop{height:64px;flex-shrink:0;border-bottom:1px solid var(--line);padding:0 20px;gap:16px}
+.rTop b{font-size:17px;letter-spacing:-.4px}
+.rTop b svg{color:var(--accent);width:22px;height:22px}
+#room #rCurrent{font-size:13px;font-weight:520;color:var(--muted);max-width:23vw;text-overflow:ellipsis;display:block;white-space:nowrap;overflow:hidden}
+#rEditor button{white-space:nowrap}
+#room .rSide button{justify-content:flex-start}
+#rStatus{color:var(--muted);font-size:12px}
+#rStatus.ready{color:#28a17b}
+.rGrid{display:grid;grid-template-columns:224px minmax(0,1fr);flex:1;min-height:0}
+#room .rSide{padding:16px 13px;background:var(--side);border-right:1px solid var(--line);overflow:auto}
+#room .rLabel{font-size:12px;color:var(--muted);font-weight:550;justify-content:space-between;margin:9px 0 5px 12px}
+#room .rLabel button{padding:6px}
+#rProjects button,#rFiles button,#rImport{width:100%;margin-bottom:3px}
+#room #rImport{font-size:12px;color:var(--accent);margin-top:9px}
+.rMain{min-height:0;display:flex;flex-direction:column}
+#room nav{padding:10px 20px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+#room nav button{gap:7px}
+#rScroll{flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column}
+#rWelcome{text-align:center;margin:auto;width:min(670px,100%);padding:12px}
+#rArt{max-width:455px;color:#8078a9;margin:auto}
+#rArt svg{width:100%;max-height:17vh}
+#rWelcome h2{color:var(--ink);font-size:clamp(22px,2.4vw,33px);letter-spacing:-.9px;overflow-wrap:anywhere;margin:10px auto}
+#rAbout{font-size:14px;color:var(--muted);margin:7px auto 20px;max-width:510px;line-height:1.65}
+#room #rDemo{margin:auto}
+#rFeed,#rBottom,#rEditor{width:min(820px,100%);margin:0 auto}
+#rFeed article{margin:10px 0;padding:13px 15px;border-radius:13px;background:var(--card);border:1px solid var(--line)}
+#rFeed article b{color:var(--accent)}
+#rFeed pre{font:13px/1.63 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);margin:7px 0}
+#rBottom{padding:10px 22px 18px}
+#rInfo{color:var(--accent);white-space:pre-wrap;overflow-wrap:anywhere;padding:0 4px 8px}
+#rInfo:empty{display:none}
+#rCompose{padding:13px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 6px 25px #15132008}
+#rCompose:focus-within{border-color:var(--accent)}
+#room textarea,#room input:not([type=checkbox]){background:var(--base);color:var(--ink);border:1px solid var(--line);width:100%;min-width:0;resize:none;border-radius:10px;padding:10px;font:inherit}
+#room #rPrompt{background:transparent;height:82px;padding:5px 8px;border:0;outline:0;font-size:15px}
+#rEditor{flex:1;display:flex;flex-direction:column;padding:22px;gap:12px;min-height:0}
+#room #rText{flex:1;font:14px/1.65 Consolas,monospace;padding:17px;background:var(--card)}
+#room #rAttach{font-size:12px;color:var(--muted);max-width:33%;overflow-wrap:anywhere}
+#room #rCodeBox{margin-bottom:10px}
+#rHint{display:block;color:var(--muted);font-size:12px;margin:10px 4px 0}
+@media(max-width:940px){.rGrid{grid-template-columns:178px minmax(0,1fr)}#room nav{padding:9px;gap:2px}#room button{padding:8px;font-size:12px}#rCompose .rBar{flex-wrap:wrap}.rTop{gap:7px;padding:0 12px}#room .rSide{padding:10px 6px}}
+#room #rExit{border:1px solid var(--line);color:var(--ink);background:var(--card)}
+#room #rDemo{margin:0;width:100%;background:transparent;color:var(--muted);font-size:12px}
+#room #rDemo:hover,#room #rExit:hover{background:var(--tint);color:var(--accent)}
+#room #rArt{max-width:380px}
+#room #rArt svg{max-height:12vh}
+#rWelcome{width:min(738px,100%);padding:4px 0}
+#rWelcome h2{margin:0;font-size:clamp(23px,2.1vw,31px)}
+#rAbout{font-size:13px;margin:6px auto 22px}
+#rChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#room #rChoices button{display:grid;grid-template-columns:32px 1fr;gap:4px 10px;padding:17px 13px;background:var(--card);border:1px solid var(--line);border-radius:14px;text-align:left;color:var(--ink)}
+#room #rChoices button:hover{border-color:var(--accent);box-shadow:0 6px 16px #45427210}
+#rChoices strong{font-size:13px;font-weight:600}
+#rChoices small{font-size:11px;color:var(--muted)}
+#rChoices svg{grid-row:span 2;width:32px;height:32px;padding:7px;border-radius:10px;background:var(--tint);color:var(--accent)}
+#rChoices #rExample svg{background:#1da78118;color:#239878}
+#rChoices #rStartFile svg{background:#fc965322;color:#db793f}
+#rLog{width:min(820px,100%);margin:0 auto}
+#rLog article{background:#171922;color:#dcdeec;border-radius:12px;padding:14px 18px;margin:12px 0}
+#rLog b{color:#97dec4;font-size:12px}
+#rLog pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#rPreview{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:12px 20px 0}
+#rPreviewName{max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rCanvas{flex:1;min-height:0;display:flex;justify-content:center;overflow:hidden;background:var(--side);border:1px solid var(--line);border-radius:13px}
+#rFrame{height:100%;width:100%;background:white;border:0}
+#rCanvas.phone #rFrame{width:min(390px,100%);box-shadow:0 1px 18px #13141b22}
+#room #rIntent{background:var(--tint);color:var(--accent);border-radius:9px;padding:0 10px;margin-bottom:8px;font-size:12px}
+#room #rIntent button{font-size:12px}
+#room #rPlay{color:var(--accent);background:var(--tint)}
+#room #rEditor{width:100%}
+#room #rEditor .rBar{flex-wrap:wrap}
+#room #rFile{flex:1;min-width:120px}
+#room #rCompose .rBar{flex-wrap:wrap}
+@media(max-height:710px){#rArt{display:none}#rScroll{padding:10px 24px}#room #rPrompt{height:57px}#rBottom{padding:5px 20px 10px}#rAbout{margin:4px auto 12px}}

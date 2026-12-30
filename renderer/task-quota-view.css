@@ -1,0 +1,4 @@
+.task-metrics .task-quota-row{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.task-quota-badges{display:flex;flex-wrap:wrap;gap:5px}
+.task-quota-badge{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--muted)}
+.task-quota-badge strong{font-weight:750;color:var(--ink);font-variant-numeric:tabular-nums}

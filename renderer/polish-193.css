@@ -1,0 +1,184 @@
+/* Desktop 1.9.3 — use the existing theme tokens in panels that predate Chatik. */
+body[data-theme] {--on-action:var(--base);--focus:var(--accent)}
+body[data-theme] :is(.layout,dialog){--focus:var(--accent)}
+body[data-theme] :is(.layout,dialog) button.primary:not(.danger),
+body[data-theme] :is(.dc-primary,.gs-primary){
+ background:var(--accent)!important;color:var(--base)!important;border-color:transparent!important;
+ font-weight:800;border-radius:11px
+}
+body[data-theme] :is(button.primary,.dc-primary,.gs-primary) kbd{color:inherit;opacity:.85}
+body[data-theme] :is(button.primary,.dc-primary,.gs-primary):enabled:hover{filter:brightness(.93)}
+body[data-theme] :is(button,select,input,summary,[tabindex="0"]):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
+body[data-theme] dialog button:disabled{cursor:not-allowed;opacity:.53}
+body[data-theme] dialog{scrollbar-color:var(--line) transparent;overscroll-behavior:contain}
+body[data-theme] dialog :is(p,small,h3,.line){overflow-wrap:anywhere}
+body[data-theme] dialog input:is([type=checkbox],[type=radio]){width:17px!important;height:17px!important;flex:0 0 17px;accent-color:var(--accent);padding:0;cursor:pointer}
+body[data-theme] dialog input:disabled{cursor:not-allowed}
+body #talk{scrollbar-gutter:stable both-edges}
+body .layout #welcome{flex-shrink:0;margin-block:auto}
+body .layout[data-work] #welcome .ideas button{background:linear-gradient(125deg,color-mix(in srgb,var(--mode-tint) 25%,var(--card)),var(--card))!important;border-radius:16px!important}
+body .layout[data-work] #welcome .ideas button:hover{background:var(--mode-tint)!important}
+body.managed #rail .environment{display:none!important}
+body.managed #rail .brand-title{color:var(--ink);font-weight:900}
+body.managed #rail #meterShort{white-space:nowrap;letter-spacing:0;font-size:12px}
+body.managed #deck #folder{margin-right:auto}
+body.managed #deck>.grow{display:none}
+body.managed #center footer #cli{max-width:48%}
+body.managed #composer .agentSelect{background:var(--tint);border-radius:11px;padding:3px 7px;min-width:0}
+body.managed #composer .agentSelect:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+body.managed #composer #agent{color:var(--accent);font-weight:750}
+body.managed .ndChoiceName small{color:var(--muted);font-size:12px;display:block;margin-top:3px}
+body.managed .lightSave{overflow-wrap:anywhere;white-space:normal;max-width:100%;border:1px solid var(--line);font-weight:700}
+body.managed .lightSave:hover{border-color:var(--accent)}
+body.managed .ccd-host[hidden]{display:none!important}
+body #gameStudioHost .gs-studio{padding:14px;gap:14px}
+body #gameStudioHost .gs-role:has(input:checked){background:var(--tint);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+body #gameStudioHost .gs-role{cursor:pointer;padding:10px;border-radius:11px}
+body #gameStudioHost .gs-role input{width:16px;height:16px;flex-shrink:0;accent-color:var(--accent)}
+body #gameStudioHost .gs-role small{font-size:12px}
+body #downloadCenterPanel{--surface:var(--card);--text:var(--ink);--border:var(--line);padding:0;background:var(--base);border-radius:20px}
+body #downloadCenterPanel .dc-modal-head{position:sticky;top:0;background:var(--base);z-index:2;padding:10px 20px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+body #downloadCenterPanel .dc-head h2{font-size:25px;margin:0}
+body #downloadCenterPanel .dc-card-title{display:grid;grid-template-columns:36px minmax(0,1fr) 20px;gap:11px}
+body #downloadCenterPanel .dc-card-title h3{line-height:1.28;overflow-wrap:break-word}
+body #downloadCenterPanel .dc-card{gap:10px;border-radius:15px}
+body #downloadCenterPanel .dc-card:has(input:checked){border-color:var(--accent)}
+body #downloadCenterPanel .dc-icon{width:36px;height:36px}
+body #downloadCenterPanel .dc-card p,body #downloadCenterPanel .dc-card small{color:var(--muted);opacity:1}
+body #downloadCenterPanel button:not(.dc-primary):not(.dc-danger):hover:enabled{color:var(--accent);background:var(--tint)}
+body #downloadCenterPanel .dc-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+body .command-center-dialog[open]{padding:0 20px 20px;scroll-padding-top:68px}
+body .command-center-dialog>header{position:sticky;top:0;z-index:3;min-height:60px;background:var(--base);border-bottom:1px solid var(--line);margin:0 -20px;padding:0 20px}
+body .command-center-dialog>header h2{font-size:21px;font-weight:850}
+body :is(.command-center-dialog>header,.alarm-dialog>header,.dc-modal-head)>button{font-size:13px;font-weight:700;background:var(--card);border:1px solid var(--line);padding:7px 12px;border-radius:10px}
+body .command-center-dialog .nc{padding:18px;border-radius:16px}
+body .command-center-dialog .nc-head h3{font-size:18px}
+body .command-center-dialog .nc :is(select,button){border-radius:9px;min-height:34px}
+body .command-center-dialog .nc select{font-size:13px}
+body .alarm-dialog{width:min(500px,94vw);padding:22px;border-radius:20px}
+body .alarm-dialog header{display:flex;align-items:center;justify-content:space-between;padding:0 0 14px;margin:0;font-size:22px}
+body .alarm-dialog .alarm-current{background:var(--card);padding:14px;border:1px solid var(--line);border-radius:12px}
+.alarm-choice{display:grid;grid-template-columns:minmax(0,1fr) 158px;align-items:end;gap:12px;margin:16px 0}
+body .alarm-choice label{margin:0;min-width:0}
+body .alarm-choice input{width:100%;min-width:0;height:40px}
+body .alarm-choice button{min-height:40px;line-height:1.2;background:var(--tint);color:var(--accent);white-space:normal;font-weight:750;padding:4px 10px}
+body .alarm-choice button:hover{border-color:var(--accent)}
+.alarm-dialog p:empty,.alarm-actions:not(:has(button:not([hidden]))){display:none}
+@media(max-height:760px){
+ body .layout #welcome{padding:6px 8px}
+ body .layout #welcome .horizon{width:min(100%,48vh)!important;margin:0 auto 4px}
+ body .layout #welcome h1{font-size:26px;margin:0 0 5px}
+ body .layout #welcome>p{margin:0 0 8px}
+ body .layout #welcome .ideas{margin-top:10px}
+ body .layout #welcome .ideas button{padding-block:9px!important;min-height:54px}
+ body .layout #welcome #prompt{min-height:46px}
+}
+@media(max-height:660px){
+ body .layout #welcome .horizon{width:min(100%,42vh)!important}
+ body .layout #welcome .ideas button{padding-block:6px!important}
+ body .layout #welcome>p{display:none}
+}
+@media(max-width:520px){.alarm-choice{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){
+ .dc-card,.gs-role,.lightSave,.alarm-choice button{transition:background-color .15s,border-color .15s}
+}
+body #messages>article.assistant>#liveWorkHost{width:100%;margin:0 0 12px;min-width:0}
+body #messages .runTrail:has(+ #liveWorkHost:not([hidden])){margin-bottom:7px}
+body #messages #liveWorkHost .lw-panel{background:color-mix(in srgb,var(--card) 55%,var(--base));border-radius:12px}
+body #messages .lw-summary{min-height:40px;padding:8px 13px;flex-wrap:wrap}
+body #messages .lw-summary:hover{background:var(--tint)}
+body #messages .lw-panel[data-active=true] .lw-badge{color:var(--accent)}
+body #messages .lw-body{max-height:min(50vh,460px);overflow:auto;overscroll-behavior:contain}
+body #messages .lw-card{width:auto;margin:0}
+body[data-theme] #ndPicker{background:var(--card);border-color:var(--line);border-radius:16px;box-shadow:0 12px 32px #0004}
+body[data-theme] #ndPicker .ndChoice{border-radius:10px}
+body[data-theme] #resourcesToggle:not([hidden]){display:inline-flex!important;align-items:center;gap:5px;margin-left:auto;white-space:nowrap;min-width:max-content;letter-spacing:0;font:500 11px/1.2 sans-serif;color:var(--muted);font-variant-numeric:tabular-nums;padding:6px 9px;border-radius:8px}
+body #resourcesToggle b{color:var(--ink);font-weight:700}
+body #resourcesToggle b+b,body #resourcesToggle b+span{margin-left:5px}
+body #resourcesToggle:hover,body:has(#resources:popover-open) #resourcesToggle{background:var(--tint)}
+body #resources{position:fixed;inset:auto 16px 46px auto;margin:0;padding:18px;width:min(368px,94vw);max-height:80vh;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 44px #0005;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.55}
+#resources header,#resourceAgents div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#resources header{font-size:16px}
+#resources strong{color:var(--accent)}
+#resources h3{margin:15px 0 6px;font-size:14px}
+#resources small{color:var(--muted);font-size:12px;display:block;margin-top:5px}
+#resourceAgents{max-height:40vh;overflow:auto;background:var(--base);padding:11px 13px;border-radius:12px;margin-bottom:12px}
+#resourceAgents summary{cursor:pointer;list-style:none;padding-block:6px}
+#resourceAgents summary b:before{content:'› ';color:var(--accent)}
+#resourceAgents details[open] summary b:before{content:'⌄ '}
+#resourceAgents details>div{color:var(--muted);padding:3px 0}
+#resourceAgents details+details{border-top:1px solid var(--line)}
+body #center>footer{container-type:inline-size}
+@container(max-width:600px){body #center>footer #cli{display:none!important}}
+@container(max-width:425px){body #resourcesToggle span{display:none}body #toggleTerm{font-size:0!important}}
+@container(max-width:260px){body #resourcesToggle b:first-of-type{display:none}}
+body[data-theme] #toast{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 12px 28px #0003}
+body[data-theme] #toast.intro-toast{left:auto;top:auto;bottom:40px;right:16px;max-width:min(330px,65vw);font-size:12px;padding:10px 15px;transform:none}
+
+/* 1.9.3.5: complete, readable project names; action column must not steal the row. */
+body #rail #projectList{width:min(360px,calc(100vw - 16px));max-width:calc(100vw - 16px);overflow-x:hidden;box-sizing:border-box}
+body #rail #projectList #projects{min-width:0;width:100%;max-width:100%;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;box-sizing:border-box}
+body #rail #projectList #projects .pm-project-row{display:flex;align-items:center;gap:4px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+body #rail #projectList #projects .pm-project-row>button:first-child{width:auto;flex:1 1 0;min-width:0;max-width:100%;padding:7px 8px;gap:9px;white-space:normal;align-items:center;justify-content:flex-start;box-sizing:border-box}
+body #rail #projectList #projects .pm-project-row>button:first-child>svg{flex:0 0 16px;width:16px;height:16px;margin:0}
+body #rail #projectList #projects .pm-project-row>button:first-child>span{display:block;flex:1;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}
+body #rail #projectList #projects .pm-project-row>button:last-child{flex:0 0 30px;width:30px;min-width:30px;max-width:30px;justify-content:center;align-items:center;padding:5px 0;gap:0;white-space:nowrap;font-size:16px;box-sizing:border-box}
+body #rail #projectList #projects>button:not(.pm-project-row button){width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box}
+/* Compact project activity belongs below (not instead of) local environment controls. */
+body #rail #projectActivityPanel:not([hidden]){min-width:0;max-width:100%;box-sizing:border-box}
+body .layout.noleft #rail #projectActivityPanel,body.managed #rail #projectActivityPanel,#rail #projectActivityPanel[hidden]{display:none!important}
+body .layout:not(.noleft) #rail .environment.project-active-environment>span{grid-row:1;grid-column:1}
+body .layout:not(.noleft) #rail .environment.project-active-environment>#localStatus{grid-row:1;grid-column:2;min-width:0}
+body .layout:not(.noleft) #rail .environment.project-active-environment>#projectMore{grid-row:1;grid-column:3}
+body .layout:not(.noleft) #rail .environment.project-active-environment>.project-active-toggle{grid-row:2;grid-column:2/4;width:100%;min-width:0;justify-self:start;text-align:left;white-space:normal;overflow-wrap:anywhere}
+body .layout.noleft #rail .project-active-toggle,body.managed #rail .project-active-toggle{display:none!important}
+/* One shared row grid for avatar, real name and status. Retain the actor box for
+   IntersectionObserver/lottie and keep run trail outside the speaker layout. */
+body #messages .speaker.mode-speaker{grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-content:center;align-items:center;column-gap:10px;row-gap:3px;min-width:0}
+body #messages .speaker.mode-speaker .mode-agent-identity{align-self:end;margin:0;line-height:1.35}
+body #messages .speaker.mode-speaker .mode-agent-action{align-self:start;margin:0;line-height:1.35}
+body #messages .speaker.mode-speaker:has(>.chatikActor){min-height:var(--nd-active-mascot-size,92px);align-items:center;align-content:center}
+body #messages .speaker.mode-speaker:has(>.chatikActor)>.chatikActor{display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;grid-column:1/3;grid-row:1/3;column-gap:10px;row-gap:3px;align-self:stretch;align-items:center;height:auto;min-height:var(--nd-active-mascot-size,92px);min-width:0}
+body #messages .speaker.mode-speaker:has(>.chatikActor)>.chatikActor>span:first-child{grid-column:1;grid-row:1/3;align-self:center;justify-self:center;display:block;width:var(--nd-active-mascot-size,92px);height:var(--nd-active-mascot-size,92px)}
+body #messages .speaker.mode-speaker:has(>.chatikActor)>.chatikActor>span:last-child{grid-column:2;grid-row:2;align-self:start;line-height:1.35;margin:0;min-width:0;overflow-wrap:anywhere}
+body #messages .speaker.mode-speaker :is(.accessTag,.turnMeta){max-width:160px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:780px){body #messages .speaker.mode-speaker,body #messages .speaker.mode-speaker:has(>.chatikActor)>.chatikActor{column-gap:7px}body #messages .speaker.mode-speaker :is(.accessTag,.turnMeta){max-width:110px}}
+body #rail #toolsMenu #downloadCenterOpen>svg{flex:0 0 16px;width:16px;height:16px;stroke-width:1.7;color:currentColor}
+
+/* Actual version opens history; existing settings action remains as an icon. */
+body #center>footer #auth.footer-settings{width:26px;min-width:26px;max-width:26px;padding:4px;display:inline-flex!important;align-items:center;justify-content:center;color:var(--muted)}
+body #center>footer #auth.footer-settings svg{width:15px;height:15px;flex:none}
+body #center>footer #releaseHistoryOpen.app-version{color:var(--muted);font:500 11px/1.2 Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:5px 7px;border-radius:8px}
+body #center>footer #releaseHistoryOpen.app-version:hover,body #center>footer #auth.footer-settings:hover{background:var(--tint);color:var(--ink)}
+@container(max-width:425px){body #center>footer #auth.footer-settings{width:22px;min-width:22px;max-width:22px;padding:3px}body #center>footer #releaseHistoryOpen.app-version{padding-inline:3px;font-size:10px}}
+
+/* All active clips share the same visual body anchor. The text group stays
+   stationary when the state changes; the mascot may naturally bob inside its
+   animation viewport. Both widths scale the same optical anchor. */
+body #messages .speaker.mode-speaker:has(>.chatikActor)>.mode-agent-identity,
+body #messages .speaker.mode-speaker:has(>.chatikActor)>.chatikActor>span:last-child{transform:translateY(calc(var(--nd-active-mascot-size,92px) * .17))}
+/* 1.9.3.6: readable, minimal inline protected-mode onboarding. No auth or
+   permission behavior changed; both existing actions remain explicit. */
+body #mainCodexBanner:not([hidden]){
+ display:flex;align-items:center;flex-wrap:wrap;gap:14px;min-width:0;
+ padding:17px 19px;margin:0 0 11px;border:1px solid var(--line);
+ border-radius:15px;background:var(--card);color:var(--ink);box-sizing:border-box
+}
+body #mainCodexBanner>div:first-child{display:flex;flex-direction:column;flex:1 1 250px;min-width:0;gap:6px}
+body #mainCodexBanner #mainCodexStatus{font-size:17px;line-height:1.3;font-weight:760;color:var(--ink);overflow-wrap:anywhere}
+body #mainCodexBanner #mainCodexHint{font-size:13px;line-height:1.5;color:var(--muted);opacity:1;overflow-wrap:anywhere}
+body #mainCodexBanner .main-codex-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;max-width:100%;min-width:0}
+body #mainCodexBanner .main-codex-actions button:not([hidden]){font-size:12px!important;line-height:1.35;min-height:36px;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 11px;border-radius:10px}
+body #mainCodexBanner #mainCodexAction:not([hidden]){font-size:14px!important;font-weight:780;min-height:42px;padding:10px 16px}
+body #mainCodexBanner #mainCodexRoom:not([hidden]){font-size:12px!important;font-weight:550;min-height:36px;background:transparent;color:var(--muted);border:1px solid var(--line)}
+body #mainCodexBanner #mainCodexRoom:hover:not(:disabled){color:var(--ink);background:var(--tint);border-color:var(--accent)}
+@container(max-width:560px){
+ body #mainCodexBanner:not([hidden]){padding:14px 15px;gap:11px}
+ body #mainCodexBanner .main-codex-actions{width:100%;justify-content:flex-start}
+ body #mainCodexBanner #mainCodexAction:not([hidden]){flex:1 1 100%}
+}
+@media(max-width:620px){
+ body #mainCodexBanner:not([hidden]){padding:14px 15px;gap:11px}
+ body #mainCodexBanner .main-codex-actions{width:100%;justify-content:flex-start}
+ body #mainCodexBanner #mainCodexAction:not([hidden]){flex:1 1 100%}
+}

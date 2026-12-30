@@ -1,0 +1,71 @@
+#rail #labOpen{font-size:13px;font-weight:510;color:var(--ink);gap:10px;padding:9px 11px}
+#rail #labOpen svg{width:16px;color:var(--accent)}
+#gate .stepsBar{display:none}
+#gate #step{display:block;margin-top:24px;color:var(--muted);font-size:11px;font-weight:570}
+#optionalDolphin{padding:14px 18px;border:1px solid var(--line);border-radius:14px;margin:14px 0;background:var(--card)}
+#optionalDolphin p{margin:0 auto 10px}
+#optionalDolphin .line,#pairDolphin{display:flex;justify-content:center;gap:8px;align-items:center;margin-top:10px}
+#pairInput{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--base);color:var(--ink);flex:1;min-width:0}
+#lab[open]{width:min(980px,94vw);height:min(675px,91vh);max-height:93vh;display:flex;flex-direction:column;background:var(--card);border-radius:21px;border:1px solid var(--line);box-shadow:0 24px 70px #17183333;color:var(--ink);padding:0;overflow:hidden;font-size:13px}
+#lab *{scrollbar-width:thin}
+#lab header,#lab footer,#labSteps{display:flex;align-items:center;gap:12px;padding:0 24px;flex-shrink:0}
+#lab header{height:78px;border:0}
+#lab .labLogo{display:grid;place-items:center;background:var(--tint);color:var(--accent);width:40px;height:40px;border-radius:13px}
+#lab .labLogo svg{width:22px;height:22px}
+#lab h2{margin:0;font:650 20px/1.3 Inter,sans-serif;letter-spacing:-.55px}
+#lab small{display:block;color:var(--muted);font-size:12px;line-height:1.55}
+#labSteps{height:41px;border-block:1px solid var(--line);background:var(--side);color:var(--muted);font-size:12px;font-weight:510}
+#labSteps svg{width:13px}
+#labSteps .current{color:var(--accent);font-weight:620}
+#lab .labContent{min-height:0;display:grid;grid-template-columns:30% minmax(0,1fr);flex:1}
+#lab .labContent>aside,#lab .labContent>section,#labPrompt{display:flex;flex-direction:column;min-height:0;padding:20px 24px;gap:13px;overflow:auto;min-width:0;background:var(--card)}
+#labPrompt{flex:1}
+#lab .labContent>aside{width:auto;border-right:1px solid var(--line);padding:22px 16px}
+#lab aside b{font-weight:600}
+#labFiles,#labPicks{overflow:auto;flex:1;min-height:0}
+#lab .labRow{display:flex;align-items:center;gap:7px;min-height:36px;font-size:12.5px;cursor:pointer;padding:3px 6px;border-radius:8px;overflow-wrap:anywhere;margin:1px 0;font-weight:450}
+#lab .labRow svg{flex-shrink:0;width:15px;color:var(--accent)}
+#lab .labRow:has(:checked){background:var(--tint);color:var(--accent)}
+#lab .labRow:hover{background:var(--soft)}
+#lab input[type=checkbox]{width:15px;height:15px;accent-color:var(--focus);flex:none;cursor:pointer;margin:0}
+#lab .labRow button{white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:start;padding:7px 8px;flex:1;min-width:0}
+#lab #labFilter,#lab textarea{font:13px/1.55 Inter,sans-serif;width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--base);color:var(--ink);resize:vertical}
+#lab input:focus-visible,#lab textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+#lab .labModes{display:flex;gap:3px;background:var(--side);border-radius:12px;padding:4px;align-self:start}
+#lab button{font-size:12.5px}
+#lab .chosen{color:var(--accent);background:var(--tint);font-weight:580}
+#lab .labModes button{padding:9px 15px}
+#lab .labModes .chosen{background:var(--card);box-shadow:0 2px 6px #32345c12}
+#lab label{display:block;font-weight:550;margin-bottom:10px}
+#lab textarea{margin-top:5px;max-height:170px}
+#lab .labTip{display:flex;padding:13px 15px;border-radius:12px;background:var(--side);gap:12px;margin-top:auto}
+#lab .labTip svg{color:var(--accent);flex-shrink:0}
+#lab .labTip b{font-weight:590}
+#lab .labTip small{margin-top:3px}
+#lab footer{height:68px;border-top:1px solid var(--line)}
+#lab footer .primary{padding:10px 17px;border-radius:11px}
+#labNote{font-size:12px;color:var(--muted);max-height:52px;overflow:auto;overflow-wrap:anywhere}
+#labNote.fail{color:#d15357}
+#lab #labPatch,#labPayload{flex:1;position:relative;overflow:auto;min-height:0;padding:12px 0;border-radius:12px;background:var(--side);font:13px/1.62 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin:0}
+#lab #labPayload{padding:16px}
+#labPatch span{display:block;padding:0 13px}
+#labPatch .insert{color:var(--green);background:#25aa791c}
+#labPatch .remove{color:#ba405f;background:#e44c7018}
+body[data-theme=dark] #labPatch .remove{color:#ffa8b9}
+#labPath{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:560}
+#labVisual{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+#labStage{position:relative;flex:1;overflow:hidden;min-height:0;background:var(--side);border-radius:12px;border:1px solid var(--line)}
+#labFrame{position:absolute;top:8px;transform-origin:top left;background:#fff;border:0;border-radius:9px;color-scheme:light}
+#labDone{flex:1;display:grid;place-items:center;align-content:center;gap:14px;text-align:center;padding:20px}
+#labDone>svg{width:50px;height:50px;padding:12px;border-radius:50%;background:#21bb851f;color:var(--green)}
+#labDone p{margin:0;font-size:13px;color:var(--muted)}
+#labDone button{color:var(--accent);background:var(--tint)}
+@media(max-height:730px){#lab header{height:61px}#lab footer{height:56px}#lab .labContent>section{gap:10px;padding:14px 19px}#lab textarea{padding:6px 10px}#lab .labTip{padding:9px 12px}}
+
+
+#lab #labDemo{color:var(--accent);border:1px solid var(--line);justify-content:center;padding:10px;font-weight:540;border-radius:10px}
+#lab #labDemo:hover{background:var(--tint)}
+#lab #labPicks button small{font-size:10.5px;margin-left:auto}
+#lab #labPicks button{flex-wrap:wrap}
+#labFrame{color-scheme:light}
+#lab .labTip{font-size:12px}

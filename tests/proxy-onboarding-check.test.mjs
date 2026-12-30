@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {countryPresentation,connectionPresentation} from '../renderer/proxy-onboarding-view.mjs'
+const require=createRequire(import.meta.url),{probeProxy,ENDPOINT,MAX}=require('../main/proxy-connection-check')
+const p={type:'http',host:'fixture.example',port:1234,login:'private-user',password:'private-pass'}
+const response=(status,v)=>({status,body:new ReadableStream({start(c){c.enqueue(Buffer.from(v));c.close()}})})
+let calls=0
+const check=async r=>probeProxy(p,{request:async(route,url,opts)=>{calls++;assert.equal(route,p);assert.equal(url,ENDPOINT);assert(opts.signal instanceof AbortSignal);return r}})
+assert.equal((await probeProxy(null,{request:async()=>{throw Error('must not run')}})).reason,'not-configured')
+const verified=await check(response(200,JSON.stringify({ip:'203.0.113.1',country:'DE',extra:'private-data'})))
+assert.deepEqual(verified,{ok:true,reason:'verified',country:'DE'})
+const http=await check(response(429,'private-upstream'));assert.equal(http.reason,'verification-http');assert.equal(http.httpStatus,429);assert.match(http.message,/429/)
+assert.equal((await check(response(403,'private-upstream'))).reason,'verification-http')
+assert.equal((await check(response(200,'not JSON'))).reason,'invalid-response')
+assert.equal((await check(response(200,'x'.repeat(MAX+1)))).reason,'invalid-response')
+assert.equal((await check(response(200,JSON.stringify({ip:'bad',country:'DE'})))).reason,'invalid-response')
+assert.equal((await check(response(200,JSON.stringify({ip:'203.0.113.1'})))).reason,'region-unconfirmed')
+assert.equal((await probeProxy(p,{request:async()=>{throw Error('private-user/private-pass')}})).reason,'transport-error')
+const abort=new AbortController();abort.abort()
+assert.equal((await probeProxy(p,{signal:abort.signal,request:async()=>{throw Error('timeout')}})).reason,'timeout')
+assert(!JSON.stringify([verified,http]).includes('private'))
+assert.equal(countryPresentation('DE').name,'Германия')
+assert.equal(countryPresentation(null,'Германия').code,null)
+assert.equal(countryPresentation('ZZ').code,null)
+assert.equal(connectionPresentation({status:'unknown'}).tone,'unknown')
+assert.equal(connectionPresentation({status:'checking'}).tone,'checking')
+assert.equal(connectionPresentation({status:'verified',ok:false}).tone,'error')
+assert.equal(connectionPresentation({status:'verified',ok:true,observedCountry:'DE'}).tone,'verified')
+assert.equal(connectionPresentation({status:'connected-region-unconfirmed',ok:true,observedCountry:'DE'}).tone,'warning')
+assert.equal(connectionPresentation({status:'region-mismatch',expectedCountry:'DE',observedCountry:'NL'}).tone,'error')
+assert.equal(connectionPresentation({...http,status:'unavailable'}).tone,'error')
+console.log('Proxy onboarding protected-route check, bounded response, timeout/429/unknown/mismatch, country names and strict tones PASS; '+calls+' synthetic requests, no network.')

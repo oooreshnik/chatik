@@ -1,0 +1,7 @@
+const {app,BrowserWindow}=require('electron'),fs=require('fs')
+app.whenReady().then(async()=>{let w=new BrowserWindow({show:false,width:1040,height:800,webPreferences:{backgroundThrottling:false}})
+try{await w.loadURL('about:blank')
+await w.webContents.executeJavaScript(fs.readFileSync('chatik-assets/node_modules/lottie-web/build/player/lottie_light.min.js','utf8')+';true')
+const result=await w.webContents.executeJavaScript(`(async()=>{let a=lottie.loadAnimation({container:document.body,animationData:${fs.readFileSync('chatik-assets/gift.json')},renderer:'svg',autoplay:false});const c=document.createElement('canvas');c.width=1200;c.height=526;let ctx=c.getContext('2d');ctx.fillStyle='#09414b';ctx.fillRect(0,0,1200,526)
+let n=0;for(let t of [0,22,38,77,181,189,199,230]){a.goToAndStop(t,true);let img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(document.querySelector('svg')));await img.decode();ctx.drawImage(img,300*(n%4),Math.floor(n/4)*263,300,263);n++}return c.toDataURL().split(',')[1]})()`)
+fs.writeFileSync('fixture-wave.png',Buffer.from(result,'base64'))}catch(e){fs.writeFileSync('fixture-wave.txt',String(e))}finally{app.quit()}})

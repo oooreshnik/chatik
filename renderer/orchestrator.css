@@ -1,0 +1,15 @@
+
+.task-metrics{font-size:12px;color:var(--muted);margin:7px 0}
+.task-metrics summary{cursor:pointer;opacity:.8}
+.task-metrics small{display:block;margin:4px 0;overflow-wrap:anywhere}
+.assistant-proposals{position:fixed;right:20px;top:72px;z-index:1100;width:min(380px,calc(100vw - 40px));display:grid;gap:8px;max-height:48vh;overflow:auto}
+.assistant-proposals:empty{display:none}
+.assistant-proposal{padding:14px;border:1px solid var(--line,#606060);border-radius:12px;background:var(--card,#282828);color:var(--ink,#eee);box-shadow:0 12px 30px #0005}
+.assistant-proposal p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;margin:8px 0}
+.assistant-proposal footer{display:flex;justify-content:flex-end;gap:8px}
+
+body[data-theme] .assistant-live{background:var(--card);color:var(--ink);border-color:var(--line)}
+body[data-theme] .assistant-live .assistant-live-info,body[data-theme] .assistant-live small{color:var(--muted)}
+body[data-theme] .assistant-live :is(input:not([type=checkbox]),textarea,select){background:var(--base);border-color:var(--line);color:var(--ink)}
+body[data-theme] .assistant-live button{background:var(--soft);border-color:var(--line);color:var(--ink)}
+body[data-theme] .assistant-proposal button.primary{background:var(--go);color:var(--base)}

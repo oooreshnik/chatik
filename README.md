@@ -1,28 +1,37 @@
-# Чатик — Chatik
-Внутренний приватный репозиторий проекта. Документационная основа подготовлена 29.12.2026.
+# Chatik 2.2.0 — desktop source snapshot
+Private development handoff. This snapshot preserves the tested desktop source, not a deployed service or installed app. The original main-agent and Maya continuation boundary is recorded in CHANGELOG.md and qa/HANDOFF-2.2.md; release receipts and SHA256 hashes are in qa/RELEASE-2.2.0.md and qa/SHA256SUMS-2.2.0.txt.
 
-**Статус:** проект находится в разработке. Исходный код и нестабильная рабочая версия намеренно не загружены. Этот репозиторий не является релизом, установщиком или доказательством реализации описанных функций.
+## Reproduce the renderer and Windows build
+Prerequisites: Windows x64, supported Node/npm, .NET Framework64 csc.exe at the standard Windows path. Review the locked dependencies before installing in a fresh checkout. No credentials or runtime account data are required for synthetic tests.
 
-## Идея
-Дружелюбная агентная среда, в которой человек формулирует задачу и получает готовый результат. Чатик Lite — простой управляемый агент для взрослых пользователей через API модели. Чатик Контур (Pro) — рабочие пространства с изоляцией и расширенным подключением совместимых coding-агентов.
+```powershell
+npm ci
+npm ci --prefix dialogue
+npm ci --prefix chatik-assets
+npm run ui
+npm start
+# Build the Windows installer (does not publish)
+npm run dist:win -- --publish never
+```
 
-## Начать здесь
-- [Видение продукта и дорожная карта](docs/PRODUCT.md)
-- [Предлагаемая архитектура](docs/ARCHITECTURE.md)
-- [Защита шлюза и критерии безопасности](docs/SECURITY.md)
-- [Каталог студий и инструментов](docs/STUDIOS.md)
-- [Порядок первой загрузки кода](docs/FIRST-IMPORT.md)
-- [Правила для агентов](AGENTS.md)
+Generated renderer/app.js, renderer/app.css, resource-tree.exe and release-220 are excluded intentionally. The final package's explicit allowlist contains both renderer outputs; npm run ui generates them. The Windows predist hook compiles resource-tree.cs, refreshes the UI and installer assets. No dependency directory/junction is committed.
 
-Маскот, бренд и персона развиваются в действующем локальном проекте. Пока здесь только согласованные планы и проверяемые требования. Не размещать ключи API, пароли, лицензии, исходные данные клиентов и установщики. 
+Example synthetic checks after renderer compilation, in an isolated fixture (not the installed app):
+```powershell
+node --test tests/mode-catalog.test.cjs tests/mode-heroes.test.cjs tests/mode-manifest-2.test.cjs tests/workshops-continuation.test.cjs
+node --test tests/routes-22.test.cjs
+python -B server-routes-22/test_routes.py
+.\node_modules\electron\dist\electron.exe tests\complete-220-packed.cjs
+```
+For the last test with a freshly built installer, set CHECK_ASAR=1 in the fixture environment.
 
-## Интерфейс — визуальное превью
-Два тестовых снимка текущего направления (локальная тестовая сборка 1.7.2, не стабильный релиз и не фактические данные пользователя).
+## Scope and release gate
+server-routes-22 is an undeployed protocol candidate, not an instruction to deploy. Legacy separate cloud/Telegram/admin and production deployment stacks are deliberately excluded from this desktop snapshot; their four standalone renderer test entrypoints are excluded too. Do not copy production tokens or user DBs here. Actual provider sign-in and live proxy availability require separate verification. Real provider calls were not made during release QA.
 
-**Главная, светлая тема**
+See AGENTS.md and DESIGN-ITERATION.md for the collaboration/design workflow. Keep main and previously published releases intact.
 
-![Главный экран Чатика](docs/images/interface-home.png)
+## Existing repository documentation (preserved in the branch)
 
-**Диалог, тёмная тема**
+[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [First import](docs/FIRST-IMPORT.md). These documents define mandatory adult-only usage, provider/region compliance, security and verification.
 
-![Диалог Чатика](docs/images/interface-chat.png)
+Optional external gallery fixture: set CHATIK_GALLERY_FIXTURE to an authorized local gallery HTML file only when explicitly testing CHECK_GALLERY=1 or gallery-preview-shell-electron.cjs. No private local checkout path is embedded in the snapshot. Five test-only path defaults were made portable; released product source unchanged.

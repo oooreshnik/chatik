@@ -1,0 +1,48 @@
+/* Full-width real task status above the composer. Existing lower controls retain IDs. */
+#workbench #inputArea .nd-activity-strip{width:100%;min-width:0;box-sizing:border-box;margin:3px 0 7px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--accent) 5%,var(--card));--nd-live-color:var(--accent)}
+#workbench #inputArea .nd-activity-strip[hidden]{display:none!important}
+#workbench #inputArea .nd-activity-strip[data-status=approval],#workbench #inputArea .nd-activity-strip[data-status=stopping]{--nd-live-color:#d99336}
+#workbench #inputArea .nd-activity-strip[data-status=error]{--nd-live-color:#de6b5b}
+#workbench #inputArea .nd-activity-strip{border-color:color-mix(in srgb,var(--nd-live-color) 45%,var(--line));background-color:color-mix(in srgb,var(--nd-live-color) 6%,var(--card))}
+.nd-activity-main{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;min-width:0}
+#workbench #inputArea .nd-activity-strip #activity{position:static;display:block;flex:0 1 auto;min-width:0;margin:0;padding:0;border:0;background:none!important;color:var(--ink);font-weight:750;font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:normal}
+#workbench #inputArea .nd-activity-strip #activity[hidden]{display:none!important}
+.nd-activity-strip #activity:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nd-live-color);margin-right:7px;box-shadow:0 0 0 3px color-mix(in srgb,var(--nd-live-color) 15%,transparent)}
+.nd-task-clock{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}
+.nd-task-events,.nd-task-operation{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.nd-task-operation:empty{display:none}
+.nd-task-actions{margin-inline-start:auto;display:flex;gap:5px;flex-wrap:wrap}
+#workbench #inputArea .nd-task-actions button{min-height:27px;padding:4px 8px;font-size:11px;white-space:nowrap;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+#workbench #inputArea .nd-task-actions .nd-task-stop{color:var(--ink);border-color:color-mix(in srgb,#d76b61 50%,var(--line))}
+#workbench #inputArea .nd-task-actions button:disabled{opacity:.55}
+.nd-task-limits{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.nd-task-quota{padding:3px 7px;border:1px solid var(--line);border-radius:7px;font-size:11px;color:var(--ink);background:var(--card)}
+.nd-task-quota.stale{color:var(--muted);border-style:dashed}
+.nd-task-quota-note{display:block;color:var(--muted);font-size:10px;padding-top:4px;line-height:1.3}
+#workbench #inputArea #quotaAlert:not([hidden]){display:block;box-sizing:border-box;width:100%;margin:0 0 4px;min-height:25px;padding:4px 8px;color:#955012;background:color-mix(in srgb,#eca24b 12%,var(--card));border:1px solid color-mix(in srgb,#d9994d 35%,var(--line));border-radius:9px;font-size:11px;line-height:1.35;text-align:left;overflow-wrap:anywhere;white-space:normal}
+body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd096}
+@container(max-width:510px){.nd-task-actions{margin-inline-start:0}.nd-task-operation{flex-basis:100%}}
+@media(prefers-reduced-motion:no-preference){.nd-activity-strip{transition:background-color .2s,border-color .2s}}
+@media(prefers-reduced-motion:reduce){.nd-activity-strip{transition:none!important}}
+/* Double the running agent's existing 46px Lottie, not every avatar in the app.
+   Keep the same grid spans, identity, status and right-side metadata. */
+#messages .speaker.mode-speaker:has(>.chatikActor){
+ --nd-active-mascot-size:92px;
+ grid-template-columns:var(--nd-active-mascot-size) minmax(0,1fr) auto;
+ grid-template-rows:minmax(0,1fr) minmax(0,1fr);
+ min-height:var(--nd-active-mascot-size);
+}
+#messages .speaker.mode-speaker:has(>.chatikActor) .chatikActor{
+ grid-template-columns:var(--nd-active-mascot-size) minmax(0,1fr);
+ grid-template-rows:minmax(0,1fr) minmax(0,1fr);
+ min-height:var(--nd-active-mascot-size);height:100%;
+}
+#messages .speaker.mode-speaker:has(>.chatikActor) .chatikActor>span:first-child{
+ width:var(--nd-active-mascot-size);height:var(--nd-active-mascot-size);
+}
+@media(max-width:780px){
+ #messages .speaker.mode-speaker:has(>.chatikActor){--nd-active-mascot-size:72px}
+}
+@container(max-width:510px){
+ #messages .speaker.mode-speaker:has(>.chatikActor){--nd-active-mascot-size:72px}
+}

@@ -1,0 +1,35 @@
+'use strict'
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+const {createAlarm,encryptedStorage,localTime,MAX_LATE}=require('../main/alarm')
+const start=new Date(2026,11,30,7,0).getTime(),text='2026-12-30T07:05',due=new Date(2026,11,30,7,5).getTime()
+let t=start,stored=null,events=[],alerts=[]
+const build=()=>createAlarm({read:()=>stored,write:v=>{stored={...v}},emit:v=>events.push(v),notify:v=>alerts.push(v),now:()=>t})
+let a=build();assert.equal(a.start().status,'idle')
+assert.equal(a.handle('alarm:set',{localDateTime:text}).dueAt,due)
+assert.equal(a.handle('alarm:state').status,'armed')
+a=build();assert.equal(a.start().status,'armed')
+t=due-1;assert.equal(a.tick().status,'armed')
+t=due;assert.equal(a.tick().status,'ringing');assert.equal(alerts.length,1);assert.equal(events.at(-1).alarm.firedAt,due)
+assert.equal(a.tick().status,'ringing');assert.equal(alerts.length,1)
+a=build();assert.equal(a.start().status,'missed');assert.equal(alerts.length,2)
+assert.equal(a.handle('alarm:dismiss').status,'dismissed')
+a=build();assert.equal(a.start().status,'dismissed')
+t=start;a.handle('alarm:set',{localDateTime:text});a.handle('alarm:cancel');t=due;assert.equal(a.tick().status,'cancelled')
+t=start;a.handle('alarm:set',{localDateTime:text});t=due+MAX_LATE+1;assert.equal(a.tick().status,'missed');assert.equal(a.tick().firedAt,null)
+t=start;a.handle('alarm:set',{localDateTime:text});t=due;a=build();assert.equal(a.start().status,'missed');assert.equal(a.start().firedAt,null)
+assert.throws(()=>a.handle('alarm:set',{localDateTime:text,profileId:'other'}))
+assert.throws(()=>localTime('2026-02-31T12:00',start));assert.throws(()=>localTime(text,due));assert.throws(()=>a.handle('alarm:state',{dueAt:1}))
+let failWrite=true
+const b=createAlarm({read:()=>null,write:()=>{if(failWrite)throw Error('fail')},now:()=>start})
+assert.throws(()=>b.handle('alarm:set',{localDateTime:text}));assert.equal(b.start().status,'idle')
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-alarm-test-'))
+try{
+ const fakeSafe={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s).map(x=>x^0xa5),decryptString:b=>Buffer.from(b).map(x=>x^0xa5).toString()}
+ const sa=encryptedStorage(path.join(temp,'one.bin'),fakeSafe),sb=encryptedStorage(path.join(temp,'two.bin'),fakeSafe)
+ createAlarm({...sa,now:()=>start}).handle('alarm:set',{localDateTime:text})
+ assert.equal(createAlarm({...sa,now:()=>start}).start().status,'armed');assert.equal(createAlarm({...sb,now:()=>start}).start().status,'idle')
+ assert(!fs.readFileSync(path.join(temp,'one.bin')).includes(Buffer.from(text)))
+ const bad=encryptedStorage(path.join(temp,'one.bin'),{...fakeSafe,isEncryptionAvailable:()=>false})
+ assert.throws(()=>bad.read());assert.throws(()=>bad.write(stored))
+}finally{for(const name of fs.readdirSync(temp))fs.unlinkSync(path.join(temp,name));fs.rmdirSync(temp)}
+console.log('PASS alarm: live single fire, cancel/dismiss, restart/missed, late/wall-clock, exact validation, failed save and isolated encrypted storage adapter')

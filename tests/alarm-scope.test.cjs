@@ -1,0 +1,25 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const {createScopedAlarm}=require('../main/alarm');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-alarm-scope-synthetic-'));
+const safe={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()};
+const legacy=path.join(dir,'alarm-v1.bin'),legacyBytes=Buffer.from(JSON.stringify({status:'missed',dueAt:1700000000000,localDateTime:'2023-11-14T22:13',firedAt:null}));
+fs.writeFileSync(legacy,legacyBytes);
+let scope=null,clock=new Date(2026,0,1,12,0,0,0).getTime(),events=[],alerts=[];
+const hook=()=>createScopedAlarm({base:dir,safe,scope:()=>scope,now:()=>clock,emit:e=>events.push(e),notify:a=>alerts.push(a)});
+let alarm=hook();
+const fmt=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())};
+assert.equal(alarm.tick(),null);assert.throws(()=>alarm.handle('alarm:state'),/Alarm unavailable/);
+scope={profile:'primary',kind:'light',account:'synthetic-old'};const a=alarm.start();assert.equal(a.status,'idle');assert.equal(events.length,0);assert.equal(alerts.length,0);
+const first=alarm.handle('alarm:set',{localDateTime:fmt(clock+120000)});assert.equal(first.status,'armed');assert.equal(first.scopeTag,a.scopeTag);
+scope={profile:'primary',kind:'light',account:'synthetic-new'};clock+=240000;const b=alarm.tick();assert.equal(b.status,'idle');assert.notEqual(b.scopeTag,a.scopeTag);assert.equal(alerts.length,0);
+assert.deepEqual(fs.readFileSync(legacy),legacyBytes);
+scope={profile:'primary',kind:'light',account:'synthetic-old'};const missed=alarm.start();assert.equal(missed.status,'missed');assert.equal(missed.scopeTag,a.scopeTag);assert.equal(alerts.length,1);assert.equal(events.at(-1).alarm.scopeTag,a.scopeTag);
+scope=null;assert.equal(alarm.tick(),null);assert.equal(alerts.length,1);
+scope={profile:'other',kind:'light',account:'synthetic-old'};assert.equal(alarm.start().status,'idle');assert.notEqual(alarm.start().scopeTag,a.scopeTag);
+scope={profile:'primary',kind:'pro',account:'synthetic-old'};assert.equal(alarm.start().status,'idle');
+scope={profile:'primary',kind:'light',account:'synthetic-old'};alarm=hook();assert.equal(alarm.start().status,'missed');assert.equal(alerts.length,1);assert.equal(alarm.handle('alarm:dismiss').status,'dismissed');
+scope={profile:'primary',kind:'light',account:'synthetic-new'};assert.equal(alarm.start().status,'idle');
+assert.deepEqual(fs.readFileSync(legacy),legacyBytes);assert.equal(fs.readdirSync(dir).filter(n=>n.startsWith('alarm-v2-')).length,1);
+console.log('alarm-scope: no pre-login state, legacy untouched, fresh accounts/profile/kind idle, exact owner missed preserved after restart, dismiss scoped, no foreign notification PASS');
+

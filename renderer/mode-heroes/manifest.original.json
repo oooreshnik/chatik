@@ -1,0 +1,1078 @@
+{
+  "version": 1,
+  "source": "Original vector work · Chatik brief 1.9.3.6 · Studio 6423b43",
+  "size": [
+    512,
+    512
+  ],
+  "records": [
+    {
+      "id": "game",
+      "title": "Game Studio",
+      "state": "hero",
+      "story": "Пульт в захватах → тайлы встают → ушастая фишка прыгает через шипы → приземление и ловля пульта → возврат на старт",
+      "file": "public/library/mode-game-hero.json",
+      "preview": "public/library/mode-game-hero-preview.png",
+      "poster": 86,
+      "sheet": "docs/heroes/game.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 41888,
+      "gzip": 2868,
+      "sha256": "b7f48c80af9405809cb1c2118c01ae89713ef3636061ecf81a96592357e0569a",
+      "exportSha256": "b7f48c80af9405809cb1c2118c01ae89713ef3636061ecf81a96592357e0569a",
+      "layers": 14,
+      "tracks": 18,
+      "studio": {
+        "project": "game-studio-adc655a382c7",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 106,
+        "seamMAE": 0.0422,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-travel-hero.tgs",
+        "bytes": 2962,
+        "sha256": "2f6d5b73c10aaef828c16778d2220913e1a357c683920e9ebb32ee209e0e04d4",
+        "roundTrip": true
+      },
+      "id": "travel",
+      "title": "Путешествия",
+      "state": "hero",
+      "story": "Чемодан и сложенная карта → маршрут по точкам → самолёт над перевалом → озеро и снежные пики → карта складывается",
+      "file": "public/library/mode-travel-hero.json",
+      "preview": "public/library/mode-travel-hero-preview.png",
+      "poster": 114,
+      "sheet": "docs/heroes/travel.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 40681,
+      "gzip": 2956,
+      "sha256": "568408529cc784b30ed3e9a2a38e6e806bb08316a704420e7cc1d7286afc3e9b",
+      "exportSha256": "568408529cc784b30ed3e9a2a38e6e806bb08316a704420e7cc1d7286afc3e9b",
+      "layers": 9,
+      "tracks": 26,
+      "studio": {
+        "project": "project-7b5cc6f1efe7",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 96,
+        "seamMAE": 0.0498,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-audio-studio-hero.tgs",
+        "bytes": 3779,
+        "sha256": "fe4007d74ab4c66096fda347fea263430628012ea05288e6f9fe2070a8c3acdf",
+        "roundTrip": true
+      },
+      "id": "audio-studio",
+      "title": "Аудиостудия",
+      "state": "hero",
+      "story": "Наушники и две дорожки → ползунок вверх → гребни сходятся → ровный уровень на шкале → возврат в микс",
+      "file": "public/library/mode-audio-studio-hero.json",
+      "preview": "public/library/mode-audio-studio-hero-preview.png",
+      "poster": 100,
+      "sheet": "docs/heroes/audio-studio.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 61856,
+      "gzip": 3773,
+      "sha256": "812bbd6d33e331abbad211c06a60df8e86cedf26ba93da46e98556336e8818d3",
+      "exportSha256": "812bbd6d33e331abbad211c06a60df8e86cedf26ba93da46e98556336e8818d3",
+      "layers": 9,
+      "tracks": 55,
+      "studio": {
+        "project": "project-826189341749",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 100,
+        "seamMAE": 0.0655,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "id": "design-brand",
+      "title": "Дизайн и брендинг",
+      "state": "hero",
+      "story": "Колода красок → веер образцов → четыре лепестка летят в сетку → защёлка знака → образцы складываются",
+      "file": "public/library/mode-design-brand-hero.json",
+      "preview": "public/library/mode-design-brand-hero-preview.png",
+      "poster": 110,
+      "sheet": "docs/heroes/design-brand.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 41956,
+      "gzip": 2634,
+      "sha256": "36c64485771571e7c941c150b42d1dea7336fb16865eea706aa71c0c215d46c1",
+      "exportSha256": "36c64485771571e7c941c150b42d1dea7336fb16865eea706aa71c0c215d46c1",
+      "layers": 7,
+      "tracks": 31,
+      "studio": {
+        "project": "project-513af03162d1",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 90,
+        "seamMAE": 0.0619,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "id": "code",
+      "title": "Разработка",
+      "state": "hero",
+      "story": "Две половины модуля → стыковка контактов → импульс теста → зелёный чек → размыкание",
+      "file": "public/library/mode-code-hero.json",
+      "preview": "public/library/mode-code-hero-preview.png",
+      "poster": 104,
+      "sheet": "docs/heroes/code.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 33154,
+      "gzip": 2480,
+      "sha256": "b34db68fbaacc6869ce15c576bed481e9a33922642dfcd7a03288c430349fc4f",
+      "exportSha256": "b34db68fbaacc6869ce15c576bed481e9a33922642dfcd7a03288c430349fc4f",
+      "layers": 6,
+      "tracks": 20,
+      "studio": {
+        "project": "project-fb29599599a6",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 85,
+        "seamMAE": 0.1024,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-general-hero.tgs",
+        "bytes": 2211,
+        "sha256": "2341503df15fbb31de0c3c12fa2964b500a017b6dbedae400a400e73c88b5da9",
+        "roundTrip": true
+      },
+      "id": "general",
+      "title": "Универсальный помощник",
+      "state": "hero",
+      "story": "Пачка → три карты → выбор центра → золотая звезда → сбор",
+      "file": "public/library/mode-general-hero.json",
+      "preview": "public/library/mode-general-hero-preview.png",
+      "poster": 105,
+      "sheet": "docs/heroes/general.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 28772,
+      "gzip": 2204,
+      "sha256": "09ea5e90ff6f980259dd5118de44d2fd86af8a7b9394e25c9ea294fd956a759d",
+      "exportSha256": "09ea5e90ff6f980259dd5118de44d2fd86af8a7b9394e25c9ea294fd956a759d",
+      "layers": 5,
+      "tracks": 19,
+      "studio": {
+        "project": "project-46e031d8b1fa",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 67,
+        "seamMAE": 0.083,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-research-hero.tgs",
+        "bytes": 2730,
+        "sha256": "5f4cb9aeb3ecd1f39a7ee0b380b79569fe9b77ef0b8c61311231eaf238626f83",
+        "roundTrip": true
+      },
+      "id": "research",
+      "title": "Исследователь",
+      "state": "hero",
+      "story": "Россыпь улик → линза идёт по узлам → связь → два подтверждения → поиск",
+      "file": "public/library/mode-research-hero.json",
+      "preview": "public/library/mode-research-hero-preview.png",
+      "poster": 109,
+      "sheet": "docs/heroes/research.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 41179,
+      "gzip": 2724,
+      "sha256": "7368713f41611c6bf4dd429fb41c171c52912c7f7add638a1f6a2fe8857684dd",
+      "exportSha256": "7368713f41611c6bf4dd429fb41c171c52912c7f7add638a1f6a2fe8857684dd",
+      "layers": 6,
+      "tracks": 26,
+      "studio": {
+        "project": "project-9e8a928b04a6",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 9,
+        "width": 390,
+        "paths": 91,
+        "seamMAE": 0.3966,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "id": "writing",
+      "title": "Редактор и автор",
+      "state": "hero",
+      "story": "Пустой лист → перо опускается → штрихи ложатся в строки → точка → подъём",
+      "file": "public/library/mode-writing-hero.json",
+      "preview": "public/library/mode-writing-hero-preview.png",
+      "poster": 112,
+      "sheet": "docs/heroes/writing.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 29040,
+      "gzip": 2395,
+      "sha256": "51bc44a8e17b12c270be659583d4e6b37671addd9dff1bd938a511c4badd4dd2",
+      "exportSha256": "51bc44a8e17b12c270be659583d4e6b37671addd9dff1bd938a511c4badd4dd2",
+      "layers": 5,
+      "tracks": 21,
+      "studio": {
+        "project": "project-73c83564a267",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 66,
+        "seamMAE": 0.0411,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-web-dev-hero.tgs",
+        "bytes": 2428,
+        "sha256": "aa64fc2d027244b90cd355203ea4205211c8fe0ba0897da7d6720afce78bb682",
+        "roundTrip": true
+      },
+      "id": "web-dev",
+      "title": "Веб-разработка",
+      "state": "hero",
+      "story": "Сетка → окно → узкая колонка → проверка → широкий макет",
+      "file": "public/library/mode-web-dev-hero.json",
+      "preview": "public/library/mode-web-dev-hero-preview.png",
+      "poster": 110,
+      "sheet": "docs/heroes/web-dev.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 31955,
+      "gzip": 2422,
+      "sha256": "939d7450e9f548ee8da765690fab54a4a50309df4f1a0914ecc5d1bedf6b69d9",
+      "exportSha256": "939d7450e9f548ee8da765690fab54a4a50309df4f1a0914ecc5d1bedf6b69d9",
+      "layers": 6,
+      "tracks": 15,
+      "studio": {
+        "project": "project-a651f70cd319",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 77,
+        "seamMAE": 0.5741,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-mobile-dev-hero.tgs",
+        "bytes": 2378,
+        "sha256": "3a9cd026fbcab7fc295d3af8de4c5b9bcf8388910030273031cb3de878bd5cbc",
+        "roundTrip": true
+      },
+      "id": "mobile-dev",
+      "title": "Мобильная разработка",
+      "state": "hero",
+      "story": "Телефон → карточка → свайп пальцем → следующий экран → возврат",
+      "file": "public/library/mode-mobile-dev-hero.json",
+      "preview": "public/library/mode-mobile-dev-hero-preview.png",
+      "poster": 117,
+      "sheet": "docs/heroes/mobile-dev.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 28856,
+      "gzip": 2371,
+      "sha256": "aabf65b26d6257304edf87f0d305478f4f4fbd52575a9c8cc1ddc780c0aaa92e",
+      "exportSha256": "aabf65b26d6257304edf87f0d305478f4f4fbd52575a9c8cc1ddc780c0aaa92e",
+      "layers": 6,
+      "tracks": 17,
+      "studio": {
+        "project": "project-cc889611122f",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 70,
+        "seamMAE": 0.0616,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "id": "automation",
+      "title": "Автоматизация",
+      "state": "hero",
+      "story": "Шестерни → мосты → импульс по цепи → звезда в приёмнике → разъём",
+      "file": "public/library/mode-automation-hero.json",
+      "preview": "public/library/mode-automation-hero-preview.png",
+      "poster": 113,
+      "sheet": "docs/heroes/automation.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 40965,
+      "gzip": 2531,
+      "sha256": "8ff422583ee291a1c2329b0de2cb8cb345552a1eea1388c9e636e7ace77ef050",
+      "exportSha256": "8ff422583ee291a1c2329b0de2cb8cb345552a1eea1388c9e636e7ace77ef050",
+      "layers": 6,
+      "tracks": 20,
+      "studio": {
+        "project": "project-3b61f60a4c11",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 98,
+        "seamMAE": 0.0872,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-slides-hero.tgs",
+        "bytes": 2346,
+        "sha256": "8fdd7ca732ecfd61d8d283a145d99539a706fdd9cf1e01fe7ea4a46e9db2c89c",
+        "roundTrip": true
+      },
+      "id": "slides",
+      "title": "Презентации",
+      "state": "hero",
+      "story": "Три слайда → веер → рост столбцов → тезис и поклон → сбор",
+      "file": "public/library/mode-slides-hero.json",
+      "preview": "public/library/mode-slides-hero-preview.png",
+      "poster": 109,
+      "sheet": "docs/heroes/slides.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 30014,
+      "gzip": 2339,
+      "sha256": "734cd070855019c6b6f0a261973ab59537ee2b0ff3164c0046d3614c903984b0",
+      "exportSha256": "734cd070855019c6b6f0a261973ab59537ee2b0ff3164c0046d3614c903984b0",
+      "layers": 6,
+      "tracks": 21,
+      "studio": {
+        "project": "project-61a9b9fdfe65",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 9,
+        "width": 390,
+        "paths": 68,
+        "seamMAE": 0.2863,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-image-gen-hero.tgs",
+        "bytes": 2694,
+        "sha256": "a9fe44d3ebc9976646c9ec9ad8acebdd80523b3b86df58f6bd6a793dee0e787e",
+        "roundTrip": true
+      },
+      "id": "image-gen",
+      "title": "Генерация изображений",
+      "state": "hero",
+      "story": "Искра → пиксели → цветные пятна → закат на холсте → растворение",
+      "file": "public/library/mode-image-gen-hero.json",
+      "preview": "public/library/mode-image-gen-hero-preview.png",
+      "poster": 116,
+      "sheet": "docs/heroes/image-gen.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 35941,
+      "gzip": 2688,
+      "sha256": "b06b1c0cded75839c94c09a5b1bba254c7fec8a49a9ba8e375f0c43541cfc499",
+      "exportSha256": "b06b1c0cded75839c94c09a5b1bba254c7fec8a49a9ba8e375f0c43541cfc499",
+      "layers": 7,
+      "tracks": 28,
+      "studio": {
+        "project": "project-84d2bdeb3a35",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 77,
+        "seamMAE": 0.018,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "id": "animation-3d",
+      "title": "3D и анимация",
+      "state": "hero",
+      "story": "Каркас → вращение → округление граней → блик на сфере → каркас",
+      "file": "public/library/mode-animation-3d-hero.json",
+      "preview": "public/library/mode-animation-3d-hero-preview.png",
+      "poster": 114,
+      "sheet": "docs/heroes/animation-3d.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 26434,
+      "gzip": 2252,
+      "sha256": "76980bf9a1affc386ffe68e397f40e166fcf8f53a43f88ffc9a8cc47717a6c9c",
+      "exportSha256": "76980bf9a1affc386ffe68e397f40e166fcf8f53a43f88ffc9a8cc47717a6c9c",
+      "layers": 7,
+      "tracks": 15,
+      "studio": {
+        "project": "3d-5d87fdaf0e06",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 62,
+        "seamMAE": 0.2363,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-lottie-hero.tgs",
+        "bytes": 2236,
+        "sha256": "5ca1bef3f249ef74b0ccdde78b2b4977a996e79ed208fd44a596fdaa1ca17491",
+        "roundTrip": true
+      },
+      "id": "lottie",
+      "title": "Lottie Studio",
+      "state": "hero",
+      "story": "Два ключа → разбег → рывок мяча по дуге → ключи сходятся → пружина",
+      "file": "public/library/mode-lottie-hero.json",
+      "preview": "public/library/mode-lottie-hero-preview.png",
+      "poster": 87,
+      "sheet": "docs/heroes/lottie.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 27152,
+      "gzip": 2229,
+      "sha256": "af28187e96c7d28432a0b93d90453372264e6c1bab922358d87ad712881b0495",
+      "exportSha256": "af28187e96c7d28432a0b93d90453372264e6c1bab922358d87ad712881b0495",
+      "layers": 7,
+      "tracks": 15,
+      "studio": {
+        "project": "lottie-studio-3d9f2d8e6341",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 65,
+        "seamMAE": 0.1328,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-neurooffice-hero.tgs",
+        "bytes": 2569,
+        "sha256": "a3ff2af41eafb7ca3e9ca1ac243cf324f80d49d735dae8635a11b0728ec2dd9c",
+        "roundTrip": true
+      },
+      "id": "neurooffice",
+      "title": "Нейроофис",
+      "state": "hero",
+      "story": "Чатик и Паша → замах → хлопок → улыбка и звезда → новый дубль",
+      "file": "public/library/mode-neurooffice-hero.json",
+      "preview": "public/library/mode-neurooffice-hero-preview.png",
+      "poster": 110,
+      "sheet": "docs/heroes/neurooffice.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 33263,
+      "gzip": 2562,
+      "sha256": "1210f1adcdb67e57378e6a604f9c66c6184587551303090bf5f011a98b7f0aae",
+      "exportSha256": "1210f1adcdb67e57378e6a604f9c66c6184587551303090bf5f011a98b7f0aae",
+      "layers": 6,
+      "tracks": 15,
+      "studio": {
+        "project": "project-71ac52ac1a7c",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 86,
+        "seamMAE": 0.0621,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-video-edit-hero.tgs",
+        "bytes": 2278,
+        "sha256": "1faefe3e724878893baa5ca86d6aa88f726eed1c800504e86e786d0c66cca968",
+        "roundTrip": true
+      },
+      "id": "video-edit",
+      "title": "Видеомонтаж",
+      "state": "hero",
+      "story": "Плёнка → маркер реза → раздвижка → склейка → перемотка",
+      "file": "public/library/mode-video-edit-hero.json",
+      "preview": "public/library/mode-video-edit-hero-preview.png",
+      "poster": 111,
+      "sheet": "docs/heroes/video-edit.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 33777,
+      "gzip": 2273,
+      "sha256": "6fd5e950f71b539d5e175b55f6d9f65bc95e7cf542f128af29af82f78f36c5e0",
+      "exportSha256": "6fd5e950f71b539d5e175b55f6d9f65bc95e7cf542f128af29af82f78f36c5e0",
+      "layers": 6,
+      "tracks": 15,
+      "studio": {
+        "project": "project-a2f1d60ae901",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 86,
+        "seamMAE": 0.1476,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-shorts-hero.tgs",
+        "bytes": 2409,
+        "sha256": "c6c04b6c1eb5884c13e2a114923c61835dcd86d53f7cbad8122cf19381a787ec",
+        "roundTrip": true
+      },
+      "id": "shorts",
+      "title": "Короткие ролики",
+      "state": "hero",
+      "story": "Вертикальный кадр → ритм → фиксация вспышки → круговая стрелка → сброс",
+      "file": "public/library/mode-shorts-hero.json",
+      "preview": "public/library/mode-shorts-hero-preview.png",
+      "poster": 108,
+      "sheet": "docs/heroes/shorts.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 32175,
+      "gzip": 2403,
+      "sha256": "ec708e2577480bf9cdcae777e45ac8599e7054e959ba3bc09522a185b000c68e",
+      "exportSha256": "ec708e2577480bf9cdcae777e45ac8599e7054e959ba3bc09522a185b000c68e",
+      "layers": 6,
+      "tracks": 23,
+      "studio": {
+        "project": "project-f617cd35e8c1",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 73,
+        "seamMAE": 0.0241,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-music-gen-hero.tgs",
+        "bytes": 2755,
+        "sha256": "2ca8a51f01a51fe12a5dbdde12619ed4c741fbd57cbe65fde8a8859bf4a48f8e",
+        "roundTrip": true
+      },
+      "id": "music-gen",
+      "title": "Генерация музыки",
+      "state": "hero",
+      "story": "Взмах палочки → ноты взлетают → сходятся → ритмическая волна → затихание",
+      "file": "public/library/mode-music-gen-hero.json",
+      "preview": "public/library/mode-music-gen-hero-preview.png",
+      "poster": 115,
+      "sheet": "docs/heroes/music-gen.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 48282,
+      "gzip": 2749,
+      "sha256": "ce8c6f66ee8d9210cdd3723abc53300acba7c17e303150c6db15bc75347d70f2",
+      "exportSha256": "ce8c6f66ee8d9210cdd3723abc53300acba7c17e303150c6db15bc75347d70f2",
+      "layers": 6,
+      "tracks": 36,
+      "studio": {
+        "project": "project-4884716a1d1a",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 9,
+        "width": 390,
+        "paths": 104,
+        "seamMAE": 0.1311,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-storytelling-hero.tgs",
+        "bytes": 2323,
+        "sha256": "92a17232311b483b0a5f36833d99a8e79dcd57a5e69765b2d1ae7d6fa7b1746f",
+        "roundTrip": true
+      },
+      "id": "storytelling",
+      "title": "Сценарист и сюжет",
+      "state": "hero",
+      "story": "Замок → ключ → переворот карточки → открытое сердце → закрытие",
+      "file": "public/library/mode-storytelling-hero.json",
+      "preview": "public/library/mode-storytelling-hero-preview.png",
+      "poster": 122,
+      "sheet": "docs/heroes/storytelling.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 28550,
+      "gzip": 2317,
+      "sha256": "458770b3cbb957db1447467accb6845f77a5eb01b3b20233e370158342a593b4",
+      "exportSha256": "458770b3cbb957db1447467accb6845f77a5eb01b3b20233e370158342a593b4",
+      "layers": 5,
+      "tracks": 17,
+      "studio": {
+        "project": "project-255e0ec9e892",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 70,
+        "seamMAE": 0.2195,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-teacher-hero.tgs",
+        "bytes": 2306,
+        "sha256": "3c19f77ed775e7213329ad2ebaed646513a85b50b5e26f40c7f1ec926b9fc7c3",
+        "roundTrip": true
+      },
+      "id": "teacher",
+      "title": "Учитель",
+      "state": "hero",
+      "story": "Доска → схема → рука ученика → лампочка → новая задача",
+      "file": "public/library/mode-teacher-hero.json",
+      "preview": "public/library/mode-teacher-hero-preview.png",
+      "poster": 118,
+      "sheet": "docs/heroes/teacher.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 30770,
+      "gzip": 2299,
+      "sha256": "151c94e49518c0b8406dc67ee5ad2a2849192a92ec0dbd4d74e296627cb960bd",
+      "exportSha256": "151c94e49518c0b8406dc67ee5ad2a2849192a92ec0dbd4d74e296627cb960bd",
+      "layers": 6,
+      "tracks": 17,
+      "studio": {
+        "project": "project-fdee0c06ae99",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 76,
+        "seamMAE": 0.0344,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-education-hero.tgs",
+        "bytes": 2323,
+        "sha256": "3051dee875a5aac30535eb257c84e540382631959f4ed714d454ecba1c55bd0b",
+        "roundTrip": true
+      },
+      "id": "education",
+      "title": "Создание курсов",
+      "state": "hero",
+      "story": "Стопка → раздвижение → лестница → пройденная ступень → стопка",
+      "file": "public/library/mode-education-hero.json",
+      "preview": "public/library/mode-education-hero-preview.png",
+      "poster": 110,
+      "sheet": "docs/heroes/education.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 30454,
+      "gzip": 2317,
+      "sha256": "da9fbaeb8c58d6ce22484655f46b126016b161fc217fd84d148900703c68eb8e",
+      "exportSha256": "da9fbaeb8c58d6ce22484655f46b126016b161fc217fd84d148900703c68eb8e",
+      "layers": 5,
+      "tracks": 21,
+      "studio": {
+        "project": "project-4aae69bd093c",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 71,
+        "seamMAE": 0.1044,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-language-hero.tgs",
+        "bytes": 2064,
+        "sha256": "e0c9a1925687608a370d49e9c77f275be30a92bd92dead7c9f56d3239a2a21e9",
+        "roundTrip": true
+      },
+      "id": "language",
+      "title": "Языковой наставник",
+      "state": "hero",
+      "story": "Два облака → слушает → обмен местами → ответ и улыбка → вдох",
+      "file": "public/library/mode-language-hero.json",
+      "preview": "public/library/mode-language-hero-preview.png",
+      "poster": 122,
+      "sheet": "docs/heroes/language.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 26253,
+      "gzip": 2058,
+      "sha256": "91cb5acbafe785239a88a9a46edfff45fe7e5361d108bea30e856f27e6893b7b",
+      "exportSha256": "91cb5acbafe785239a88a9a46edfff45fe7e5361d108bea30e856f27e6893b7b",
+      "layers": 4,
+      "tracks": 18,
+      "studio": {
+        "project": "project-6036d84300c3",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 60,
+        "seamMAE": 0.3135,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-career-hero.tgs",
+        "bytes": 2348,
+        "sha256": "84ea38846845b791f5b2f4a8fa69b715e17fe66d98629eb8ed5cab6da096d65f",
+        "roundTrip": true
+      },
+      "id": "career",
+      "title": "Карьера",
+      "state": "hero",
+      "story": "Портфель → навыки → профиль → свет в двери → закрытие",
+      "file": "public/library/mode-career-hero.json",
+      "preview": "public/library/mode-career-hero-preview.png",
+      "poster": 119,
+      "sheet": "docs/heroes/career.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 30084,
+      "gzip": 2341,
+      "sha256": "d63c891358ef3d5c6daa53495fd6fb08ee32d9cf10cf2e2ab99fbd12a8404279",
+      "exportSha256": "d63c891358ef3d5c6daa53495fd6fb08ee32d9cf10cf2e2ab99fbd12a8404279",
+      "layers": 7,
+      "tracks": 18,
+      "studio": {
+        "project": "project-82e9f2d1a5ef",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 75,
+        "seamMAE": 0.038,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-marketing-hero.tgs",
+        "bytes": 2375,
+        "sha256": "f061bf1094451c38d54608dd35d9e0fc210daa1048d314d2be9bb950199775bc",
+        "roundTrip": true
+      },
+      "id": "marketing",
+      "title": "Маркетинг",
+      "state": "hero",
+      "story": "Цветные точки → отбор в воронке → луч → звезда → пауза",
+      "file": "public/library/mode-marketing-hero.json",
+      "preview": "public/library/mode-marketing-hero-preview.png",
+      "poster": 111,
+      "sheet": "docs/heroes/marketing.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 33778,
+      "gzip": 2369,
+      "sha256": "5b19ec90f54acc4369dab099166268be685eeefd01ab4392719d499a893e3c44",
+      "exportSha256": "5b19ec90f54acc4369dab099166268be685eeefd01ab4392719d499a893e3c44",
+      "layers": 6,
+      "tracks": 29,
+      "studio": {
+        "project": "project-f9f9fe3f0305",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 77,
+        "seamMAE": 0.1198,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-analytics-hero.tgs",
+        "bytes": 2506,
+        "sha256": "acde019f2b59c5a371420c62fd8767fc6d65f732f581412469300ad23bfc0ad8",
+        "roundTrip": true
+      },
+      "id": "analytics",
+      "title": "Аналитика и отчёты",
+      "state": "hero",
+      "story": "Точки → график → линза на выбросе → отчёт → чистая сетка",
+      "file": "public/library/mode-analytics-hero.json",
+      "preview": "public/library/mode-analytics-hero-preview.png",
+      "poster": 120,
+      "sheet": "docs/heroes/analytics.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 36767,
+      "gzip": 2500,
+      "sha256": "d6a282219e9834fc9c2c583dd385c9c37a2a0e41a185c74dfd095563c78cac1a",
+      "exportSha256": "d6a282219e9834fc9c2c583dd385c9c37a2a0e41a185c74dfd095563c78cac1a",
+      "layers": 6,
+      "tracks": 21,
+      "studio": {
+        "project": "project-9ab4c381f067",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 86,
+        "seamMAE": 0.1039,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-business-hero.tgs",
+        "bytes": 2244,
+        "sha256": "29af9672bf9f2351ca3bba8b7d8d2ecfffe20077ad63307e2da72890f66634cc",
+        "roundTrip": true
+      },
+      "id": "business",
+      "title": "Бизнес и стратегия",
+      "state": "hero",
+      "story": "Развилка → три пешки → выбор пути → флаг → старт",
+      "file": "public/library/mode-business-hero.json",
+      "preview": "public/library/mode-business-hero-preview.png",
+      "poster": 115,
+      "sheet": "docs/heroes/business.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 27443,
+      "gzip": 2238,
+      "sha256": "dc2e7344f6fe3033bf4851696c49625519bf57f30acd307f1e76a5e923b6addb",
+      "exportSha256": "dc2e7344f6fe3033bf4851696c49625519bf57f30acd307f1e76a5e923b6addb",
+      "layers": 6,
+      "tracks": 14,
+      "studio": {
+        "project": "project-03a7bdfa7810",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 71,
+        "seamMAE": 0.0807,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-organizer-hero.tgs",
+        "bytes": 2313,
+        "sha256": "df6550648e02271559d31936431799ce71a89530ad80b5e8bc47d7c35d428d4e",
+        "roundTrip": true
+      },
+      "id": "organizer",
+      "title": "Организатор",
+      "state": "hero",
+      "story": "Разброс → колонки → перенос карточки → чек → разлёт",
+      "file": "public/library/mode-organizer-hero.json",
+      "preview": "public/library/mode-organizer-hero-preview.png",
+      "poster": 115,
+      "sheet": "docs/heroes/organizer.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 31232,
+      "gzip": 2307,
+      "sha256": "84847085387a81462ac642b30d6bd197192b67e2e9186cb7031f24c4faa7571f",
+      "exportSha256": "84847085387a81462ac642b30d6bd197192b67e2e9186cb7031f24c4faa7571f",
+      "layers": 6,
+      "tracks": 22,
+      "studio": {
+        "project": "project-d52dee72c5f3",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 77,
+        "seamMAE": 0.0768,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    },
+    {
+      "id": "finance-edu",
+      "title": "Финансовая грамотность",
+      "state": "hero",
+      "story": "Монеты → три копилки → по монете в каждую → равные доли → возврат",
+      "file": "public/library/mode-finance-edu-hero.json",
+      "preview": "public/library/mode-finance-edu-hero-preview.png",
+      "poster": 119,
+      "sheet": "docs/heroes/finance-edu.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 35403,
+      "gzip": 2449,
+      "sha256": "21e2cea3a5a9634f202641d42c2c5fc039fb4229c60f97313da0c40d181c6620",
+      "exportSha256": "21e2cea3a5a9634f202641d42c2c5fc039fb4229c60f97313da0c40d181c6620",
+      "layers": 6,
+      "tracks": 18,
+      "studio": {
+        "project": "project-e9eee543b398",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 10,
+        "width": 390,
+        "paths": 91,
+        "seamMAE": 0.1562,
+        "poses": 180
+      },
+      "tgs": "tgs-outside-canvas"
+    },
+    {
+      "sticker": {
+        "file": "docs/heroes/tgs/mode-lifestyle-hero.tgs",
+        "bytes": 2353,
+        "sha256": "60c688aef9fc0aab45432f969b3f7fd5c9b98d502b2c832efe3f740a1cfbe7aa",
+        "roundTrip": true
+      },
+      "id": "lifestyle",
+      "title": "Здоровые привычки",
+      "state": "hero",
+      "story": "Наклон → потягивание → выдох → отметка и пульс → отдых",
+      "file": "public/library/mode-lifestyle-hero.json",
+      "preview": "public/library/mode-lifestyle-hero-preview.png",
+      "poster": 111,
+      "sheet": "docs/heroes/lifestyle.png",
+      "fps": 60,
+      "seconds": 3,
+      "bytes": 28358,
+      "gzip": 2346,
+      "sha256": "c176e35393901aac590a5ad36822b1724d101bd496d875ef058605fbfd19c439",
+      "exportSha256": "c176e35393901aac590a5ad36822b1724d101bd496d875ef058605fbfd19c439",
+      "layers": 6,
+      "tracks": 15,
+      "studio": {
+        "project": "project-ff1d96d97d4d",
+        "revision": 3,
+        "editAndRestore": true
+      },
+      "svg": {
+        "play": 9,
+        "width": 390,
+        "paths": 68,
+        "seamMAE": 0.0704,
+        "poses": 180
+      },
+      "tgs": "local-validator-only"
+    }
+  ]
+}

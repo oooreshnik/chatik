@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><button id="voiceButton">Dictation</button><link rel="stylesheet" href="../renderer/assistant-live.css">
+<script type="module">
+import {mountAssistant} from '../renderer/assistant-live.mjs'
+let listeners=[],cb=e=>listeners.forEach(f=>f(e)),stopCount=0,sourceContext,stream,configured=false,permit=true,settings={voice:'Kore',seconds:180,search:false,completion:false,memory:false}
+window.fixtureBehavior={permission:'ok',permissionDelay:0,startDelay:0}
+window.fakeEvents=[]
+const config=()=>({...settings,configured})
+const call=async(op,v)=>{
+ fakeEvents.push(op)
+ if(op==='assistant:status')return config()
+ if(op==='assistant:configure'){if(v.removeKey){configured=false}else{configured=!!(v.key||configured);settings={voice:v.voice,seconds:v.seconds,search:v.search,completion:v.completion,memory:v.memory}}return config()}
+ if(op==='assistant:fallback:begin')return {id:'mock-fallback'}
+ if(op==='assistant:fallback:ask'){cb({type:'assistant-fallback',id:'mock-fallback',kind:'text',text:'Резервный ответ'});return {ok:true}}
+ if(op==='assistant:start'){await new Promise(r=>setTimeout(r,fixtureBehavior.startDelay));setTimeout(()=>cb({type:'assistant-live',kind:'ready',id:'mock-live'}),25);return {id:'mock-live',seconds:settings.seconds}}
+ if(op==='assistant:stop')stopCount++
+ return {ok:true}
+}
+Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+ await new Promise(r=>setTimeout(r,fixtureBehavior.permissionDelay));if(fixtureBehavior.permission==='denied')throw Error('Microphone denied');await sourceContext?.close();sourceContext=new AudioContext();stream=sourceContext.createMediaStreamDestination().stream;return stream
+}}})
+window.assistant=mountAssistant({call,api:{event:fn=>listeners.push(fn)},notify:()=>{},allowed:()=>permit,context:()=>({root:'mock-root',chat:'mock-chat'})})
+window.inject=x=>cb({type:'assistant-live',id:'mock-live',...x})
+window.testState=()=>({stopCount,track:stream?.getAudioTracks()[0]?.readyState,events:fakeEvents,active:assistant.active()})
+window.setAllowed=v=>{permit=v;assistant.sync()}
+window.dropTrack=()=>stream?.getAudioTracks()[0]?.dispatchEvent(new Event('ended'))
+window.ready=true
+</script>

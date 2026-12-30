@@ -1,0 +1,115 @@
+// First-run Pro UI. All assigned routes and verification proofs come from the main process.
+import './pro-onboarding.css'
+import './proxy-onboarding-view.css'
+import {countryPresentation,regionFlag,paintConnection} from './proxy-onboarding-view.mjs'
+import {mountProfileAppearance} from './profile-identity.mjs'
+import {mountProviderOnboarding} from './onboarding-environment.mjs'
+export function createProOnboarding(api){
+ let dialog=null
+ async function run(status){
+  if(status?.required!==true)return true
+  if(dialog?.open)throw Error('Настройка профиля уже открыта.')
+  dialog=document.createElement('dialog');dialog.className='pro-welcome';dialog.setAttribute('aria-labelledby','pro-welcome-title')
+  dialog.innerHTML=`
+  <div class="pw-head"><div class="pw-mark" aria-hidden="true">◈</div><div><span class="pw-kicker">ЧАТИК PRO</span><h2 id="pro-welcome-title">Ваше рабочее пространство</h2><p>Первичная настройка профиля и защищённого соединения</p></div><button type="button" class="pw-close" aria-label="Закрыть настройку">×</button></div>
+  <div class="pw-progress" aria-label="\u042d\u0442\u0430\u043f\u044b"><span data-pw-progress="1"><b>1</b> \u041f\u0440\u043e\u0444\u0438\u043b\u044c</span><span data-pw-progress="2"><b>2</b> \u0421\u0440\u0435\u0434\u0430</span><span data-pw-progress="3"><b>3</b> \u041f\u0440\u043e\u043a\u0441\u0438</span><span data-pw-progress="4"><b>4</b> \u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430</span></div>
+  <section class="pw-step" data-pw-step="1"><span class="pw-eyebrow">01 · Личное пространство</span><h3>Как назвать профиль?</h3><p>Это имя будет отображаться в Чатике и командном центре. Его можно изменить позже.</p><label class="pw-field">Название профиля<input id="pw-name" maxlength="60" autocomplete="off"></label></section>
+  <section class="pw-step" data-pw-step="2" hidden><span class="pw-eyebrow">02 \u00b7 \u041e\u041a\u0420\u0423\u0416\u0415\u041d\u0418\u0415</span><h3>\u0427\u0442\u043e \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0442\u044b?</h3><p>\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u043d\u0430\u043b\u0438\u0447\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432. \u0412\u0445\u043e\u0434 \u0432 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 \u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u044e\u0442\u0441\u044f.</p><div id="pw-environment"></div></section>
+  <section class="pw-step" data-pw-step="3" hidden><span class="pw-eyebrow">03 · Подключение</span><h3>Прокси</h3><p>Регион назначает сервер подписок. Настроенный прокси ещё не означает, что связь подтверждена. Прямой выход заблокирован.</p><div id="pw-routes" class="pw-routes"></div><button id="pw-retry" class="pw-secondary" type="button" hidden>Повторить проверку</button></section>
+  <section class="pw-step" data-pw-step="4" hidden><span class="pw-eyebrow">04 · Подтверждение</span><h3>Проверим соединение</h3><p id="pw-summary"></p><div class="pw-check"><span id="pw-indicator" aria-hidden="true">◷</span><div><strong id="pw-check-title">Подключение ещё не проверено</strong><small id="pw-check-info">Запрос выполняется только через назначенный прокси.</small></div><button id="pw-verify" type="button">Проверить связь</button></div><label class="pw-confirm"><input id="pw-confirm" type="checkbox" disabled> <span>Подтверждаю создание профиля с указанным названием и назначенным сервером маршрутом.</span></label></section>
+  <p class="pw-message" role="status" aria-live="polite"></p>
+  <div class="pw-footer"><button id="pw-back" type="button" class="pw-secondary">Назад</button><button id="pw-next" type="button" class="pw-primary">Продолжить</button></div>`
+  document.body.append(dialog)
+  const q=s=>dialog.querySelector(s),name=q('#pw-name'),routes=q('#pw-routes'),confirm=q('#pw-confirm'),next=q('#pw-next'),back=q('#pw-back'),verify=q('#pw-verify'),msg=q('.pw-message'),info=q('#pw-check-info'),title=q('#pw-check-title'),indicator=q('#pw-indicator')
+  name.value=status.creation?'':status.name||'Основной'
+  if(status.creation){q('.pw-head h2').textContent='Создать рабочий профиль';q('.pw-head p').textContent='Настройка нового профиля. Текущий профиль останется без изменений.';q('[data-pw-step="3"] p').textContent='Для второго профиля нужен отдельный прокси Pro. Проверим регион и убедимся, что у профилей разные внешние IP.';q('.pw-confirm span').textContent='Подтверждаю создание отдельного рабочего профиля с этим именем, образом и проверенным маршрутом.'}
+  const appearance=mountProfileAppearance(q('[data-pw-step="1"]'),{identity:status.identity??null}),checkNodes={indicator,title,info}
+  const providers=mountProviderOnboarding(q('[data-pw-step="1"]'),q('#pw-environment'),{environment:status.environment,desired:status.desiredProvider,onChange:()=>{confirm.checked=false;update()},refresh:async()=>{const r=await api('status',{});return r?.required===true?r.environment:null}})
+  const available=s=>Array.isArray(s?.assigned)?s.assigned.filter(x=>x?.status==='assigned'&&typeof x.id==='string'&&typeof x.region==='string'):[]
+  let assigned=available(status)
+  let committing=false,selected=assigned[0]?.id||'',step=1,proof=status.connection?.ok===true&&status.proof?.expiresAt>Date.now()?{...status.connection,...status.proof}:null,busy=false,closed=false,resolveDone
+  const done=new Promise(resolve=>resolveDone=resolve)
+  const tell=(text='')=>{msg.textContent=text}
+  function validName(){return !!name.value.trim()&&name.value.trim().length<=60&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name.value)}
+  function proofReady(){return !!proof?.proofId&&Number.isFinite(proof.expiresAt)&&proof.expiresAt>Date.now()}
+  function update(){
+   appearance.setActive(step===1&&!closed)
+   for(const node of dialog.querySelectorAll('[data-pw-step]'))node.hidden=Number(node.dataset.pwStep)!==step
+   for(const node of dialog.querySelectorAll('[data-pw-progress]')){const n=Number(node.dataset.pwProgress);node.classList.toggle('current',n===step);node.classList.toggle('done',n<step);node.setAttribute('aria-current',n===step?'step':'false')}
+   back.hidden=step===1;back.disabled=busy;q('.pw-close').disabled=committing
+   next.textContent=step===4?'Создать профиль':'Продолжить'
+   next.disabled=busy||(step===1&&(!validName()||!providers.value()))||(step===3&&!selected)||(step===4&&(!proofReady()||!confirm.checked))
+   verify.disabled=busy||!selected
+   confirm.disabled=busy||!proofReady()
+   if(!proofReady()&&proof){proof=null;confirm.checked=false;paintConnection(checkNodes,{status:'expired'})}
+   q('#pw-summary').textContent=name.value.trim()+' / '+({codex:'Codex',claude:'Claude Code',antigravity:'Antigravity (\u0436\u0435\u043b\u0430\u0435\u043c\u044b\u0439, \u0432 \u043f\u043b\u0430\u043d\u0430\u0445)'}[providers.value()]||'')+' · '+(assigned.find(x=>x.id===selected)?countryPresentation(assigned.find(x=>x.id===selected).country,assigned.find(x=>x.id===selected).region).name:'Регион недоступен')
+  }
+  const retry=q('#pw-retry')
+  function paintRoutes(problem){
+   routes.replaceChildren()
+   retry.hidden=!status.creation||!!assigned.length
+   for(const entry of assigned){
+   const label=document.createElement('label');label.className='pw-route'
+   const input=document.createElement('input');input.type='radio';input.name='pw-route';input.value=entry.id;input.checked=entry.id===selected
+   const detail=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small'),badge=document.createElement('span')
+   const country=countryPresentation(entry.country,entry.region),flag=regionFlag(country.code)
+   strong.textContent=country.name;small.textContent='Маршрут '+(entry.number===2?'2':'1')+' · '+(['http','https'].includes(entry.protocol)?entry.protocol.toUpperCase()+' · ':'')+'прямой выход заблокирован';badge.className='pw-tag';badge.textContent=status.creation?'Доступен':'Назначен'
+   detail.append(strong,small);label.append(input);if(flag)label.append(flag);label.append(detail,badge);routes.append(label)
+   input.onchange=()=>{selected=input.value;proof=null;confirm.checked=false;paintConnection(checkNodes,{status:'unknown'});update()}
+  }
+  if(!assigned.length){const unavailable=document.createElement('div');unavailable.className='pw-route pw-reserve';unavailable.textContent=problem||'Сервер не подтвердил доступный прокси. Обратитесь в поддержку.';routes.append(unavailable)}
+  }
+  async function loadRoutes(){
+   if(closed||busy)return
+   busy=true;proof=null;selected='';assigned=[];confirm.checked=false
+   retry.hidden=true;routes.textContent='Запрашиваем второй маршрут у сервера подписок…'
+   paintConnection(checkNodes,{status:'unknown'});tell();update()
+   try{
+    const result=await api('routes',{})
+    if(closed)return
+    assigned=available(result);selected=assigned[0]?.id||'';paintRoutes(result?.routeError)
+   }catch{if(!closed)paintRoutes('Не получилось проверить назначение. Повторите попытку или откройте мастер заново.')}
+   finally{if(!closed){busy=false;update()}}
+  }
+  retry.onclick=loadRoutes
+  paintRoutes(status.routeError)
+  function finish(ok){
+   if(closed)return;closed=true;appearance.dispose();providers.dispose();clearInterval(timer);if(dialog.open)dialog.close();dialog.remove();dialog=null;resolveDone(ok)
+  }
+  q('.pw-close').onclick=()=>{if(!committing)finish(false)};dialog.addEventListener('cancel',e=>{e.preventDefault();if(!committing)finish(false)})
+  name.oninput=()=>{confirm.checked=false;tell();update()};confirm.onchange=update
+  back.onclick=()=>{if(busy)return;step=Math.max(1,step-1);confirm.checked=false;tell();update()}
+  verify.onclick=async()=>{
+   if(busy||!selected)return
+   busy=true;proof=null;confirm.checked=false;tell();paintConnection(checkNodes,{status:'checking'});update()
+   try{
+    const result=await api('verify',{slotId:selected})
+    if(closed)return
+    if(result?.ok===true&&result.status==='verified'&&typeof result.proofId==='string'&&Number.isFinite(result.expiresAt)&&result.expiresAt>Date.now()){proof=result;paintConnection(checkNodes,result)}
+    else paintConnection(checkNodes,{...result,ok:false,status:result?.status==='region-mismatch'?'region-mismatch':'unavailable'})
+   }catch{if(!closed)paintConnection(checkNodes,{ok:false,status:'unavailable',message:'Проверка недоступна. Повторите её или обратитесь в поддержку.'})}
+   finally{if(!closed){busy=false;update()}}
+  }
+  next.onclick=async()=>{
+   if(busy)return
+   if(step<4){if(step===1&&(!validName()||!providers.value())||step===3&&!selected)return;step++;tell();update();if(step===3&&status.creation)await loadRoutes();return}
+   if(!confirm.checked||!proofReady())return update()
+   committing=true;busy=true;update();tell()
+   try{const r=await api('complete',{slotId:selected,proofId:proof.proofId,name:name.value.trim(),identity:appearance.value(),provider:providers.value(),confirmed:true});if(closed)return;if(r?.ok!==true||r.required!==false)throw Error('Настройка не завершена. Повторите попытку.');finish(true)}
+   catch(e){committing=false;if(!closed)tell(String(e?.message||'Не удалось сохранить профиль.').split('Error: ').pop().slice(0,200))}
+   finally{if(!closed){busy=false;update()}}
+  }
+  const timer=setInterval(()=>{if(!closed&&step===4)update()},1000)
+  paintConnection(checkNodes,proof||status.connection||{status:'unknown'});update();dialog.showModal();name.focus();return done
+ }
+ return {run}
+}
+
+// Both profile management entry points use the same four-step wizard.
+export async function runNewProfileOnboarding(api){
+ const status=await api('create:start',{})
+ if(status?.required!==true||typeof status.draftId!=='string')throw Error('Настройка нового профиля недоступна.')
+ const map=(op,args)=>api('create:'+op,{...args,draftId:status.draftId})
+ try{return await createProOnboarding(map).run(status)}
+ finally{await map('cancel',{}).catch(()=>{})}
+}

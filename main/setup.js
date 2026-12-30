@@ -1,0 +1,112 @@
+const {app,ipcMain,shell}=require('electron')
+const fs=require('fs'),path=require('path'),crypto=require('crypto')
+const {pipeline}=require('stream/promises')
+const {Transform}=require('stream')
+module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>true,onLock=()=>{},secondaryProfile=false,profileActive=()=>true,proOnboarding=null})=>{
+  let license,local=false,localTest=false,token='',generation=0,loginAttempt=0,expirationTimer
+  const proModule=proOnboarding?require('./pro-onboarding'):null
+  const onboarding=proModule?.createProOnboarding({...proOnboarding,secondary:secondaryProfile,load:loadSettings,save:saveSettings,current:s=>license===s&&!locked()})
+  const profileDraft=proOnboarding?.createProfile&&!secondaryProfile?require('./new-profile-onboarding').createProfileOnboarding({
+    session:()=>license,authorized:()=>!locked()&&(local||!!token)&&license?.license?.plan==='pro',
+    create:proOnboarding.createProfile,verify:proOnboarding.verify,inspectEnvironment:proOnboarding.inspectEnvironment,
+    load:loadSettings,save:saveSettings,routeRequest:proOnboarding.routeRequest,canCreate:proOnboarding.canCreate
+  }):null
+  function locked(){return !license || !(Date.now()<Date.parse(license.license.expires_at)) || (secondaryProfile&&(!profileActive()||license.license.plan!=='pro'))}
+  function ensureSender(e){if(!authorize(e))throw Error('Недоступно')}
+  function clear(reason){
+    clearTimeout(expirationTimer)
+    onboarding?.clear();profileDraft?.clear()
+    if(license||token){try{onLock(reason)}catch{}}
+    generation++;loginAttempt++;license=null;local=false;localTest=false;token=''
+  }
+  function armExpiry(){
+    clearTimeout(expirationTimer)
+    if(!license)return
+    if(locked()){clear('expired');return}
+    expirationTimer=setTimeout(armExpiry,Math.min(2147483647,Math.max(1,Date.parse(license.license.expires_at)-Date.now())))
+    expirationTimer.unref?.()
+  }
+  function handle(channel,handler){ipcMain.handle(channel,(e,...args)=>{ensureSender(e);return handler(e,...args)})}
+  function guard(channel,handler){
+    handle(channel,(e,...args)=>{
+      if(locked()){
+        if(license)clear('expired')
+        throw Error('Завершите настройку NestDesk')
+      }
+      if(!token&&!local)throw Error('Завершите настройку NestDesk')
+      if(license.license.plan==='light'&&!['work:call','dialog:select-folder'].includes(channel))throw Error('Недоступно в Light')
+      return handler(e,...args)
+    })
+  }
+  handle('setup:reset',e=>{
+    const s=loadSettings()
+    delete s.licenseKey
+    delete s.dolphinToken
+    delete s.proOnboarding
+    delete s.lastVerifiedPlan
+    saveSettings(s)
+    clear('reset')
+    // Renderer navigation is denied. Only the trusted main frame reloads the bundled gate.
+    const wc=e.sender
+    setImmediate(()=>{if(!wc.isDestroyed())wc.reloadIgnoringCache()})
+  })
+  handle('setup:license',async(_,value)=>{
+    const seq=generation+1
+    clear('validate')
+    const prior=loadSettings()
+    const key=value==null?prior.licenseKey:value
+    if(typeof key!=='string'||!key.trim()||key.length>512)return {ok:false,message:'Введите ключ подписки'}
+    const res=await validate(key.trim())
+    if(seq!==generation||!res?.ok||!(Date.now()<Date.parse(res.license?.expires_at)))return {ok:false,message:res?.message||'Проверьте подписку'}
+    if(secondaryProfile&&(res.license?.plan!=='pro'||!profileActive()))return {ok:false,message:'Для рабочего профиля нужна действующая подписка Чатик Pro'}
+    if(secondaryProfile&&proOnboarding){
+      const {country}=require('./route').assertAssigned(res,proOnboarding.profileId)
+      const observed=await proOnboarding.verify(res.proxy)
+      if(seq!==generation||!profileActive()||!(Date.now()<Date.parse(res.license.expires_at)))return {ok:false,message:'Профиль или подписка изменились.'}
+      const actual=require('./proxy-connection-check').country(observed?.country)
+      if(!actual||observed?.ok!==true)return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
+      if(actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
+    }
+    const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior,key:key.trim()})
+    if(res.license.plan==='light'&&(!res.light?.token||!/^[a-f0-9]{24}$/.test(res.light.account)))throw Error('Обновите сервер Light')
+    const next={...loadSettings(),...res[require('./route').pendingSettings],licenseKey:key.trim(),...(proModule?{lastVerifiedPlan:res.license.plan}:{}),...(marker===undefined?{}:{proOnboarding:marker})}
+    saveSettings(next)
+    license=res.license.plan==='pro'?{...res,profile:{...res.profile,routeCountry:require('./proxy-connection-check').country(res.license.country)}}:res
+    onboarding?.bind(license,marker)
+    armExpiry()
+    return {ok:true,plan:res.license.plan,...(onboarding?{onboardingRequired:onboarding.required()}: {})}
+  })
+  handle('setup:pro-onboarding',(_,op,args={})=>{
+    if(locked()||license.license.plan!=='pro')throw Error('Нужна действующая подписка Чатик Pro')
+    if(typeof op==='string'&&op.startsWith('create:')){if(!profileDraft)throw Error('Profile creation unavailable');return profileDraft.handle(op,args)}
+    if(op==='status')return onboarding?.status()||{required:false}
+    if(!onboarding||!onboarding.required())throw Error('Настройка профиля не требуется')
+    if(op==='verify')return onboarding.checkRoute(args)
+    if(op==='complete')return onboarding.complete(args)
+    throw Error('Неизвестная операция настройки профиля')
+  })
+  handle('setup:download',()=>{throw Error('Dolphin недоступен в режиме Kill Switch')})
+  handle('setup:running',()=>false)
+  async function login(){throw Error('Для входа используйте Nest Browser')}
+  handle('setup:local',()=>{
+    if(locked())throw Error('Для рабочего места нужна действующая подписка')
+    if(onboarding?.required())throw Error('Сначала завершите настройку профиля Pro')
+    local=true
+    return session()
+  })
+  function session(){
+    // Keep the license's proxy credentials in the main process only.
+    const {plan,expires_at,devices_used,devices_limit}=license.license
+    const {country_name,timezone,locale}=license.profile||{}
+    return {lightUsage:license.light?.usage,protectedNetwork:!localTest,localTest,dolphin:false,license:{plan,expires_at,devices_used,devices_limit},profile:{country_name,timezone,locale},proxy:{type:license.proxy?.type}}
+  }
+  function setLocalTest(enabled){
+    if(locked()||!local||license.license.plan==='light')throw Error('Для локального режима нужна действующая подписка Pro.')
+    if(enabled===true)require('./route').check(license.proxy)
+    localTest=enabled===true
+    return session()
+  }
+  handle('setup:token',(_,value)=>login(value))
+  guard('dolphin:login',async(_,value)=>{await login(value);return {status:200,body:{success:true}}})
+  return {guard,clear,login,setLocalTest,isPro:()=>!locked()&&license.license.plan==='pro'&&(local||!!token),localTest:()=>!locked()&&localTest,lightSession:()=>!locked()&&license.license.plan==="light"?license.light:null,profileInfo:()=>locked()?null:license.profile,proxy:()=>locked()?null:license?.proxy,isAuthorized:()=>!locked()&&(local||!!token)}
+}

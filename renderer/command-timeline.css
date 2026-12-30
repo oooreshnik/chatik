@@ -1,0 +1,22 @@
+
+.ct-section{border:1px solid var(--line);border-radius:14px;padding:13px;margin:12px 0;background:var(--card);min-width:0}
+.ct-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.ct-heading h3{margin:2px 0 4px;font-size:17px}.ct-kicker{font-size:10px;letter-spacing:.08em;color:var(--accent);margin:0}.ct-help{color:var(--muted);font-size:12px;line-height:1.45;margin:4px 0}
+.ct-legend,.ct-quota-badges,.ct-edit-actions,.ct-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ct-legend{font-size:11px;color:var(--muted);margin:8px 0}.ct-legend-real{color:var(--accent)}.ct-legend-plan{color:#d7ac71}
+.ct-axis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));font-size:10px;color:var(--muted);margin:6px 0}.ct-axis span:last-child{text-align:right}
+.ct-lanes{display:grid;gap:10px}.ct-lane{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}.ct-lane-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center}.ct-lane-head strong{font-size:13px}
+.ct-quota-badge{font-size:10px;border:1px solid var(--line);border-radius:6px;padding:3px 6px;color:var(--muted)}.ct-quota-badge[data-known=true]{color:var(--accent)}.ct-quota-badge[data-critical=true]{color:var(--danger,#f28d84)}
+.ct-track{position:relative;height:48px;margin:10px 0;background:linear-gradient(to bottom,transparent 47%,var(--line) 48%,var(--line) 51%,transparent 52%);border-radius:8px;min-width:0;overflow:hidden}.ct-tick{position:absolute;height:100%;border-left:1px solid var(--line);opacity:.5}
+.ct-marker{position:absolute;transform:translateX(-20%);font-size:10px;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:6px;padding:2px 4px;color:var(--ink);background:var(--soft);border:1px solid var(--line);cursor:pointer;z-index:2}.ct-marker:disabled{opacity:1;cursor:default}.ct-reset{top:0;color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}.ct-plan{bottom:0;color:#d7ac71}.ct-projected{border-style:dashed}
+.ct-marker[draggable=true]{cursor:grab}.ct-lane-rows{display:grid;gap:6px}.ct-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:6px;border-radius:7px;background:var(--soft);min-width:0}.ct-row strong{font-size:12px;min-width:0;overflow-wrap:anywhere}.ct-row small,.ct-prompt{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.ct-prompt{flex:1 1 100%;max-width:100%}.ct-row-actions{margin-left:auto}
+.ct-action,.ct-primary{padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:var(--soft);color:var(--ink);font:inherit;font-size:11px;cursor:pointer}.ct-primary{background:var(--accent);color:var(--base);font-weight:650}.ct-editor{margin-top:10px;border:1px solid var(--line);padding:10px;border-radius:9px}.ct-editor[hidden],.ct-field[hidden]{display:none!important}.ct-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:7px 0}.ct-field{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);min-width:0}.ct-field select,.ct-field input{min-width:0;width:100%;box-sizing:border-box;font:inherit}.ct-edit-actions{justify-content:flex-end}
+@media(max-width:600px){.ct-section{padding:9px}.ct-heading{flex-wrap:wrap}.ct-lane{padding:7px}.ct-axis{font-size:9px}.ct-lane-head{align-items:flex-start}.ct-quota-badges{gap:4px}.ct-edit-fields{grid-template-columns:1fr}.ct-marker{font-size:9px;max-width:67px}.ct-row-actions{margin-left:0}}
+
+
+/* Explicit marker rows prevent inherited dispatcher button height obscuring adjacent reset and plan. */
+.ccd .ct-track {height:58px}
+.ccd .ct-marker {min-height:0;height:22px;line-height:1.15;padding:2px 5px;font-size:10px;display:block}
+.ccd .ct-reset {top:2px;color:var(--accent);opacity:1}
+.ccd .ct-plan {bottom:2px;color:#d7ac71}
+.ccd .ct-field select,.ccd .ct-field input {background:var(--base);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px;min-height:29px;font:inherit;color-scheme:dark}
+@media(max-width:600px){.ccd .ct-marker{font-size:9px;max-width:70px}}
+

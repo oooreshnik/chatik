@@ -1,0 +1,9 @@
+
+.session .chat-activity-state{display:inline-flex!important;align-items:center;gap:4px;flex:none;padding:0!important;margin-left:auto;max-width:22px;font-size:10px;overflow:hidden;text-overflow:clip;color:var(--muted)}
+.chat-activity-state:before{content:'';display:block;width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.chat-activity-state[data-active=true]{color:#39bff8}
+.chat-activity-state[data-status=approval]{color:#d7992c}
+.chat-activity-state[data-status=error]{color:#dd655d}
+.chat-activity-state[data-status=cancelled]{color:#a7a1a1}
+.chat-activity-state[data-status=completed]{color:#53b38f}
+@media(prefers-reduced-motion:no-preference){.chat-activity-state[data-active=true]:before{animation:chatActivityPulse 1.65s ease-in-out infinite}@keyframes chatActivityPulse{50%{opacity:.42;transform:scale(.8)}}}

@@ -1,0 +1,8 @@
+/* Compact Codex 5h reset. Original meter button remains the clickable control. */
+#rail #meterShort[data-codex-window]{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#rail #meterShort[data-codex-window] .codex-compact-percent{flex:none}
+#rail #meterShort[data-codex-window] .codex-compact-reset{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-size:10.5px;line-height:1.15;opacity:.85}
+#rail #meterShort[data-codex-window] .codex-reset-clock{font-size:13px;font-weight:400;line-height:1;opacity:.5}
+#rail #meterShort[data-codex-window] .codex-reset-time{opacity:.9}
+#rail #meterShort[data-codex-critical="true"]{color:var(--danger,#ff8b89)}
+

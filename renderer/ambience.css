@@ -1,0 +1,66 @@
+/* Quiet fixed LED raster, shared phase. The old sparse stars become the
+   immediate CSS fallback; the bundled canvas takes over without delaying login. */
+html #startup::before,html body #gate .wizard::before{
+ background:radial-gradient(circle,#9dd8d8 .52px,transparent 1.08px) 0 0/8px 8px!important;
+ opacity:.105;mask-image:radial-gradient(ellipse at 38% 45%,#000 0%,#0005 46%,#000a 75%,#0003 100%)
+}
+html.ambienceReady #startup::before,html.ambienceReady body #gate .wizard::before{opacity:0}
+html body #gate,#rail,#code{position:relative;isolation:isolate}
+.ambienceRaster[hidden]{display:none!important}
+.ambienceRaster{position:absolute;display:block;inset:auto;z-index:-1;pointer-events:none;user-select:none;opacity:.135;max-width:none;max-height:none;contain:strict;background:transparent}
+#startup>.ambienceRaster,html body #gate>.ambienceRaster{opacity:.27}
+/* The gate's transparent grid panel sits above its own raster; do not
+   rely on the inherited wizard's fixed pseudo-background stacking. */
+html body #gate>.ambienceRaster{z-index:0}
+html body #gate .wizard{position:relative;z-index:1}
+#rail>.ambienceRaster{opacity:.10}
+body[data-theme=light] #code>.ambienceRaster{opacity:.135}
+body[data-theme=light] #rail>.ambienceRaster{opacity:.095}
+
+/* A glow is never the permanent border. It exists only for a provider turn,
+   with its strongest pooled accent just below the window. */
+.ambienceGlow{
+ position:fixed;inset:auto 0 0;height:min(126px,19vh);overflow:hidden;
+ pointer-events:none;user-select:none;z-index:20;opacity:0;
+ transition:opacity .55s cubic-bezier(.36,.1,.25,1);
+ background:
+  radial-gradient(ellipse 20% 67px at 0% 111%,#0b7fff5c,transparent 95%),
+  radial-gradient(ellipse 18% 70px at 100% 115%,#148fff43,transparent 96%);
+}
+.ambienceGlow::before{
+ content:"";position:absolute;inset:0 -16%;pointer-events:none;
+ background:
+  radial-gradient(ellipse 42% 72px at 42% 113%,#087bff91 0%,#148fff31 40%,transparent 100%),
+  radial-gradient(ellipse 30% 86px at 65% 116%,#0089f968 0%,#087bff26 48%,transparent 100%);
+}
+.ambienceGlow[data-active=true]{opacity:.85;transition-duration:.25s}
+.ambienceGlow[data-active=true][data-waiting=true]{opacity:.42}
+body[data-theme=light] .ambienceGlow[data-active=true]{opacity:.55}
+body[data-theme=light] .ambienceGlow[data-active=true][data-waiting=true]{opacity:.27}
+@media(prefers-reduced-motion:no-preference){
+ .ambienceGlow[data-active=true]::before{animation:ambienceTide 5.3s ease-in-out infinite alternate}
+ .ambienceGlow[data-document-hidden=true]::before{animation-play-state:paused}
+ @keyframes ambienceTide{from{transform:translateX(-7%);opacity:.73}to{transform:translateX(7%);opacity:1}}
+}
+@media(prefers-reduced-motion:reduce){.ambienceGlow{transition:none}.ambienceGlow::before{animation:none!important}}
+
+
+/* Chat-scoped turn glow: same quiet silhouette, restrained accent colour.
+   Strictly decorative, never receives mouse or keyboard input. */
+.ambienceGlow[data-scoped=true]{
+ --ambience-accent:34,137,255;
+ transition-duration:.6s;
+ background:
+  radial-gradient(ellipse 20% 67px at 0% 111%,rgba(var(--ambience-accent),.31),transparent 95%),
+  radial-gradient(ellipse 18% 70px at 100% 115%,rgba(var(--ambience-accent),.23),transparent 96%);
+}
+.ambienceGlow[data-scoped=true]::before{
+ background:
+  radial-gradient(ellipse 42% 72px at 42% 113%,rgba(var(--ambience-accent),.52),rgba(var(--ambience-accent),.16) 40%,transparent 100%),
+  radial-gradient(ellipse 30% 86px at 65% 116%,rgba(var(--ambience-accent),.36),rgba(var(--ambience-accent),.13) 48%,transparent 100%)
+}
+.ambienceGlow[data-scoped=true][data-active=true]{opacity:.60;transition-duration:.6s}
+.ambienceGlow[data-scoped=true][data-active=true][data-waiting=true]{opacity:.30}
+body[data-theme=light] .ambienceGlow[data-scoped=true][data-active=true]{opacity:.40}
+body[data-theme=light] .ambienceGlow[data-scoped=true][data-active=true][data-waiting=true]{opacity:.21}
+@media(prefers-reduced-motion:reduce){.ambienceGlow[data-scoped=true]{transition:none}}

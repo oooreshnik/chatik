@@ -1,0 +1,12 @@
+
+.nd-integrations{display:grid;gap:10px;padding:14px;border:1px solid var(--border,#3a4046);border-radius:12px}
+.nd-integrations h3,.nd-integrations h4,.nd-integrations-note{margin:0}
+.nd-integrations-note{font-size:12px;line-height:1.55;opacity:.78}
+.nd-integrations-list{display:grid;gap:6px}
+.nd-integrations-card{display:grid;gap:4px;padding:10px;border:1px solid var(--border,#3a4046);border-radius:9px}
+.nd-integrations-card span{font-size:12px;color:var(--accent,#8ed7ca)}
+.nd-integrations-card small{opacity:.68}
+.nd-integrations-actions{display:flex;flex-wrap:wrap;gap:6px}
+.nd-integrations-actions select{min-width:120px;max-width:100%;flex:1}
+.nd-integrations textarea{width:100%;box-sizing:border-box;resize:vertical;font:12px/1.5 monospace;padding:8px}
+.nd-integrations-steps{padding-left:22px;margin:0;font-size:12px}
