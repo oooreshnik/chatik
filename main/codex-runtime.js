@@ -121,12 +121,21 @@ function environment(base,env={}){
  out.NO_PROXY='localhost,127.0.0.1,::1'
  return out
 }
-function candidates({base,root=base,env={},platform=process.platform,arch=process.arch,exists=fs.existsSync}){
+// Preview uses a distinct userData folder. Reuse an exact known sibling installation
+// only from the OS AppData root. The full pinned 45-file package is still verified
+// on every executable path before any command; profile credentials never move.
+function knownVersionRoots(root,appData){
+ if(!root||!appData||!path.isAbsolute(appData)||!path.isAbsolute(root))return []
+ const names=['nestdesk-desktop','Чатик Preview 2.3']
+ if(!same(path.dirname(root),appData)||!names.some(n=>same(root,path.join(appData,n))))return []
+ return names.map(n=>path.join(appData,n)).filter(dir=>!same(dir,root))
+}
+function candidates({base,root=base,env={},platform=process.platform,arch=process.arch,exists=fs.existsSync,appData=process.env.APPDATA}){
  const rows=[],win=platform==='win32'
  const add=(bin,source,tools=null)=>rows.push({bin,source,tools,managed:source==='local'||source==='shared'})
  if(base&&win){
   rootOf(base,root)
-  for(const dir of new Set([root,base])){
+  for(const dir of new Set([root,base,...knownVersionRoots(root,appData)])){
    for(const name of [managedName,'codex-'+version]){
     const pkg=path.join(dir,name,vendor)
     add(path.join(pkg,'bin','codex.exe'),same(dir,base)?'local':'shared',path.join(pkg,'codex-path'))
