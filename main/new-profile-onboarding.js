@@ -2,10 +2,10 @@
 // A short-lived wizard owns its prospective profile ID. The server owns the
 // inventory. No credential, proxy address or key is copied into the registry.
 const {createProOnboarding}=require('./pro-onboarding')
-const {assertAssigned,sameEndpoint,noSecond}=require('./route')
+const {assertAssigned,sameEndpoint,noSecond,policy}=require('./route')
 const {randomUUID}=require('node:crypto')
 const {isIP}=require('node:net')
-const {isId}=require('./working-profiles'),{providerHealth,providerFailure}=require('./geo-country')
+const {isId}=require('./working-profiles'),{providerHealth,providerFailure,country:geoCountry}=require('./geo-country')
 function address(value){
  if(isIP(value)===4)return value
  if(isIP(value)===6){
@@ -45,7 +45,7 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
   if(!license||license.license?.plan!=='pro')throw Error('Нужна действующая подписка Чатик Pro.')
   const pending=load().pendingProfileRoute
   const recover=pending&&pending.primaryId===license.route?.id&&isId(pending.profileId)&&pending.profileId!=='primary'&&canCreate(pending.profileId)
-  const d={id:id(),profileId:recover?pending.profileId:id(),license,expiresAt:now()+15*60*1000,error:null,health:null}
+  const d={id:id(),profileId:recover?pending.profileId:id(),license,expiresAt:now()+15*60*1000,error:null,health:null,regionPolicy:recover?policy(pending.region_policy):license.route?.flexible_secondary_available===true?'flexible':'strict'}
   const wizard=createProOnboarding({profileId:d.profileId,load:()=>({}),save:()=>{},inspectEnvironment,
    current:s=>valid(d)&&s===d.candidate,now,id,getName:()=>'',getIdentity:()=>null,
    verify:proxy=>verifyPair(d,proxy,d.candidate.license.country)})
@@ -56,9 +56,10 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  // Validate both actual exits again after binding, not merely the offer's
  // endpoint. A changed credential/region or shared exit must not create a profile.
  async function verifyPair(d,proxy,country){
-  const [first,second]=await Promise.all([verify(d.license.proxy),verify(proxy)])
+  const [first,second]=await Promise.all([verify(d.license.proxy,{flexible:policy(d.candidate?.route?.region_policy)==='flexible'}),verify(proxy,{flexible:policy(d.candidate?.route?.region_policy)==='flexible'})])
   if(!valid(d))throw Error('Настройка профиля устарела.')
-  if(!second?.ok||second.country!==country)return second
+  if(!second?.ok)return second
+  if(policy(d.candidate?.route?.region_policy)!=='flexible'&&second.country!==country)return second
   const a=address(first?.address),b=address(second.address)
   if(!first?.ok||!a||!b)return {ok:false,reason:'comparison-failed',country:second.country}
   if(first.country!==d.license.route.country)return {ok:false,reason:'primary-region',country:second.country}
@@ -72,7 +73,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  async function request(d,action){
   const primary=assertAssigned(d.license,'primary')
   const routeId=action==='bind'?d.candidate.route.id:undefined
-  const result=await routeRequest({action,profileId:d.profileId,primaryId:primary.id,routeId})
+  const requested=action==='offer'?d.regionPolicy:policy(d.candidate.route.region_policy)
+  const result=await routeRequest({action,profileId:d.profileId,primaryId:primary.id,routeId,...(requested==='flexible'?{region_policy:'flexible'}:{}),...(action==='bind'&&requested==='flexible'?{accept_region_warning:true}:{})})
   if(!valid(d))throw Error('Настройка профиля устарела.')
   if(!result?.ok){
    d.health=providerHealth(result?.routeHealth,result?.routeHealthCheckedAt,now())
@@ -80,8 +82,9 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
    throw Error(d.error)
   }
   const r=assertAssigned(result,d.profileId,routeId,{offer:action==='offer'})
-  if(!(Date.parse(result.license.expires_at)>now())||r.id===primary.id||r.country!==primary.country||sameEndpoint(result.proxy,d.license.proxy))throw Error(noSecond)
-  if(action==='bind'&&(!sameEndpoint(result.proxy,d.candidate.proxy)||result.proxy.type!==d.candidate.proxy.type||result.proxy.login!==d.candidate.proxy.login||result.proxy.password!==d.candidate.proxy.password))
+  if(!(Date.parse(result.license.expires_at)>now())||r.id===primary.id||(policy(r.region_policy)!=='flexible'&&r.country!==primary.country)||sameEndpoint(result.proxy,d.license.proxy))throw Error(noSecond)
+  if((requested==='flexible'&&policy(r.region_policy)!=='flexible')||(policy(r.region_policy)==='flexible'&&(requested!=='flexible'||r.connection_verified!==true)))throw Error(noSecond)
+  if(action==='bind'&&(policy(r.region_policy)!==requested||r.country!==d.candidate.route.country||!sameEndpoint(result.proxy,d.candidate.proxy)||result.proxy.type!==d.candidate.proxy.type||result.proxy.login!==d.candidate.proxy.login||result.proxy.password!==d.candidate.proxy.password))
    throw Error(noSecond)
   return result
  }
@@ -93,7 +96,7 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
     throw Error(d.error)
    }
    const result=await request(d,'offer')
-   bind(d,result)
+   d.regionPolicy=policy(result.route.region_policy);bind(d,result)
   }catch(e){d.error=d.error||(e?.code==='PROXY_AUTH_REQUIRED'?'Текущий прокси отклонил авторизацию (CONNECT HTTP 407). Повторите проверку или обратитесь к администратору.':noSecond)}
   finally{d.loading=false}
   return status(check(d.id))
@@ -104,7 +107,7 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
   try{
    // Persist only opaque identifiers after explicit confirmation. An interrupted
    // commit can be resumed with exactly the same ID, even after restart.
-   save({...load(),pendingProfileRoute:{profileId:d.profileId,primaryId:d.license.route.id}})
+   save({...load(),pendingProfileRoute:{profileId:d.profileId,primaryId:d.license.route.id,...(d.regionPolicy==='flexible'?{region_policy:'flexible'}:{})}})
    let assigned
    try{assigned=await request(d,'bind')}
    catch(e){d.wizard.invalidateProof(e?.code==='PROXY_AUTH_REQUIRED'?{reason:'proxy-auth-required',httpStatus:407}:{});throw Error(d.error||'Не удалось подтвердить назначение. Повторите проверку или обратитесь к администратору.')}
@@ -112,13 +115,14 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
    let boundProof
    try{boundProof=await verifyPair(d,assigned.proxy,assigned.route.country)}
    catch{d.wizard.invalidateProof();throw Error('Не удалось повторно подтвердить маршрут. Начните проверку заново.')}
-   const providerProblem=providerFailure(assigned.route?.health)
-   if(!valid(d)||!canCreate(d.profileId)||boundProof?.ok!==true||boundProof.country!==assigned.route.country||providerProblem){
+   const providerProblem=providerFailure(d.regionPolicy==='flexible'&&assigned.route?.connection_verified===true&&assigned.route.health==='region_mismatch'?null:assigned.route?.health)
+   if(!valid(d)||!canCreate(d.profileId)||boundProof?.ok!==true||(d.regionPolicy!=='flexible'&&boundProof.country!==assigned.route.country)||providerProblem||(d.regionPolicy==='flexible'&&geoCountry(boundProof.country)!==data.observedCountry)){
     if(providerProblem)d.health=providerHealth(assigned.route?.health,assigned.route?.healthCheckedAt,now())
     d.wizard.invalidateProof(providerProblem&&boundProof?.ok===true?{...boundProof,reason:providerProblem,geoipConfirmed:true}:boundProof)
     throw Error('Назначенный маршрут не прошёл повторную проверку. Профиль не создан; проверьте маршрут заново.')
    }
-   const profile=create({...data,id:d.profileId,routeBinding:{id:assigned.route.id,country:assigned.route.country}})
+   const {observedCountry,...profileData}=data
+   const profile=create({...profileData,id:d.profileId,routeBinding:{id:assigned.route.id,country:assigned.route.country,...(d.regionPolicy==='flexible'?{region_policy:'flexible'}:{})}})
    if(profile?.id!==d.profileId)throw Error('Создание профиля не подтверждено.')
    // Registry commit succeeded. A stale recovery marker cannot overwrite that ID.
    try{const settings={...load()};delete settings.pendingProfileRoute;save(settings)}catch{}

@@ -33,7 +33,7 @@ export function createProOnboarding(api){
   const tell=(text='')=>{msg.textContent=text}
   function validName(){return !!name.value.trim()&&name.value.trim().length<=60&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name.value)}
   function selectedRoute(){return assigned.find(x=>x.id===selected)}
-  function proofReady(){const h=routeHealth?.status&&routeHealth.status!=='unknown'?routeHealth:selectedRoute()?.providerHealth;return !['auth_required','region_mismatch'].includes(h?.status)&&canCompleteConnection(proof,selectedRoute()?.country)}
+  function proofReady(){const h=routeHealth?.status&&routeHealth.status!=='unknown'?routeHealth:selectedRoute()?.providerHealth;const a=selectedRoute(),flex=a?.regionPolicy==='flexible'&&a.connectionVerified===true;return h?.status!=='auth_required'&&(flex||h?.status!=='region_mismatch')&&(!proof||proof.regionPolicy!=='flexible'||flex)&&canCompleteConnection(proof,a?.country)}
   function paintFacts(){const a=selectedRoute(),h=routeHealth?.status&&routeHealth.status!=='unknown'?routeHealth:a?.providerHealth;paintRouteFacts(q('#pw-route-facts'),{health:h,assigned:a,observation})}
   function paintCheck(result){observation=result||{status:'unknown'};paintConnection(checkNodes,observation);paintFacts()}
 
@@ -47,6 +47,7 @@ export function createProOnboarding(api){
    verify.disabled=busy||!selected
    verify.textContent=observation.status==='unknown'?'Проверить связь':'Повторить проверку'
    q('#pw-support').hidden=!['unavailable','region-mismatch','expired','connected-region-unconfirmed'].includes(observation.status)
+   if(status.creation){q('.pw-confirm span').textContent=selectedRoute()?.regionPolicy==='flexible'?'Подтверждаю создание отдельного профиля. Наблюдаемый регион может отличаться от заявленного или быть неизвестен; географические настройки не подменяются.':'Подтверждаю создание отдельного рабочего профиля с этим именем, образом и проверенным маршрутом.'}
    confirm.disabled=busy||!proofReady()
    if(!proofReady()&&proof){proof=null;confirm.checked=false;paintCheck({status:'expired'})}
    paintFacts()
@@ -60,8 +61,8 @@ export function createProOnboarding(api){
    const label=document.createElement('label');label.className='pw-route'
    const input=document.createElement('input');input.type='radio';input.name='pw-route';input.value=entry.id;input.checked=entry.id===selected
    const detail=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small'),badge=document.createElement('span')
-   const country=countryPresentation(entry.country,entry.region),flag=regionFlag(country.code)
-   strong.textContent=country.name;small.textContent='Маршрут '+(entry.number===2?'2':'1')+' · '+(['http','https'].includes(entry.protocol)?entry.protocol.toUpperCase()+' · ':'')+'прямой выход заблокирован';badge.className='pw-tag';badge.textContent=status.creation?'Предложен сервером':'Назначен сервером'
+   const country=countryPresentation(entry.country,entry.region),flag=regionFlag(entry.regionPolicy==='flexible'&&entry.geoStatus!=='verified'?null:country.code)
+   strong.textContent=entry.regionPolicy==='flexible'&&entry.geoStatus!=='verified'?'Заявлено: '+country.name+' · Регион не подтверждён':country.name;small.textContent='Маршрут '+(entry.number===2?'2':'1')+' · '+(['http','https'].includes(entry.protocol)?entry.protocol.toUpperCase()+' · ':'')+'прямой выход заблокирован';badge.className='pw-tag';badge.textContent=entry.regionPolicy==='flexible'?'Регион информационный':status.creation?'Предложен сервером':'Назначен сервером'
    const health=document.createElement('small');health.className='pw-provider-health';health.textContent='Статус провайдера: '+providerHealthPresentation(entry.providerHealth).name;detail.append(strong,small,health);label.append(input);if(flag)label.append(flag);label.append(detail,badge);routes.append(label)
    input.onchange=()=>{selected=input.value;proof=null;confirm.checked=false;paintCheck({status:'unknown'});update()}
   }
@@ -103,7 +104,7 @@ export function createProOnboarding(api){
    if(step<4){if(step===1&&(!validName()||!providers.value())||step===3&&!selected)return;step++;tell();update();if(step===3&&status.creation)await loadRoutes();return}
    if(!confirm.checked||!proofReady())return update()
    committing=true;busy=true;update();tell()
-   try{const r=await api('complete',{slotId:selected,proofId:proof.proofId,name:name.value.trim(),identity:appearance.value(),provider:providers.value(),confirmed:true});if(closed)return;if(r?.ok!==true||r.required!==false)throw Error('Настройка не завершена. Повторите попытку.');finish(true)}
+   try{const r=await api('complete',{slotId:selected,proofId:proof.proofId,name:name.value.trim(),identity:appearance.value(),provider:providers.value(),confirmed:true,acceptRegionWarning:selectedRoute()?.regionPolicy==='flexible'&&confirm.checked});if(closed)return;if(r?.ok!==true||r.required!==false)throw Error('Настройка не завершена. Повторите попытку.');finish(true)}
    catch(e){committing=false;if(!closed){
     proof=null;confirm.checked=false;paintCheck({ok:false,status:'unavailable',message:'Профиль не создан. Повторите проверку, отмените настройку или обратитесь к администратору.'})
     tell('Профиль не создан. Требуется новая проверка маршрута.')

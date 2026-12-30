@@ -26,7 +26,7 @@ export function countryPresentation(code,fallback=''){
 }
 export function regionFlag(code,doc=document){
  const c=countryPresentation(code)
- if(!c.code)return null
+ if(!c.code){const el=doc.createElement('span');el.className='pw-region-flag';el.setAttribute('aria-hidden','true');el.textContent='🌐';return el}
  const el=doc.createElement('span');el.className='pw-region-flag';el.setAttribute('aria-hidden','true')
  if(Object.hasOwn(known,c.code))el.innerHTML='<svg viewBox="0 0 30 21" xmlns="http://www.w3.org/2000/svg">'+known[c.code]+'</svg>'
  else el.textContent=String.fromCodePoint(...[...c.code].map(x=>0x1f1e6+x.charCodeAt(0)-65))
@@ -48,7 +48,8 @@ export function connectionPresentation(result){
 }
 export function canCompleteConnection(result,assignedCountry,now=Date.now()){
  const expected=country(assignedCountry),observed=country(result?.observedCountry)
- return !!expected&&observed===expected&&country(result?.expectedCountry)===expected&&result?.ok===true&&result.status==='verified'&&typeof result.proofId==='string'&&!!result.proofId&&Number.isFinite(result.expiresAt)&&result.expiresAt>now&&result.httpStatus!==407&&result.reason!=='proxy-auth-required'
+ const flex=result?.regionPolicy==='flexible'&&result.status==='connected-region-unconfirmed'
+ return !!expected&&(flex||observed===expected)&&country(result?.expectedCountry)===expected&&result?.ok===true&&(flex||result.status==='verified')&&typeof result.proofId==='string'&&!!result.proofId&&Number.isFinite(result.expiresAt)&&result.expiresAt>now&&result.httpStatus!==407&&result.reason!=='proxy-auth-required'
 }
 export function providerHealthPresentation(value){
  const status=value?.status
@@ -60,9 +61,9 @@ export function providerHealthPresentation(value){
 export function routeFacts({health,assigned,observation}={}){
  const provider=providerHealthPresentation(health),assignedCode=country(assigned?.country),observedCode=country(observation?.observedCountry)
  return [
-  {label:'Статус провайдера',value:provider.name,tone:provider.status==='auth_required'||provider.status==='region_mismatch'?'error':provider.status==='stale'?'warning':'unknown'},
+  {label:'Статус провайдера',value:assigned?.regionPolicy==='flexible'&&assigned.connectionVerified===true&&provider.status==='region_mismatch'?'Соединение подтверждено сервером · регион расходится (информационно)':provider.name,tone:provider.status==='auth_required'||provider.status==='region_mismatch'&&assigned?.regionPolicy!=='flexible'?'error':provider.status==='stale'?'warning':'unknown'},
   {label:'Серверное назначение',value:assignedCode?countryPresentation(assignedCode).name+' · маршрут '+(assigned.number===2?'2':'1'):'Регион не подтверждён',tone:assignedCode?'unknown':'warning'},
-  {label:'Наблюдаемый GeoIP',value:observedCode?countryPresentation(observedCode).name:observation?.status==='checking'?'Проверяем…':'Страна не подтверждена',tone:observedCode&&assignedCode===observedCode&&(observation?.ok===true&&observation.status==='verified'||observation?.geoipConfirmed===true)?'verified':observedCode&&assignedCode!==observedCode||observation?.httpStatus===407?'error':'unknown'}
+  {label:'Наблюдаемый GeoIP',value:observedCode?countryPresentation(observedCode).name:observation?.status==='checking'?'Проверяем…':'Страна не подтверждена',tone:observedCode&&assignedCode===observedCode&&(observation?.ok===true&&observation.status==='verified'||observation?.geoipConfirmed===true)?'verified':observation?.httpStatus===407?'error':assigned?.regionPolicy==='flexible'&&observation?.ok===true&&observation.status==='connected-region-unconfirmed'?'warning':observedCode&&assignedCode!==observedCode?'error':'unknown'}
  ]
 }
 export function paintRouteFacts(container,input){

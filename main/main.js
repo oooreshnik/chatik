@@ -219,7 +219,7 @@ const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTes
    createProfile:args=>workProfiles.handle('create',args,workProfileId,isPro),
    routeRequest:command=>requestLicense(loadSettings().licenseKey,getHwid(),AbortSignal.timeout(25000),command),
    canCreate:id=>{const rows=workProfiles.list(workProfileId);return rows.length<profilesModule.LIMIT&&!rows.some(p=>p.id===id)},
-   verify:p=>require('./proxy-connection-check').probeProxy(p,{includeAddress:true})
+   verify:(p,{flexible=false}={})=>require('./proxy-connection-check')[flexible?'probeFlexible':'probeProxy'](p,{includeAddress:true})
  },onLock:reason=>{
   workspaceCtl?.reset();neuroOffice?.leave();nestBrowser.stop()
   if(reason==='expired'&&mainWin&&!mainWin.isDestroyed())mainWin.webContents.send('work:event',{kind:'locked'});
@@ -272,6 +272,14 @@ guard('proxy:check',async e=>{
   const initialRoute=proxy(),initialProfile=profileInfo(),initialWorkProfile=workProfileId,initialFrame=e.senderFrame
   const current=()=>isMainFrame(e)&&e.senderFrame===initialFrame&&isAuthorized()&&!lightSession()&&workProfileId===initialWorkProfile&&proxy()===initialRoute&&profileInfo()===initialProfile
   if(!initialRoute||!current())return {ok:false}
+  if(initialProfile?.routePolicy==='flexible'){
+   const result=await require('./proxy-connection-check').probeFlexible(initialRoute,{includeAddress:true})
+   if(!current())return {ok:false}
+   if(!result.ok)return {ok:false,reason:result.reason}
+   if(!result.country)return {ok:false,reason:'region-unconfirmed'}
+   if(result.country!==initialProfile.declaredRouteCountry)return {ok:false,reason:'region-mismatch',expectedCountry:initialProfile.declaredRouteCountry,observedCountry:result.country}
+   return {ok:true,data:{ip:result.address,country:result.country,city:null}}
+  }
   const {status,body:data}=await fetchJson('https://ipinfo.io/json')
   if(!current())return {ok:false}
   if(!Number.isInteger(status)||status<200||status>=300||!data||typeof data.ip!=='string'||!net.isIP(data.ip))return {ok:false}

@@ -53,11 +53,13 @@ const pendingSettings=Symbol('validated route')
 const noSecond='Сервер не подтвердил отдельный маршрут для второго профиля. Повторите проверку или обратитесь в поддержку.'
 const changed='Назначение прокси изменилось. Вход заблокирован. Обратитесь в поддержку.'
 const routeId=v=>typeof v==='string'&&v!=='primary'&&require('./working-profiles').isId(v)
+const policy=v=>v===undefined||v==='strict'?'strict':v==='flexible'?'flexible':null
 const sameEndpoint=(a,b)=>a.host.toLowerCase().replace(/\.$/,'')===b.host.toLowerCase().replace(/\.$/,'')&&Number(a.port)===Number(b.port)
 function assertAssigned(body,profileId,expectedId,{offer=false}={}){
  const r=body?.route,primary=profileId==='primary'
  if(body?.ok!==true||body.license?.plan!=='pro'||!r||r.protocol!==2||!routeId(r.id)||r.profile_id!==profileId||
     r.slot!==(primary?1:2)||typeof r.bound!=='boolean'||(!offer&&!r.bound))throw Error(primary?changed:noSecond)
+ if(!policy(r.region_policy)||(primary&&policy(r.region_policy)!=='strict'))throw Error(changed)
  if((!primary&&!routeId(profileId))||(expectedId!==undefined&&expectedId!==r.id))throw Error(changed)
  if(!require('./proxy-connection-check').country(r.country)||r.country!==body.license.country)
   throw Error('Регион маршрута не совпадает с подпиской или не подтверждён сервером. Обратитесь в поддержку.')
@@ -73,12 +75,15 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
   // Reset deliberately retains protected route state. A persisted protocol-2
   // pin belongs to this profile, not to the editable license-key field.
   const pinned=saved.assignedRoute??null
+  if((pinned&&!policy(pinned.region_policy))||(binding&&!policy(binding.region_policy))||(pinned&&binding&&policy(pinned.region_policy)!==policy(binding.region_policy)))throw Error(changed)
   if(pinned&&(!routeId(pinned.id)||!require('./proxy-connection-check').country(pinned.country)||!saved.routeEnc))throw Error(changed)
   if(pinned&&(!secondary&&pilot||secondary&&binding?.id!==pinned.id))throw Error(changed)
   if(secondary&&(!routeId(binding?.id)||pilot))throw Error('Для профиля нет подтверждённого отдельного назначения Pro. Обратитесь в поддержку.')
   if(command&&(secondary||pilot||!saved.routeEnc||!pinned||pinned.id!==command.primaryId||!['offer','bind'].includes(command.action)||!routeId(command.profileId)||!routeId(command.primaryId)||(command.action==='bind'&&!routeId(command.routeId))))throw Error(noSecond)
+  if(command&&(!policy(command.region_policy)||(command.accept_region_warning===true&&(command.action!=='bind'||command.region_policy!=='flexible'))))throw Error(noSecond)
+  const selectedPolicy=command?policy(command.region_policy):secondary?policy(binding?.region_policy):'strict'
   const protocol=pilot?{}:{route_protocol:2,route_action:command?.action||'validate',profile_id:command?.profileId||profileId,
-    route_id:command?command.routeId:(binding?.id||pinned?.id),primary_id:command?.primaryId}
+    route_id:command?command.routeId:(binding?.id||pinned?.id),primary_id:command?.primaryId,...(selectedPolicy==='flexible'?{region_policy:'flexible'}:{}),...(command?.accept_region_warning===true?{accept_region_warning:true}:{})}
   const target=pilot?new URL('/chatik-pilot/v1/license/validate',endpoint).href:endpoint
   const opts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,hwid,light_protocol:1,...protocol}),signal,redirect:'error'}
   let result,p
@@ -98,6 +103,7 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
    if(pilot&&!body.light?.token)throw unavailable()
    if(command){
     assertAssigned(body,command.profileId,command.routeId,{offer:command.action==='offer'})
+    if(policy(body.route.region_policy)!==selectedPolicy)throw Error(noSecond)
     if(sameEndpoint(p,body.proxy)||body.route.id===command.primaryId)throw Error(noSecond)
     return body // a draft never replaces the primary route, even after bind
    }
@@ -108,13 +114,14 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
    }
    if(secondary||body.route||pinned){
     const r=assertAssigned(body,profileId,binding?.id||pinned?.id)
+    if(policy(r.region_policy)!==selectedPolicy||(selectedPolicy==='flexible'&&(r.connection_verified!==true||r.health==='auth_required')))throw Error(changed)
     if((binding&&binding.country!==r.country)||(pinned&&(!p||pinned.country!==r.country)))throw Error(changed)
    }
    if(body.light)body.light.pilot=pilot
    const proxy=check(body.proxy)
    const routeEnc=enc(JSON.stringify(proxy))
    if(!routeEnc)throw unavailable()
-   const settings={routeRequired:true,routeEnc,assignedRoute:body.route?{id:body.route.id,country:body.route.country}:null}
+   const settings={routeRequired:true,routeEnc,assignedRoute:body.route?{id:body.route.id,country:body.route.country,...(policy(body.route.region_policy)==='flexible'?{region_policy:'flexible'}:{})}:null}
    if(deferSave)body[pendingSettings]=settings
    else save({...load(),...settings})
   }
@@ -127,4 +134,4 @@ function enforce(op,localCodex=false){
  if(typeof op!=='string'||op.startsWith('codex:')||['auth','usage','send','opinion','terminal','stdin','lab:run'].includes(op))
   throw Error('Kill Switch · локальный запуск заблокирован. Используйте «Среда проекта» для агентов и терминала.')
 }
-module.exports={via,check,licensing,unavailable,enforce,pendingSettings,sameEndpoint,assertAssigned,noSecond}
+module.exports={via,check,licensing,unavailable,enforce,pendingSettings,sameEndpoint,assertAssigned,noSecond,policy}

@@ -1,6 +1,7 @@
 'use strict'
 // Use the license profile. Never set the host's clock or change Windows settings.
 function region(profile){
+ if(profile?.routePolicy==='flexible')return null // no geographic emulation
  try{
   const locale=Intl.getCanonicalLocales(String(profile.locale).replaceAll('_','-'))[0]
   if(!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(locale)||typeof profile.timezone!=='string'||!profile.timezone)throw Error()
@@ -8,7 +9,9 @@ function region(profile){
   return {locale,timezone}
  }catch{throw Error('Сервер не передал язык или часовой пояс профиля')}
 }
-function switches({locale}){
+function switches(location){
+ if(location===null)return ['--remote-debugging-pipe']
+ const {locale}=location
  const lang=locale.split('-')[0]
  return ['--remote-debugging-pipe','--lang='+locale,'--accept-lang='+[...new Set([locale,lang])].join(',')]
 }
@@ -37,8 +40,10 @@ function configure(child,location,broken){
  async function attached({sessionId:s,targetInfo:t}){
   pages.set(s,t.targetId)
   try{
-   await rpc('Emulation.setTimezoneOverride',{timezoneId:location.timezone},s)
-   await rpc('Emulation.setLocaleOverride',{locale:location.locale},s)
+   if(location!==null){
+    await rpc('Emulation.setTimezoneOverride',{timezoneId:location.timezone},s)
+    await rpc('Emulation.setLocaleOverride',{locale:location.locale},s)
+   }
    await rpc('Runtime.runIfWaitingForDebugger',{},s)
   }catch{if(pages.has(s))stop()}
  }

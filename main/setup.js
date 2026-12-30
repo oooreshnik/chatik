@@ -60,18 +60,19 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
     if(seq!==generation||!res?.ok||!(Date.now()<Date.parse(res.license?.expires_at)))return {ok:false,message:res?.message||'Проверьте подписку'}
     if(secondaryProfile&&(res.license?.plan!=='pro'||!profileActive()))return {ok:false,message:'Для рабочего профиля нужна действующая подписка Чатик Pro'}
     if(secondaryProfile&&proOnboarding){
-      const {country}=require('./route').assertAssigned(res,proOnboarding.profileId)
-      const observed=await proOnboarding.verify(res.proxy)
+      const assigned=require('./route').assertAssigned(res,proOnboarding.profileId),country=assigned.country,flexible=assigned.region_policy==='flexible'
+      if(flexible&&(assigned.connection_verified!==true||assigned.health==='auth_required'))return {ok:false,message:'Сервер не подтвердил соединение.'}
+      const observed=await proOnboarding.verify(res.proxy,{flexible})
       if(seq!==generation||!profileActive()||!(Date.now()<Date.parse(res.license.expires_at)))return {ok:false,message:'Профиль или подписка изменились.'}
       const actual=require('./proxy-connection-check').country(observed?.country)
-      if(!actual||observed?.ok!==true)return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
-      if(actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
+      if((!actual&&!flexible)||observed?.ok!==true||(flexible&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
+      if(!flexible&&actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
     }
     const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior,key:key.trim()})
     if(res.license.plan==='light'&&(!res.light?.token||!/^[a-f0-9]{24}$/.test(res.light.account)))throw Error('Обновите сервер Light')
     const next={...loadSettings(),...res[require('./route').pendingSettings],licenseKey:key.trim(),...(proModule?{lastVerifiedPlan:res.license.plan}:{}),...(marker===undefined?{}:{proOnboarding:marker})}
     saveSettings(next)
-    license=res.license.plan==='pro'?{...res,profile:{...res.profile,routeCountry:require('./proxy-connection-check').country(res.license.country)}}:res
+    license=res.license.plan==='pro'?{...res,profile:res.route?.region_policy==='flexible'?{routePolicy:'flexible',declaredRouteCountry:res.route.country,country_name:'Заявлено: '+res.route.country+' · регион информационный'}:{...res.profile,routeCountry:require('./proxy-connection-check').country(res.license.country)}}:res
     onboarding?.bind(license,marker)
     armExpiry()
     return {ok:true,plan:res.license.plan,...(onboarding?{onboardingRequired:onboarding.required()}: {})}
