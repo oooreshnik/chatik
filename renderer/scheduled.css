@@ -7,3 +7,5 @@
 #scheduledChatBadge.scheduled-chat-badge[data-status=paused]{border-color:color-mix(in srgb,currentColor 27%,transparent);background:transparent;opacity:.8}
 #scheduledChatBadge.scheduled-chat-badge[data-status^=waiting]{border-color:color-mix(in srgb,#d0a14a 55%,transparent)}
 #scheduledChatBadge.scheduled-chat-badge:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+.scheduled-form .schedule-option{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:center;gap:6px}.scheduled-form .schedule-option input,.scheduled-form .schedule-option select{width:100%;box-sizing:border-box;min-width:0}.scheduled-form .schedule-option input[type=number]{font:inherit;padding:8px;border-radius:7px}

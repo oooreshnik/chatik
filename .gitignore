@@ -37,3 +37,8 @@ __pycache__/
 !qa/PLAN-2.5.md
 !qa/HANDOFF-2.5.md
 !qa/PR-2.5.md
+
+!qa/PLAN-2.6.md
+!qa/UPGRADE-2.6.md
+!qa/HANDOFF-2.6.md
+!qa/PR-2.6-preview1.md

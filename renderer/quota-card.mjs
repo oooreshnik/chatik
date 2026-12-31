@@ -54,7 +54,7 @@ export function createQuotaCards({recheck,canCheck=()=>false,canSchedule=()=>fal
   r.schedule.hidden=r.meta.provider!=='codex'||r.meta.kind!=='usage'||!canSchedule(r.meta,r.context)
   r.schedule.disabled=cur.status==='account-changed'
   r.footer.textContent=r.meta.provider==='claude'?'Штатная проверка CLI может расходовать квоту; автоматически не запускаю.':'Проверка лимита не повторяет задачу.'
-  r.resumeNote.textContent='Предыдущая задача не отправится снова автоматически. Проверьте уже выполненные действия перед повтором.'
+  r.resumeNote.textContent=(r.elapsed===null?'':('До остановки: '+r.elapsed+' · '))+'Предыдущая задача не отправится снова автоматически. Проверьте уже выполненные действия перед повтором.'
  }
  async function check(r,automatic=false){
   if(disposed||r.meta.provider==='claude'||!canCheck(r.meta,r.context)||!recheck)return
@@ -124,7 +124,8 @@ export function createQuotaCards({recheck,canCheck=()=>false,canSchedule=()=>fal
   }
   details.append(raw)
   card.append(header,meter,status,actions,footer,resumeNote,details)
-  const r={card,meta,context,title,sub,count,when,status,check:checkButton,schedule,footer,resumeNote,current:checked.get(meta.id)||{resetAt:meta.resetAt,status:'limit'}}
+  const elapsed=Number.isSafeInteger(message.elapsed)&&message.elapsed>=0?Math.floor(message.elapsed/60000)+' мин '+Math.floor(message.elapsed/1000)%60+' с':null
+  const r={card,meta,context,title,sub,count,when,status,check:checkButton,schedule,footer,resumeNote,elapsed,current:checked.get(meta.id)||{resetAt:meta.resetAt,status:'limit'}}
   checkButton.onclick=()=>check(r,false)
   limits.onclick=()=>openLimits(meta,context)
   schedule.onclick=()=>{if(canSchedule(meta,context))openSchedule(meta,context)}

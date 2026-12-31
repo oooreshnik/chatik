@@ -1,0 +1,43 @@
+'use strict'
+// Real renderer recovery flow on synthetic profiles, no backend credentials.
+const {app,BrowserWindow,session}=require('electron')
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+const root=path.resolve(__dirname,'..'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'chatik26-recovery-ui-'))
+app.setPath('userData',temp);app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu')
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel:!d.url.startsWith('file:')}))
+ await require('./profile-recovery-26-fixture.cjs').build(temp)
+ const w=new BrowserWindow({width:980,height:700,show:false,webPreferences:{offscreen:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
+ await w.loadFile(path.join(temp,'index.html'))
+ const q=s=>w.webContents.executeJavaScript(s,true),wait=ms=>new Promise(r=>setTimeout(r,ms))
+ const until=async(s,description=s)=>{for(let i=0;i<100;i++){if(await q(s))return;await wait(30)}throw Error('Timeout '+description)}
+ const click=async selector=>{let p;for(let i=0;i<30&&!p;i++){p=await q("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return null;const r=n.getBoundingClientRect(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);return n.contains(document.elementFromPoint(x,y))?{x,y}:null})()");if(!p)await wait(30)}assert(p,selector+' visible');for(const type of ['mouseMove','mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...p,button:'left',clickCount:1});await wait(60)}
+ const clickText=async text=>{const sel=await q("(()=>{document.querySelectorAll('[data-qa-target]').forEach(x=>x.removeAttribute('data-qa-target'));const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.textContent.trim()==="+JSON.stringify(text)+");if(!b)return '';b.setAttribute('data-qa-target','');return 'dialog[open] [data-qa-target]'})()");assert(sel);await click(sel)}
+ await until("document.querySelector('.working-profiles-dialog')?.open",'profile list')
+ await clickText('В архив')
+ await until("fixture.roster()[1].status==='archived'&&document.querySelector('.working-profiles-dialog')?.open")
+ assert(await q("fixture.decisions[0][1].includes('не освобождает серверный маршрут')"))
+ await clickText('＋ Создать профиль')
+ await until("document.querySelector('.pro-welcome')?.open")
+ await q("(()=>{const n=document.querySelector('#pw-name');n.value='Новый профиль';n.dispatchEvent(new Event('input',{bubbles:true}))})()")
+ await click('#pw-next');await click('#pw-next')
+ await until("!document.querySelector('#pw-recover-existing').hidden")
+ assert.equal(await q("document.querySelector('#pw-next').disabled"),true)
+ w.setMinimumSize(360,580);w.setContentSize(360,800)
+ await wait(300)
+ // Scroll to the CTA before an actual hit-tested click, as on a narrow device.
+ await q("document.querySelector('#pw-recover-existing').scrollIntoView({block:'center'})")
+ await click('#pw-recover-existing')
+ await until("document.querySelector('.working-profiles-dialog')?.open&&!document.querySelector('.pro-welcome')")
+ assert(await q("document.querySelector('.working-profiles-dialog').textContent.includes('серверного маршрута')"))
+ assert(await q("fixture.calls.findIndex(x=>x[0]==='create:cancel')<fixture.calls.findLastIndex(x=>x[0]==='list')"))
+ await q("document.querySelector('.working-profiles-dialog').scrollTo(0,0)")
+ w.setContentSize(980,700);await wait(200)
+ await clickText('Восстановить и открыть')
+ await until("fixture.calls.some(x=>x[0]==='open')&&!document.querySelector('.working-profiles-dialog')")
+ assert.deepEqual(await q("fixture.calls.filter(x=>['archive','restore','open'].includes(x[0])).map(x=>[x[0],x[1].id])"),[['archive','fixture-existing-profile'],['restore','fixture-existing-profile'],['open','fixture-existing-profile']])
+ assert.equal(await q("fixture.calls.some(x=>x[0]==='create:complete')"),false)
+ console.log('PASS occupied-slot recovery CTA, archive retains server assignment notice, cancel then restore/open existing profile (360/980), no create/bind.')
+ w.destroy();app.exit(0)
+}).catch(e=>{console.error(e.stack);app.exit(1)})
+setTimeout(()=>app.exit(2),30000).unref()

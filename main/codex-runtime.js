@@ -121,12 +121,12 @@ function environment(base,env={}){
  out.NO_PROXY='localhost,127.0.0.1,::1'
  return out
 }
-// Preview uses a distinct userData folder. Reuse an exact known sibling installation
-// only from the OS AppData root. The full pinned 45-file package is still verified
-// on every executable path before any command; profile credentials never move.
+// Reuse only an exact known sibling installation from the OS AppData root.
+// Preview 2.6 retains the 2.5 data lineage. The full pinned 45-file package is
+// still verified for every executable path; profile credentials never move.
 function knownVersionRoots(root,appData){
  if(!root||!appData||!path.isAbsolute(appData)||!path.isAbsolute(root))return []
- const names=['nestdesk-desktop','Чатик Preview 2.3']
+ const names=['nestdesk-desktop','Чатик Preview 2.3','Чатик Preview 2.4',require('./release-contract').DATA_NAME]
  if(!same(path.dirname(root),appData)||!names.some(n=>same(root,path.join(appData,n))))return []
  return names.map(n=>path.join(appData,n)).filter(dir=>!same(dir,root))
 }

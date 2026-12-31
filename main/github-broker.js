@@ -2,13 +2,13 @@
 const path=require('node:path'),net=require('node:net'),crypto=require('node:crypto'),os=require('node:os'),fs=require('node:fs')
 const {git,verify,source,bins,office}=require('./github')
 function relative(name){
- if(typeof name!=='string'||name.length>240||/[\0-\x1f\\:*?[\]]/.test(name)||name.startsWith('/')||name.split('/').some(v=>['.','..','.git'].includes(v.toLowerCase()))||/(^|\/)(\.env|\.npmrc|\.netrc|id_rsa|credentials|auth\.json)|\.(key|pem|pfx)$/i.test(name))throw Error('Недоступный путь')
+ if(typeof name!=='string'||name.length>240||/[\0-\x1f\\:*?[\]]/.test(name)||name.startsWith('/')||name.split('/').some(v=>['.','..','.git'].includes(v.toLowerCase()))||/(^|\/)(\.env|\.npmrc|\.netrc|id_rsa|credentials|auth\.json)|\.(key|pem|pfx)$/i.test(name)||/(?:^|[\/_. -])(?:secrets?|tokens?|passwords?|private[-_ ]?keys?|api[-_ ]?keys?)(?:$|[\/_. -])/i.test(name))throw Error('Недоступный путь')
  return name
 }
 async function request({root,id,env,signal,writable,confirm,active},name,args){
- if(!active()||signal.aborted)throw Error('Задача остановлена')
- await verify(root,id,env,signal)
- const run=(...argv)=>git(root,argv,env,signal)
+ const ensure=()=>{if(!active()||signal?.aborted)throw Error('Задача остановлена')}
+ ensure();await verify(root,id,env,signal);ensure()
+ const run=async(...argv)=>{ensure();const value=await git(root,argv,env,signal);ensure();return value}
  const current=()=>run('rev-parse','--verify','HEAD')
  if(name==='github_status'){
   const ready=id.toLowerCase()===office.toLowerCase()&&fs.existsSync(path.join(root,'studio/.venv/Scripts/python.exe'))&&fs.existsSync(path.join(root,'studio/node_modules/three/package.json'))
@@ -16,7 +16,7 @@ async function request({root,id,env,signal,writable,confirm,active},name,args){
  }
  if(name==='github_files'){
   const prefix=relative(args.prefix??'')
-  return (await run('ls-tree','-r','--name-only','HEAD')).split('\n').filter(f=>f.startsWith(prefix)).slice(0,600).join('\n').slice(0,32000)
+  return (await run('ls-tree','-r','--name-only','HEAD')).split('\n').filter(f=>{try{return !!f&&f.startsWith(prefix)&&relative(f)===f}catch{return false}}).slice(0,600).join('\n').slice(0,32000)
  }
  if(name==='github_read'){
   const obj='HEAD:'+relative(args.path)
@@ -42,9 +42,11 @@ async function request({root,id,env,signal,writable,confirm,active},name,args){
   if(/[\u202A-\u202E\u2066-\u2069]/.test(files+commits))throw Error('Проверь имена файлов и коммиты')
   if(!files||files.length+commits.length>2200)throw Error('Проверь набор изменений вручную перед публикацией.')
   const target='chatik/review-'+head.slice(0,10)
-  if(!active()||!await confirm({id,target,head,files,commits})||!active()||signal.aborted)throw Error('Отправка отменена')
-  await verify(root,id,env,signal)
-  await run('push','--no-verify','--force-with-lease=refs/heads/'+target+':',source(id),head+':refs/heads/'+target)
+  if(!active()||!await confirm({id,target,head,files,commits})||!active()||signal?.aborted)throw Error('Отправка отменена')
+  await verify(root,id,env,signal);ensure()
+  // After explicit confirmation, run only the exact approved push. A later
+  // scope change must not turn a successfully completed push into a retry.
+  await git(root,['push','--no-verify','--force-with-lease=refs/heads/'+target+':',source(id),head+':refs/heads/'+target],env,signal)
   return 'https://github.com/'+id+'/tree/'+target
  }
  throw Error('Операция недоступна')
@@ -78,6 +80,7 @@ async function broker(options){
   })
  })
  await new Promise((ok,no)=>{server.once('error',no);server.listen(pipe,ok)})
+ if(process.platform!=='win32')try{fs.chmodSync(pipe,0o600)}catch(e){server.close();throw e}
  const config={command:node,args:[options.script,pipe,options.writable?'write':'read'],required:true,startup_timeout_sec:15,tool_timeout_sec:180}
  return {config,close(){ctrl.abort();server.close();for(const s of sockets)s.destroy()}}
 }

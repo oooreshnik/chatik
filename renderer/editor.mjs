@@ -1,4 +1,4 @@
-import {preservePreviewLinks,navigationGuard} from './preview-links.mjs'
+import {preservePreviewLinks,navigationGuard,previewQuoteDraft} from './preview-links.mjs'
 import {mountVisualFeedback} from './visual-feedback.mjs'
 import './visual-feedback.css'
 import MarkdownIt from 'markdown-it'
@@ -141,6 +141,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  }
  function activate(next,focus=true,line=0,display,still=focus?defaultPreviewGuard:previewGuard){
   const html=next&&/\.html?$/i.test(next.rel),video=binary(next)
+  if(next&&focus&&still===defaultPreviewGuard)delete next.verifiedHash
   ++request
   if(next!==file&&(siteToken||mediaToken))resetFrame()
   remember()
@@ -174,20 +175,23 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  function relative(input){
   let rel=local(input),prefix=local(root()).replace(/\/$/,'')+'/'
   if(/^\/[a-z]:\//i.test(rel))rel=rel.slice(1)
-  if(rel.toLowerCase().startsWith(prefix.toLowerCase()))rel=rel.slice(prefix.length)
+  const windows=/^[a-z]:\//i.test(prefix)
+  if(windows?rel.toLowerCase().startsWith(prefix.toLowerCase()):rel.startsWith(prefix))rel=rel.slice(prefix.length)
   return rel.replace(/^\.\//,'')
  }
- async function open(path,line=0,display,still=defaultPreviewGuard,verifiedHash=null){
+ async function open(path,line=0,display,still=defaultPreviewGuard,verifiedHash=null,onReady=()=>{}){
   const rel=relative(path),seq=++request,project=root()
-  const existing=tabs.find(t=>t.rel.toLowerCase()===rel.toLowerCase())
+  const windows=/^[a-z]:\//i.test(local(project)),existing=tabs.find(t=>windows?t.rel.toLowerCase()===rel.toLowerCase():t.rel===rel)
   if(!still())return false
-  if(existing&&!verifiedHash){activate(existing,true,line,display,still);return true}
+  if(existing&&!verifiedHash){if(still===defaultPreviewGuard)delete existing.verifiedHash;onReady();activate(existing,true,line,display,still);return true}
   if(verifiedHash&&existing&&dirty(existing))return false
   if(!existing&&tabs.length>=20){notify('Закройте одну из 20 вкладок');return false}
   if(/\.(?:mp4|webm|png|jpe?g|gif|webp)$/i.test(rel)){
    const video=/\.(?:mp4|webm)$/i.test(rel),valid=video?localPreviewAddress(rel,project):rel
    if(!valid||!still())return false
-   const f={rel:valid,kind:video?'video':'image',label:video?valid.split('.').pop().toUpperCase():'Изображение',scroll:0};tabs.push(f);activate(f,true,0,display,still);return true
+   const f=existing||{rel:valid,kind:video?'video':'image',label:video?valid.split('.').pop().toUpperCase():'Изображение',scroll:0}
+   if(video&&verifiedHash)f.verifiedHash=verifiedHash;else delete f.verifiedHash
+   if(!existing)tabs.push(f);onReady();activate(f,true,0,display,still);return true
   }
   try{
    const data=await call('read',{rel})
@@ -195,7 +199,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
    const f=make(rel,data)
    if(existing){const i=tabs.indexOf(existing);if(i<0||dirty(existing))return false;f.scroll=existing.scroll;f.pinned=existing.pinned;tabs[i]=f}
    else tabs.push(f)
-   activate(f,true,line,display,still);return true
+   onReady();activate(f,true,line,display,still);return true
   }catch(e){if(still()&&seq===request&&project===root()){
    const msg=String(e?.message||'')
    notify(/ENOENT|ENOTDIR/.test(msg)?'Файл не найден или уже удалён.':/За пределами проекта|EACCES|EPERM/.test(msg)?'Файл недоступен в текущем проекте.':/1,5 МБ/.test(msg)?'Файл не является обычным текстом до 1,5 МБ.':/Двоичный|UTF-8/.test(msg)?'Файл не является текстом в UTF-8.':'Не удалось прочитать файл.')
@@ -308,10 +312,9 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
    ask.hidePopover()
    if(source!==origin||!origin.valid()||origin.scope!==quote.scope()||!quote.available())return notify('Черновик недоступен. Выделите текст ещё раз.')
    const input=$('prompt')
-   const link=origin.entry.split('/').map(encodeURIComponent).join('/')
-   const value=input.value+(input.value?'\n\n':'')+'Источник: ['+origin.entry.replace(/[\[\]]/g,'')+'](./'+link+')\n> '+text.trim().replace(/\r?\n/g,'\n> ')+'\n\n'
-   if(value.length>(input.maxLength>0?input.maxLength:100000))return notify('Не хватает места в черновике')
-   input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));view('code');input.setSelectionRange(value.length,value.length)
+   const value=previewQuoteDraft(input.value,origin.entry,text,input.maxLength>0?input.maxLength:100000)
+   if(value===null)return notify('Фрагмент недоступен или не хватает места в черновике')
+   input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));view('code');input.focus();input.setSelectionRange(value.length,value.length)
   }
   ask.showPopover()
   ask.style.left=Math.max(8,Math.min(x,innerWidth-ask.offsetWidth-8))+'px'
@@ -437,7 +440,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
     if(/\.(?:mp4|webm)$/i.test(entry)){
      resetFrame();frame.hidden=true;$('previewRun').hidden=true
      $('previewLabel').textContent=entry;recordPreviewNavigation(entry);previewStatus('Открываю локальное видео…')
-     const data=await call('media:open',{root:here,rel:entry})
+     const data=await call('media:open',{root:here,rel:entry,...(file?.rel===entry&&file?.verifiedHash?{hash:file.verifiedHash}:{})})
      if(!alive()){if(data?.token)call('media:close',{token:data.token}).catch(()=>{});return}
      if(!data||typeof data.token!=='string'||data.url!=='chatik-media://preview/'+data.token||!(/^[a-f0-9]{64}$/.test(data.token)))throw Error('Некорректный адрес видео')
      mediaToken=data.token;videoPlayer.hidden=false;videoPlayer.src=data.url;videoPlayer.load()
@@ -604,7 +607,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  $('reloadFile').onclick=()=>reload(true)
  $('splitPreview').onclick=()=>show(panel==='split'?'edit':'split')
  $('previewClose').onclick=()=>binary(file)?close(file):show('edit')
- $('refreshPreview').onclick=()=>{previewGuard=defaultPreviewGuard;preview(0)}
+ $('refreshPreview').onclick=()=>{if(file)delete file.verifiedHash;previewGuard=defaultPreviewGuard;preview(0)}
  $('site').onclick=()=>open('index.html')
  for(const id of ['edit','diff','preview'])$(id+'Mode').onclick=()=>show(id)
  $('browseTree').onclick=()=>treeOpen(true,true)

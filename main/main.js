@@ -16,6 +16,7 @@ if(process.env.NESTDESK_LOGIN_TARGET){
 
 // The encrypted workspace is one writer per user-data directory.
 const profilesModule=require('./working-profiles')
+const releaseContract=require('./release-contract'),currentRelease=require('../package.json').version
 const defaultUserData=app.getPath('userData')
 let workProfileId,workProfile
 const workProfiles=profilesModule.registry(defaultUserData,{launch:id=>{
@@ -41,9 +42,30 @@ try{
  }
 }catch{app.quit();return}
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
-let releaseWorkProfile
-try{fs.mkdirSync(app.getPath('userData'),{recursive:true});releaseWorkProfile=workProfiles.begin(workProfileId)}catch{
+// Retain the same userData lineage and profile locks during an in-place update.
+// Do not auto-close a running older profile or copy data across profile roots.
+let releaseState='not-recorded',registryReadable=true
+try{
+ const conflicts=workProfiles.releaseConflicts(workProfileId,currentRelease)
+ if(conflicts.length){
+  const uncertain=conflicts.some(row=>row.reason==='uncertain')
+  const message=uncertain?'Не удалось подтвердить, что прежний профиль закрыт. Данные не изменены. Перезагрузите компьютер; если сообщение повторится, нужна диагностика реестра (RELEASE_MARKER_UNCONFIRMED).':'Закройте все окна предыдущей версии Чатика и повторите запуск. Рабочие профили, чаты и назначения прокси сохранены (RELEASE_PEER_ACTIVE).'
+  try{dialog.showErrorBox('Чатик · обновление',message)}catch{}
+  app.quit();return
+ }
+}catch{
+ registryReadable=false;releaseState='registry-unavailable'
+ // Preserve the established primary fallback for damaged metadata. No
+ // migration or receipt update is attempted with an unreadable registry.
  if(workProfileId!==profilesModule.PRIMARY){app.quit();return}
+}
+let releaseWorkProfile
+try{fs.mkdirSync(app.getPath('userData'),{recursive:true});releaseWorkProfile=workProfiles.begin(workProfileId,process.pid,currentRelease)}catch{
+ if(workProfileId!==profilesModule.PRIMARY){app.quit();return}
+}
+if(app.isPackaged&&workProfileId===profilesModule.PRIMARY&&registryReadable&&releaseWorkProfile){
+ try{releaseState=releaseContract.recordUpgrade(defaultUserData,currentRelease).status}
+ catch{releaseState='receipt-unavailable'}
 }
 app.on('will-quit',()=>releaseWorkProfile?.())
 const secondaryProfile=workProfileId!==profilesModule.PRIMARY
@@ -224,11 +246,10 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // ---------- IPC ----------
-// In 2.5 a flexible secondary requires a server
-// capability, approved route, two agreeing public IP proofs and explicit consent.
-// Development hotfix only: geography is advisory after a dual-source public-IP proof.
-// This does not change the route's signed/pinned country or server policy.
-const regionAdvisory=require('../package.json').version==='2.5.0-preview.2'
+// An approved preview may treat geography as advisory only after a dual-source
+// public-IP proof. Manual strict routes, token/auth/TLS, pins and server policy
+// remain unchanged. Other builds do not enable this preview capability.
+const regionAdvisory=releaseContract.regionAdvisory(currentRelease)
 const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),proOnboarding:{
   regionAdvisory,
   profileId:workProfileId,secondary:secondaryProfile,getName:()=>workProfiles.get(workProfileId).name,getIdentity:()=>workProfiles.get(workProfileId).identity??null,inspectEnvironment:()=>require('./onboarding-environment').inspectEnvironment({base:app.getPath('userData'),root:workProfiles.root}),
@@ -261,7 +282,7 @@ handle('app:compact',(_,on)=>{
  }
  return !!fullBounds
 })
-handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: require('../package.json').version || CONFIG.displayVersion }));
+handle('app:info', () => ({ internalNeuroOffice:internalNeuroOffice&&isAuthorized()&&!lightSession(), project: app.getPath('documents'), hwid: getHwid(), backendUrl: CONFIG.backendUrl, platform: process.platform, workProfile:{...workProfileView}, version: currentRelease || CONFIG.displayVersion, release: {lineage:releaseContract.LINEAGE,mode:'in-place',receiptStatus:releaseState} }));
 handle('settings:get', () => {
   const s=loadSettings();
   return {hasLicenseKey:!!s.licenseKey,hasDolphinToken:false,loginBrowser:'nest',backendUrl:s.backendUrl};

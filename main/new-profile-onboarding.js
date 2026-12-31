@@ -26,7 +26,7 @@ const messages={
  MANUAL_DISABLED:'Сервер отключил ручной выбор. Обновите подписку или обратитесь к администратору.',
  FLEXIBLE_DISABLED:'Сервер отключил гибкую проверку региона. Выполните вход заново.',
  ROLLBACK_DENIED:'Сервер сохранил назначение. Откройте мастер заново для восстановления профиля.',
- OCCUPIED:'Второй маршрут уже закреплён за другим профилем. Обратитесь в поддержку.',
+ OCCUPIED:'Второй маршрут закреплён за другим профилем, возможно из предыдущей версии Чатика. Откройте прежний профиль или обратитесь к администратору для подтверждённого освобождения именно этого маршрута. Чаты и аккаунты автоматически не переносятся; после освобождения обновите список.',
  NO_SECOND:'Нет свободного второго прокси в регионе подписки. Повторите проверку или обратитесь в поддержку.',
  SECOND_INVALID:'Второй прокси отключён, истёк или не соответствует региону. Обратитесь в поддержку.',
  SECOND_UNVERIFIED:'Сервер не подтвердил состояние второго прокси. Повторите проверку назначения или обратитесь к администратору.',
@@ -58,7 +58,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  }
  function status(d){
   return {...d.wizard.status(),draftId:d.id,creation:true,sharedAssignedRoute:false,routeError:d.error,routeHealth:d.health||providerHealth(),
-   manualSelection:d.manual,candidates:d.rows,selectedCandidate:d.candidate?.route?.candidate_id||null,recovering:!!d.pending}
+   manualSelection:d.manual,candidates:d.rows,selectedCandidate:d.candidate?.route?.candidate_id||null,recovering:!!d.pending,
+   routeErrorCode:d.errorCode||null,recoveryRequired:d.errorCode==='OCCUPIED'?'occupied-secondary':null}
  }
  function start(){
   if(authorized()!==true)throw Error('Создание профилей доступно в основном окне Чатик Pro.')
@@ -141,7 +142,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
   }
   if(result?.ok!==true){
    d.health=providerHealth(result?.routeHealth,result?.routeHealthCheckedAt,now())
-   d.error=Object.hasOwn(messages,result?.error)?messages[result.error]:noSecond
+   d.errorCode=typeof result?.error==='string'&&Object.hasOwn(messages,result.error)?result.error:null
+   d.error=d.errorCode?messages[d.errorCode]:noSecond
    throw Error(d.error)
   }
   if(action==='list')return publicCandidates(result.candidates)
@@ -184,7 +186,7 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  async function routes(d,candidateId=null){
   if(candidateId!==null&&(!d.manual||d.pending||!d.rows.some(row=>row.id===candidateId)))throw Error('Выберите прокси из актуального списка.')
   if(d.wizard.status().checking)throw Error('Проверка уже выполняется.')
-  d.loading=true;d.error=null;d.health=null;bind(d,null)
+  d.loading=true;d.error=null;d.errorCode=null;d.health=null;bind(d,null)
   try{
    if(!routeRequest||!d.license.route){
     d.error='Сервер подписок не подтвердил поддержку двух отдельных маршрутов Pro. Повторите вход после обновления сервера или обратитесь в поддержку.'

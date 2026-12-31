@@ -56,17 +56,31 @@ function registry(base,{now=Date.now,alive=pid=>{try{process.kill(pid,0);return 
   else if(fs.existsSync(dir)){realDir(root);realDir(container);realDir(dir)}
   return dir
  }
+ function markerState(id){
+  try{
+   const marker=path.join(profileDir(id),'working-profile-running.json')
+   const stat=fs.lstatSync(marker)
+   required(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1&&stat.size<1024,'Небезопасный маркер профиля')
+   const data=JSON.parse(fs.readFileSync(marker,'utf8'))
+   required(data?.id===id&&Number.isInteger(data.pid)&&data.pid>0,'Неверный маркер профиля')
+   const releaseVersion=require('./release-contract').validVersion(data.releaseVersion)?data.releaseVersion:null
+   return {running:alive(data.pid),releaseVersion}
+  }catch(e){return {running:e.code!=='ENOENT',releaseVersion:null,uncertain:e.code!=='ENOENT'}} // fail closed for upgrade/archiving
+ }
  function running(id){
   const pid=pending.get(id)
   if(pid&&alive(pid))return true
   if(pid)pending.delete(id)
-  try{
-   const marker=path.join(profileDir(id),'working-profile-running.json')
-   const stat=fs.lstatSync(marker)
-   required(stat.isFile()&&!stat.isSymbolicLink()&&stat.size<1024,'Небезопасный маркер профиля')
-   const data=JSON.parse(fs.readFileSync(marker,'utf8'))
-   return data?.id===id&&Number.isInteger(data.pid)&&data.pid>0&&alive(data.pid)
-  }catch(e){return e.code!=='ENOENT'} // corrupt or inaccessible marker: conservatively do not archive
+  return markerState(id).running
+ }
+ // No write or credential read. An older client has no releaseVersion in its marker.
+ function releaseConflicts(current,version){
+  required(isId(current)&&require('./release-contract').validVersion(version),'Неверная версия профиля')
+  return load().filter(p=>p.id!==current).flatMap(p=>{
+   const state=markerState(p.id)
+   if(!state.running||state.releaseVersion===version)return []
+   return [{id:p.id,reason:state.uncertain?'uncertain':state.releaseVersion?'other-version':'legacy'}]
+  })
  }
  function list(current){return load().map(p=>({...publicProfile(p),current:p.id===current,running:running(p.id)}))}
  function save(profiles){realDir(root);write(metadata,{version:1,profiles})}
@@ -112,16 +126,17 @@ function registry(base,{now=Date.now,alive=pid=>{try{process.kill(pid,0);return 
   }else throw Error('Неизвестная операция')
   save(profiles);return publicProfile(p)
  }
- function begin(id,pid=process.pid){
+ function begin(id,pid=process.pid,releaseVersion){
   const p=get(id);required(p.status==='active','Профиль архивирован')
+  required(releaseVersion===undefined||require('./release-contract').validVersion(releaseVersion),'Неверная версия профиля')
   const marker=path.join(profileDir(id,{create:true}),'working-profile-running.json')
-  write(marker,{id,pid})
+  write(marker,{id,pid,...(releaseVersion===undefined?{}:{releaseVersion})})
   return ()=>{
    try{const x=JSON.parse(fs.readFileSync(marker,'utf8'));if(x.id===id&&x.pid===pid)fs.unlinkSync(marker)}catch{}
   }
  }
  function secondaryActive(id){try{return get(id).status==='active'}catch{return false}}
- return {get,profileDir,handle,begin,secondaryActive,list,root}
+ return {get,profileDir,handle,begin,secondaryActive,list,releaseConflicts,root}
 }
 function launchArgs(id,{packaged,root}){
  required(isId(id),'Неверный профиль')

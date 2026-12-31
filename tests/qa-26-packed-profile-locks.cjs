@@ -1,0 +1,62 @@
+'use strict'
+// Electron-only fixture loading exact packaged modules, not the installed app.
+// QA26_ASAR must point to the verified standalone build's app.asar. All data
+// roots, credentials, pins and task logs here are synthetic temporary fixtures.
+const {app,session}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('node:crypto'),{spawn}=require('node:child_process')
+const archive=process.env.QA26_ASAR
+// Electron's patched fs treats ASAR paths as virtual directories; use physical fs.
+assert(typeof archive==='string'&&path.isAbsolute(archive)&&path.basename(archive)==='app.asar'&&require('original-fs').statSync(archive).isFile(),'Specify exact build ASAR')
+const packed=JSON.parse(fs.readFileSync(path.join(archive,'package.json'),'utf8'))
+assert.equal(packed.version,'2.6.0-preview.1');assert.equal(packed.productName,'Чатик Preview 2.5')
+const moduleAt=name=>require(path.join(archive,'main',name))
+const wp=moduleAt('working-profiles.js'),release=moduleAt('release-contract.js'),runtime=moduleAt('codex-runtime.js'),dl=moduleAt('download-center.js')
+const version=packed.version,old='2.5.0-preview.2',delay=ms=>new Promise(r=>setTimeout(r,ms))
+const put=(p,value)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,value);return p}
+const digest=p=>createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE localhost')
+function safeFixtureRoot(p){const temp=fs.realpathSync.native(os.tmpdir()),r=fs.realpathSync.native(p);assert.equal(path.dirname(r),temp);assert(path.basename(r).startsWith('chatik26-packed-profiles-'));return r}
+function noNetwork(){session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}))}
+if(process.argv.includes('--qa26-worker')){
+ const fixture=safeFixtureRoot(process.env.QA26_PROFILE_FIXTURE),root=path.join(fixture,'Чатик Preview 2.5'),r=wp.registry(root),id=wp.parseProfile(process.argv),base=r.profileDir(id)
+ app.setPath('userData',base);const sessionDir=path.join(base,'session-fixture');fs.mkdirSync(sessionDir,{recursive:true});app.setPath('sessionData',sessionDir)
+ if(!app.requestSingleInstanceLock()){app.exit(3);return}
+ let finish,timer;app.whenReady().then(()=>{noNetwork();assert.deepEqual(r.releaseConflicts(id,version),[]);finish=r.begin(id,process.pid,version)
+  if(id==='primary')assert.equal(release.recordUpgrade(root,version).status,'recorded')
+  let n=0;timer=setInterval(()=>{if(fs.existsSync(path.join(base,'fixture-stop')))app.quit();else fs.appendFileSync(path.join(base,'fixture-task.log'),++n+'\n')},120)
+  app.on('before-quit',()=>{clearInterval(timer);finish()});setTimeout(()=>app.quit(),25000).unref()
+ }).catch(e=>{console.error(e.message);app.exit(1)})
+}else{
+ const fixture=safeFixtureRoot(fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik26-packed-profiles-'))),root=path.join(fixture,'Чатик Preview 2.5'),controller=path.join(fixture,'controller')
+ fs.mkdirSync(root);fs.mkdirSync(controller);fs.mkdirSync(path.join(controller,'session'));app.setPath('userData',controller);app.setPath('sessionData',path.join(controller,'session'))
+ const r=wp.registry(root),id=randomUUID(),primaryPin={id:randomUUID(),country:'DE'},secondPin={id:randomUUID(),country:'NL',candidateId:randomUUID(),region_policy:'flexible'}
+ const second=r.handle('create',{id,name:'Fixture bound secondary',desiredProvider:'codex',routeBinding:secondPin},'primary',()=>true),secondary=r.profileDir(second.id)
+ const saved=[path.join(root,'working-profiles-v1.json')]
+ for(const [p,pin,tag] of [[root,primaryPin,'primary'],[secondary,secondPin,'secondary']]){
+  saved.push(put(path.join(p,'settings.json'),JSON.stringify({routeRequired:true,assignedRoute:pin,routeEnc:'synthetic-'+tag})),put(path.join(p,'workspace-v1.bin'),'synthetic history '+tag),put(path.join(p,'codex-home','auth.json'),'synthetic auth '+tag))
+ }
+ assert.equal(release.recordUpgrade(root,old).status,'recorded');const before=saved.map(digest),children=[]
+ const count=p=>{try{return fs.readFileSync(path.join(p,'fixture-task.log'),'utf8').trim().split('\n').filter(Boolean).length}catch{return 0}}
+ const until=async(fn,label,max=18000)=>{const end=Date.now()+max;while(Date.now()<end){if(fn())return;await delay(100)}throw Error(label)}
+ const start=id=>{const c=spawn(process.execPath,[__filename,'--qa26-worker','--chatik-profile='+id],{env:{...wp.launchEnv(process.env),QA26_ASAR:archive,QA26_PROFILE_FIXTURE:fixture},stdio:'ignore',windowsHide:true});children.push(c);c.on('error',()=>{});return c}
+ const stop=async(c,base)=>{put(path.join(base,'fixture-stop'),'1');await until(()=>c.exitCode!==null,'fixture child stop');assert.equal(c.exitCode,0)}
+ app.whenReady().then(async()=>{
+  noNetwork();const p=start('primary');await until(()=>count(root)>=3,'primary startup');const prior=count(root),s=start(id)
+  await until(()=>count(secondary)>=3&&count(root)>prior,'both independent process jobs');assert.equal(r.list('primary').filter(x=>x.running).length,2)
+  assert.deepEqual(r.releaseConflicts('primary',version),[]);assert.deepEqual(r.releaseConflicts(id,version),[])
+  const receipt=JSON.parse(fs.readFileSync(path.join(root,release.RECEIPT),'utf8'));assert.equal(receipt.currentVersion,version);assert.equal(receipt.previousVersion,old)
+  assert.deepEqual(r.get(id).routeBinding,secondPin);assert.deepEqual(saved.map(digest),before)
+  // Same known 2.4 executable discovery for both already-bound profile dirs.
+  // Text sentinel is never executed: inventory alone is not validation/login.
+  const sibling=path.join(fixture,'Чатик Preview 2.4'),bin=put(path.join(sibling,runtime.managedName,runtime.vendor,'bin','codex.exe'),'synthetic damaged package never executed')
+  for(const base of [root,secondary]){
+   const candidates=runtime.candidates({base,root,appData:fixture,platform:'win32',arch:'x64',env:{Path:''}});assert(candidates.some(x=>x.bin===bin&&x.managed))
+   let executed=0;await assert.rejects(runtime.probe({bin,source:'shared',managed:true},base,{}, {execute:async()=>{executed++;throw Error('must not execute')}}));assert.equal(executed,0)
+  }
+  const oldAppData=process.env.APPDATA;process.env.APPDATA=fixture
+  try{for(const base of [root,secondary]){const catalog=dl.inventory({base,root,platform:'win32',arch:'x64',env:{Path:''},home:fixture,dirs:()=>[]});assert.equal(catalog.find(x=>x.id==='codex').status,'detected')}}finally{if(oldAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=oldAppData}
+  const n=count(root);await stop(s,secondary);await until(()=>count(root)>n+1,'primary continued after second exit');await stop(p,root)
+  assert.deepEqual(saved.map(digest),before);assert.equal(r.list('primary').length,2);assert.equal(r.list('primary').filter(x=>x.running).length,0)
+  console.log('PASS exact packed modules: two bound 2.5 profiles -> 2.6 native Electron process locks and receipt, no pin/history/auth mutation or duplicate, trusted-name CLI discovery, damaged reject, independent stop')
+  app.exit(0)
+ }).catch(e=>{console.error(e.stack);for(const c of children)if(c.exitCode===null)c.kill();app.exit(1)})
+}

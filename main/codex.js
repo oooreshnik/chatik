@@ -236,7 +236,7 @@ async function query(base,env,models,signal,timeout=24000,probe=null,root=base){
     const snapshot=m.result?.rateLimits
     if(!snapshot)return cancel()
     const rows=windowsOf(snapshot).map(r=>({...r,durationMins:snapshot[r.kind]?.windowDurationMins}))
-    const verified=require('./scheduled').snapshotOf(schedulerAccount,rows,Date.now(),snapshot.ordinaryUsageAllowed===false)
+    const verified=require('./scheduled').snapshotOf(schedulerAccount,rows,Date.now(),require('./provider-quota').codexSnapshot(snapshot)?.blocked===true)
     schedulerAccount=null
     if(!verified)return cancel()
     finish(verified)

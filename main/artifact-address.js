@@ -5,7 +5,7 @@
 const MAX_ADDRESS=4096
 const supported=Object.freeze({
   html:'html',htm:'html',md:'markdown',markdown:'markdown',
-  mp4:'video',png:'image',jpg:'image',jpeg:'image',gif:'image',webp:'image',
+  mp4:'video',webm:'video',png:'image',jpg:'image',jpeg:'image',gif:'image',webp:'image',
   py:'text',js:'text',mjs:'text',cjs:'text',jsx:'text',mjsx:'text',cjsx:'text',
   ts:'text',mts:'text',cts:'text',tsx:'text',mtsx:'text',ctsx:'text',
   css:'text',json:'text',rs:'text',go:'text',sh:'text',ps1:'text',yaml:'text',
