@@ -18,6 +18,12 @@ Cloud Linux, Node 24.24.0, Git и FFmpeg. В исходной целевой в�
 
 Независимый backend lane rerun в отдельной копии app/test fixtures: `python -B test_maintenance.py` **10/10 PASS** и `python -B test_manual.py` **11/11 PASS**. Временная SQLite, mock proof/proxy. Concurrent detach/restore vs offer, старый pin и idempotence, rollback expiry, no ready replacement, retired aliases, 407/service health, endpoint revision mismatch, worker refresh. Live VPS не затронута; это не подтверждение развёртывания.
 
+## Независимый прогон замороженной интеграции Preview 1
+
+Точный HEAD `2525e211cdcbfc9577382471dcfec25b69755581`, tree `7eeff6e4853a3d2d669815dae207807d3b469d14`, runtime `bc03608`; отдельный cloud checkout. Целевой объединённый набор (профили/route/CLI cache, release-upgrade, usage/scheduler, quota, project/result WebM, media/preview, chat/worktree/Windsurf и независимые QA tests): **133 теста, 124 PASS, 0 FAIL, 9 SKIP**. Все 9 SKIP — Windows CLI platform-only/optional native producer. Статическое замыкание 228 локальных `require` по build.files PASS, `main/turn-usage.js` включён. Повторный production workspace IPC fixture `qa-26-parallel-node.cjs` PASS. Исходный Linux-only FAIL Windows provenance не включался в переносимый набор; native gate остаётся обязательным.
+
+**Реальный собранный renderer в Chromium 158, 15/15 PASS** (`tests/qa-26-renderer-browser.py` из независимой QA ветки). Offline origin полностью route-fulfilled, production CSP не выключен, синтетический preload bridge. Два реальных viewport перехода 360→1280, геометрия и hit-test кнопки закрытия, Escape закрывает drawer, реальные DOM-ноды file tree возвращаются в dock, сохраняется свёрнутый rail, paired divider восстанавливается после узкого режима, текущий чат/черновик/файл сохраняются; 0 JS page errors, 0 внешних запросов. Это настоящий Chromium renderer, но window/IPC bridge тестовый, не Electron native; media grants, playback и packed ASAR по прежнему проверяются отдельно. Если drawer открыт, он штатно перехватывает мышь над компактной кнопкой; реальный сценарий закрывает его Escape (не программный click за overlay).
+
 ## Матрица (заполнять на интегрированной ревизии, указывать точный SHA)
 
 | Блок | Обязательный сценарий | Доказательство / ограничение |
@@ -48,6 +54,12 @@ node --test --test-concurrency=1 --test-reporter=spec \
   tests/site-preview-25.test.cjs tests/media-preview.test.cjs \
   tests/chat-activity.test.cjs tests/windsurf-24.test.cjs tests/worktree-view.test.cjs tests/worktree-service.test.cjs \
   tests/scheduled.cjs tests/command-schedule.test.cjs tests/recovery-explanation.test.cjs
+```
+
+Дополнительный автономный Chromium smoke после `npm run ui` на той же ревизии (Python Playwright + локальный Chromium, никакой сети):
+
+```bash
+python -B tests/qa-26-renderer-browser.py "$PWD" --chromium /tmp/chromium
 ```
 
 При необходимости независимое медиа-прогон в новом checkout, с установленным FFmpeg (только синтетические fixture files, не добавлять в Git):
