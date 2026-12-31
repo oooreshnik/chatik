@@ -85,4 +85,6 @@ async function probeFlexible(p,options={}){
  const country=a.country&&a.country===b.country?a.country:null
  return {ok:true,reason:country?'verified':'region-unconfirmed',country,...(options.includeAddress?{address:a.address}:{})}
 }
-module.exports={probeProxy,probeFlexible,failure,country,ENDPOINT,MAX}
+// A manual strict server assignment must remain strict even in a dev preview.
+function diagnosticAdvisory(profile,preview=false){return profile?.routePolicy==='flexible'||preview===true&&profile?.manualRoute!==true}
+module.exports={probeProxy,probeFlexible,failure,country,ENDPOINT,MAX,diagnosticAdvisory}

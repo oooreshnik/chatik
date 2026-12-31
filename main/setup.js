@@ -61,12 +61,12 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
     if(secondaryProfile&&(res.license?.plan!=='pro'||!profileActive()))return {ok:false,message:'Для рабочего профиля нужна действующая подписка Чатик Pro'}
     if(secondaryProfile&&proOnboarding){
       const assigned=require('./route').assertAssigned(res,proOnboarding.profileId),country=assigned.country,flexible=assigned.region_policy==='flexible'
-      if(flexible&&(assigned.connection_verified!==true||assigned.health==='auth_required'))return {ok:false,message:'Сервер не подтвердил соединение.'}
-      const observed=await proOnboarding.verify(res.proxy,{flexible})
+      if(assigned.health==='auth_required'||flexible&&assigned.connection_verified!==true)return {ok:false,message:'Сервер не подтвердил соединение.'}
+      const advisory=flexible||proOnboarding.regionAdvisory===true&&!assigned.candidate_id
+      const observed=await proOnboarding.verify(res.proxy,{flexible:advisory})
       if(seq!==generation||!profileActive()||!(Date.now()<Date.parse(res.license.expires_at)))return {ok:false,message:'Профиль или подписка изменились.'}
       const actual=require('./proxy-connection-check').country(observed?.country)
-      const advisory=flexible||proOnboarding.regionAdvisory===true
-      if((!actual&&!advisory)||observed?.ok!==true||((flexible||advisory&&!actual)&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
+      if((!actual&&!advisory)||observed?.ok!==true||(advisory&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
       if(!advisory&&actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
     }
     const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior,key:key.trim()})

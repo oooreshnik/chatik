@@ -226,7 +226,9 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 // ---------- IPC ----------
 // In 2.5 a flexible secondary requires a server
 // capability, approved route, two agreeing public IP proofs and explicit consent.
-const regionAdvisory=false // no blanket Preview 2 relaxation for strict routes
+// Development hotfix only: geography is advisory after a dual-source public-IP proof.
+// This does not change the route's signed/pinned country or server policy.
+const regionAdvisory=require('../package.json').version==='2.5.0-preview.2'
 const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),proOnboarding:{
   regionAdvisory,
   profileId:workProfileId,secondary:secondaryProfile,getName:()=>workProfiles.get(workProfileId).name,getIdentity:()=>workProfiles.get(workProfileId).identity??null,inspectEnvironment:()=>require('./onboarding-environment').inspectEnvironment({base:app.getPath('userData'),root:workProfiles.root}),
@@ -287,12 +289,15 @@ guard('proxy:check',async e=>{
   const initialRoute=proxy(),initialProfile=profileInfo(),initialWorkProfile=workProfileId,initialFrame=e.senderFrame
   const current=()=>isMainFrame(e)&&e.senderFrame===initialFrame&&isAuthorized()&&!lightSession()&&workProfileId===initialWorkProfile&&proxy()===initialRoute&&profileInfo()===initialProfile
   if(!initialRoute||!current())return {ok:false}
-  if(initialProfile?.routePolicy==='flexible'){
-   const result=await require('./proxy-connection-check').probeFlexible(initialRoute,{includeAddress:true})
+  const checks=require('./proxy-connection-check'),advisory=checks.diagnosticAdvisory(initialProfile,regionAdvisory)
+  if(advisory){
+   const result=await checks.probeFlexible(initialRoute,{includeAddress:true})
    if(!current())return {ok:false}
    if(!result.ok)return {ok:false,reason:result.reason}
-   if(!result.country)return {ok:false,reason:'region-unconfirmed',regionAdvisory:true}
-   if(result.country!==initialProfile.declaredRouteCountry)return {ok:false,reason:'region-mismatch',expectedCountry:initialProfile.declaredRouteCountry,observedCountry:result.country,regionAdvisory:true}
+   const expected=initialProfile?.declaredRouteCountry??initialProfile?.routeCountry
+   if(!net.isIP(result.address))return {ok:false,reason:'comparison-failed'}
+   if(!result.country||!expected)return {ok:true,reason:'region-unconfirmed',regionAdvisory:true,data:{ip:result.address,country:result.country,city:null}}
+   if(result.country!==expected)return {ok:true,reason:'region-mismatch',expectedCountry:expected,observedCountry:result.country,regionAdvisory:true,data:{ip:result.address,country:result.country,city:null}}
    return {ok:true,data:{ip:result.address,country:result.country,city:null}}
   }
   const {status,body:data}=await fetchJson('https://ipinfo.io/json')
@@ -300,8 +305,8 @@ guard('proxy:check',async e=>{
   if(!Number.isInteger(status)||status<200||status>=300||!data||typeof data.ip!=='string'||!net.isIP(data.ip))return {ok:false}
   const expected=initialProfile?.routeCountry
   if(typeof data.country!=='string'||!/^[A-Z]{2}$/.test(data.country)||['XX','ZZ'].includes(data.country)||expected===null)
-   return {ok:false,reason:'region-unconfirmed',regionAdvisory}
-  if(expected&&expected!==data.country)return {ok:false,reason:'region-mismatch',expectedCountry:expected,observedCountry:data.country,regionAdvisory}
+   return {ok:false,reason:'region-unconfirmed',regionAdvisory:advisory}
+  if(expected&&expected!==data.country)return {ok:false,reason:'region-mismatch',expectedCountry:expected,observedCountry:data.country,regionAdvisory:advisory}
   return {ok:true,data:{ip:data.ip,country:data.country,city:typeof data.city==='string'&&data.city.length<=80&&!/[\x00-\x1f\x7f]/.test(data.city)?data.city:null}}
  }catch{return {ok:false,error:'Прокси недоступен. Прямой выход заблокирован.'}}
 })

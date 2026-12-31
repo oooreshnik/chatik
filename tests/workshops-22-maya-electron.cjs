@@ -42,13 +42,15 @@ if(process.env.QA24){
 const gallery=process.env.CHECK_GALLERY==='1',galleryPath=process.env.CHATIK_GALLERY_FIXTURE||'';
 if(gallery&&!galleryPath)throw Error('Set CHATIK_GALLERY_FIXTURE to an authorized local gallery HTML fixture.');
 if(gallery)fs.copyFileSync(galleryPath,path.join(project,'gallery.html'));else fs.writeFileSync(path.join(project,'gallery.html'),'<html><body><h1>Local preview fixture</h1></body></html>');
-fs.writeFileSync(path.join(home,'settings.json'),JSON.stringify({licenseKey:'fixture-license',dolphinTokenEnc:'plain:fixture-token'}));
+fs.writeFileSync(path.join(home,'settings.json'),JSON.stringify({licenseKey:'fixture-license',dolphinTokenEnc:'plain:fixture-token',...(process.env.QA24==='regions'?{proOnboarding:{version:1,profileId:'primary',status:'pending'}}:{})}));
 const setupPath=require.resolve(path.join(base,'setup.js')),realSetup=require(setupPath);
 const fixture={ok:true,license:{devices_used:1,devices_limit:2,plan:'pro',expires_at:'2030-01-01'},profile:{country_name:'Netherlands',timezone:'Europe/Amsterdam',locale:'nl_NL'},proxy:{host:'127.0.0.1',type:'http',port:1,login:'fixture',password:'only-test-secret'}};
-const routesFixture=require('./fixture-routes-22.cjs')(fixture,'NL');
+const routesFixture=require('./fixture-routes-22.cjs')(fixture,process.env.QA24==='regions'?'DE':'NL');
 if(process.env.QA24==='regions'){
- const verify=routesFixture.verify
- routesFixture.verify=async p=>({...await verify(p),country:'DE'})
+ fixture.route.health='region_mismatch';fixture.route.healthCheckedAt=Date.now()
+ const verify=routesFixture.verify,request=routesFixture.routeRequest
+ routesFixture.verify=async(p,{flexible}={})=>{assert.equal(flexible,true,'dev GeoIP requires dual proof');const same=await verify(p);return require(path.join(base,'proxy-connection-check.js')).probeFlexible(p,{includeAddress:true,request:async()=>({status:200,text:async()=>JSON.stringify({success:true,country:'NL',country_code:'NL',ip:same.address.endsWith('.2')?'9.9.9.9':'8.8.8.8'})})})}
+ routesFixture.routeRequest=async cmd=>{const r=await request(cmd);if(r?.route){r.route.health='region_mismatch';r.route.healthCheckedAt=Date.now()}return r}
 }
 require.cache[setupPath].exports=opts=>realSetup({...opts,proOnboarding:{...opts.proOnboarding,...routesFixture},validate:async key=>key==='fixture-license'?fixture:{ok:false},run:async()=>({out:'Dolphin Anty'}),fetchJson:async(_,x)=>({status:200,body:{success:JSON.parse(x.body).token==='fixture-token'}})});
 require(path.join(base,'proxy-connection-check.js')).probeProxy=async()=>({ok:true,country:'NL'});
@@ -96,6 +98,17 @@ async function run(){
  }
  const create=()=>q('[...document.querySelectorAll(".ccd button")].find(x=>x.textContent.includes("Создать профиль")).click()')
  const profileList=()=>q('window.nest.workingProfiles("list",{}).then(x=>x.profiles)')
+ if(process.env.QA24==='regions'){
+  await until('!!document.querySelector(".pro-welcome[open]")','primary pending wizard')
+  await q('document.querySelector("#pw-name").value="Primary dev advisory";document.querySelector("#pw-name").dispatchEvent(new Event("input",{bubbles:true}))')
+  await click('.po-provider-choice[data-provider=codex]')
+  await click('#pw-next');await click('#pw-next');await click('#pw-next')
+  await until('document.querySelector(".pw-check").dataset.connection==="warning"','primary DE to NL automatic warning')
+  ok(await q('!document.querySelector("#pw-confirm").disabled&&document.querySelector("#pw-next").disabled'),'primary with provider mismatch permits only explicit confirmation after dual proof')
+  await click('#pw-confirm');await click('#pw-next')
+  await until('!document.querySelector(".pro-welcome")','primary saved')
+  ok(JSON.parse(fs.readFileSync(path.join(home,'settings.json'),'utf8')).proOnboarding.observedCountry==='NL','primary records observed NL without replacing assigned DE')
+ }
  await until('!document.querySelector(".layout").hidden&&document.querySelector("#startup").hidden&&!document.querySelector(".layout").inert','fixture licensed',35000)
  if(process.env.QA23)console.log('fixture ready')
  await until('!document.querySelector("#mainCodexAction").hidden','local entry');await click('#mainCodexAction');await wait(180);if(await q('!!document.querySelector("dialog[open] #decisionOK")'))await click('#decisionOK');if(process.env.QA23==='cli'){

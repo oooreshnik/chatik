@@ -3,11 +3,13 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'..','main','main.js'),'utf8')
 const begin=source.indexOf("guard('proxy:check',"),end=source.indexOf("guard('dolphin:open',",begin)
 assert.ok(begin>=0&&end>begin)
-function fixture(regionAdvisory=false){
- let handler,resolve,route={},profile={routeCountry:'DE'},allowed=true,light=false,calls=0
+const checks=require('../main/proxy-connection-check')
+function fixture(regionAdvisory=false,overrides={}){
+ let handler,resolve,route={},profile={routeCountry:'DE',...overrides},allowed=true,light=false,calls=0
  const frame={},event={senderFrame:frame}
  const context={regionAdvisory,guard:(id,h)=>{assert.equal(id,'proxy:check');handler=h},net,workProfileId:'primary',
   proxy:()=>route,profileInfo:()=>profile,isAuthorized:()=>allowed,lightSession:()=>light,isMainFrame:e=>e===event&&e.senderFrame===frame,
+  require:id=>{assert.equal(id,'./proxy-connection-check');return {...checks,probeFlexible:async(p,opts)=>{assert.equal(p,route);assert.equal(opts.includeAddress,true);calls++;return new Promise(r=>resolve=r)}}},
   fetchJson:async url=>{assert.equal(url,'https://ipinfo.io/json');calls++;return new Promise(r=>resolve=r)}}
  vm.runInNewContext(source.slice(begin,end),context)
  return {start:()=>handler(event),resolve:r=>resolve(r),changeRoute:()=>{route={}},changeProfile:()=>{profile={}},lock:()=>{allowed=false},light:()=>{light=true},changeFrame:()=>{event.senderFrame={}},changeWorkProfile:()=>{context.workProfileId='secondary'},calls:()=>calls}
@@ -35,4 +37,15 @@ test('not authorized at start means no check; partial or HTTP failure cannot bec
  for(const r of [{...response,status:403},{...response,status:undefined},{status:200,body:{ip:'not-an-ip'}}]){
   const g=fixture(),p=g.start();g.resolve(r);assert.equal((await p).ok,false)
  }
+})
+
+test('Preview diagnostic mismatch is warning only after dual proof; manual strict stays strict',async()=>{
+ const geo=fixture(true),p=geo.start();geo.resolve({ok:true,country:'NL',address:'8.8.8.8'})
+ const warning=await p;assert.equal(warning.ok,true);assert.equal(warning.regionAdvisory,true);assert.equal(warning.reason,'region-mismatch')
+ assert.equal(warning.expectedCountry,'DE');assert.equal(warning.observedCountry,'NL')
+ const manual=fixture(true,{manualRoute:true}),m=manual.start();manual.resolve({...response,body:{...response.body,country:'NL'}})
+ const rejected=await m;assert.equal(rejected.ok,false);assert.equal(rejected.regionAdvisory,false);assert.equal(rejected.reason,'region-mismatch')
+ const stale=fixture(true),q=stale.start();stale.lock();stale.resolve({ok:true,country:'NL',address:'8.8.8.8'})
+ assert.deepEqual(JSON.parse(JSON.stringify(await q)),{ok:false})
+ const denied=fixture(true),d=denied.start();denied.resolve({ok:false,reason:'comparison-failed'});assert.equal((await d).ok,false)
 })
