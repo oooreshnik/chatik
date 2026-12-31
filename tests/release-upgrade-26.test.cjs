@@ -106,9 +106,9 @@ test('legacy and incompatible active peer windows block update; same-release pee
  fs.unlinkSync(marker);stopPrimary();active.delete(1001)
  assert.equal(r.list('primary').filter(x=>x.running).length,0)
 }))
-test('malformed or symlinked receipt never overwrites user data, fresh roots do not claim a previous version',()=>fixture(home=>{
+test('malformed or hardlinked receipt never overwrites user data, fresh roots do not claim a previous version',()=>fixture(home=>{
  const file=path.join(home,release.RECEIPT),other=path.join(home,'untouched')
- write(other,'fixture');fs.symlinkSync(other,file)
+ write(other,'fixture');fs.linkSync(other,file)
  assert.throws(()=>release.recordUpgrade(home,version));assert.equal(fs.readFileSync(other,'utf8'),'fixture')
  fs.unlinkSync(file);write(file,'not JSON');assert.throws(()=>release.recordUpgrade(home,version))
  assert.equal(fs.readFileSync(file,'utf8'),'not JSON')
@@ -116,6 +116,16 @@ test('malformed or symlinked receipt never overwrites user data, fresh roots do 
  const result=release.recordUpgrade(home,version,{now:()=>12345})
  assert.equal(result.receipt.existingData,false);assert.equal(result.receipt.previousVersion,null)
  assert.equal(result.receipt.currentVersion,version)
+}))
+test('symlink receipt fails closed; Windows privilege absence skips only link creation',t=>fixture(home=>{
+ const file=path.join(home,release.RECEIPT),other=path.join(home,'untouched')
+ write(other,'fixture')
+ try{fs.symlinkSync(other,file,'file')}catch(e){
+  if(process.platform==='win32'&&['EPERM','EACCES'].includes(e?.code)){t.skip('Windows fixture cannot create a symlink without privilege; hardlink and corruption tested separately');return}
+  throw e
+ }
+ assert.throws(()=>release.recordUpgrade(home,version));assert(fs.lstatSync(file).isSymbolicLink())
+ assert.equal(fs.readFileSync(other,'utf8'),'fixture')
 }))
 test('occupied old slot reports explicit recovery without credential copying, detachment, new route or save',async()=>{
  const primary={ok:true,license:{plan:'pro',country:'DE',expires_at:'2035-01-01'},route:{id:uuid(),country:'DE',slot:1,bound:true,protocol:2,profile_id:'primary',manual_secondary_available:true},
