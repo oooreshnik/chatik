@@ -13,7 +13,8 @@ export function mountIntegrationsPanel({host,call,notify=()=>{},confirm=null}){
  actions.append(picker,add,clear)
  const egoHost=el('div','nd-ego-host')
  wrap.append(title,summary,list,egoHost,heading,hint,actions,steps,text,validate,msg);host.append(wrap)
- const egoUI=typeof confirm==='function'?mountEgoSession(egoHost,{call,confirm,notify}):null
+ // Settings are built before setup. The authorized models tab calls refresh().
+ const egoUI=typeof confirm==='function'?mountEgoSession(egoHost,{call,confirm,notify,refreshOnMount:false}):null
  egoHost.hidden=!egoUI
  let view=null,ids=[],serial=0,pending=false
  function render(){

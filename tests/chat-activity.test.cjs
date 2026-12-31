@@ -37,3 +37,43 @@ test('worktree activity never bypasses overlapping writable folder protection',(
  assert.throws(()=>a.begin(make('nested','copy/a',true,true)))
  assert.equal(a.count(),2)
 })
+
+test('three checkouts and another project have immutable, separately addressed scopes',()=>{
+ const log=[],a=createChatActivity(e=>log.push(e),6)
+ const rows=['base','copy-a','copy-b','other'].map((executionRoot,i)=>a.begin({chatId:'chat'+i,turnId:stableId(),root:i===3?'other':'base',executionRoot,write:true,profileId:'me',projectId:i===3?'other':'project',provider:'codex',control:{}}))
+ assert.throws(()=>{rows[0].executionRoot='moved'})
+ for(const r of rows)a.progress(r,{kind:'ask'})
+ assert.equal(a.count(),4);assert.deepEqual(log.map(e=>e.executionRoot),['base','copy-a','copy-b','other'])
+ assert.throws(()=>a.begin({chatId:'fifth',turnId:stableId(),root:'different',executionRoot:'copy-a/nested',write:true}))
+ a.end(rows[1],'cancelled');assert.equal(a.count(),3)
+ assert.equal(a.pick({turnId:rows[3].turnId,chatId:rows[2].chatId}),null)
+})
+test('queued non-Git requests wait for physical writers, respect limit and cancel by pair',async()=>{
+ const log=[],active=[],gate=require('../main/turn-admission').admission({limit:2,active:()=>[...active],notify:r=>log.push(r.turnId)})
+ const req=(id,root)=>({chatId:id,turnId:id,executionRoot:root,write:true})
+ const first=await gate.reserve(req('one','root'))
+ const second=gate.reserve(req('two','root/file'))
+ const other=await gate.reserve(req('three','other'))
+ const fourth=gate.reserve(req('four','else'))
+ assert.deepEqual(log,['two','four'])
+ assert.equal(gate.cancel({chatId:'bad',turnId:'four'}),false)
+ assert.equal(gate.cancel(req('four')),true);await assert.rejects(fourth)
+ first.release();(await second).release();other.release();assert.equal(gate.size,0)
+})
+test('terminal registry routes output, resize and shutdown to the owning session only',async()=>{
+ const events=[],release=[],owner={},reg=require('../main/terminal-registry').terminals(e=>events.push(e))
+ function open(root){
+  const calls=[],pty={onData:f=>pty.data=f,onExit:f=>pty.exit=f,write:v=>calls.push(v),resize:(x,y)=>calls.push([x,y]),kill:()=>pty.exit()}
+  const scope=reg.open({owner,profileId:'profile',projectId:root,root,chatId:'chat-'+root,spawn:()=>pty,release:()=>release.push(root)})
+  return {scope,calls,pty}
+ }
+ const a=open('a'),b=open('b')
+ assert.equal(reg.send({},'stdin',{...a.scope,value:'wrong'}),false)
+ reg.send(owner,'stdin',{...a.scope,value:'first'});reg.send(owner,'resize',{...b.scope,cols:80,rows:24})
+ a.pty.data('a');b.pty.data('b')
+ reg.send(owner,'close',a.scope);a.pty.data('late');b.pty.data('alive')
+ assert.deepEqual(a.calls,['first']);assert.deepEqual(b.calls,[[80,24]])
+ assert.deepEqual(events.map(x=>[x.root,x.kind]),[['a','pty'],['b','pty'],['a','exit'],['b','pty']])
+ await Promise.resolve();assert.deepEqual(release,['a']);assert.equal(reg.size,1)
+ reg.closeAll();assert.equal(reg.size,0)
+})

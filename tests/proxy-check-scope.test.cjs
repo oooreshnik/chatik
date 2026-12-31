@@ -3,10 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'..','main','main.js'),'utf8')
 const begin=source.indexOf("guard('proxy:check',"),end=source.indexOf("guard('dolphin:open',",begin)
 assert.ok(begin>=0&&end>begin)
-function fixture(){
+function fixture(regionAdvisory=false){
  let handler,resolve,route={},profile={routeCountry:'DE'},allowed=true,light=false,calls=0
  const frame={},event={senderFrame:frame}
- const context={guard:(id,h)=>{assert.equal(id,'proxy:check');handler=h},net,workProfileId:'primary',
+ const context={regionAdvisory,guard:(id,h)=>{assert.equal(id,'proxy:check');handler=h},net,workProfileId:'primary',
   proxy:()=>route,profileInfo:()=>profile,isAuthorized:()=>allowed,lightSession:()=>light,isMainFrame:e=>e===event&&e.senderFrame===frame,
   fetchJson:async url=>{assert.equal(url,'https://ipinfo.io/json');calls++;return new Promise(r=>resolve=r)}}
  vm.runInNewContext(source.slice(begin,end),context)

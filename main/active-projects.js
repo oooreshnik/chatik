@@ -17,7 +17,7 @@ function snapshot(db,items,lightJob){
   if(!project||rows.some(r=>r.chatId===chat.id&&r.turnId===t.turnId))continue
   rows.push({projectId:project.id,projectName:safeText(project.name,'Проект'),chatId:chat.id,chatTitle:safeText(chat.title,'Чат'),turnId:t.turnId,provider:t.provider,status:t.status,action:ACTION.has(t.action)?t.action:ACTION.has(t.status)?t.status:null,startedAt:date(t.startedAt),updatedAt:date(t.updatedAt),providerStarted:t.started===true})
  }
- return {known:true,rows:rows.slice(0,4)}
+ return {known:true,rows:rows.slice(0,8)}
 }
 function openTarget(db,items,lightJob,input){
  if(!input||typeof input.projectId!=='string'||typeof input.chatId!=='string'||typeof input.turnId!=='string')return null

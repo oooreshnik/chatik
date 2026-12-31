@@ -29,7 +29,7 @@ const change=(label,value)=>{const n=control(label);assert(n);n.value=value;n.on
 const setup=(p,project,chat,prompt)=>{change('Профиль',p);change('Проект',project);change('Чат',chat);change('Действие','start');const n=control('Текст поручения');n.value=prompt;n.oninput();assert(!button('+ Подготовить поручение').disabled);button('+ Подготовить поручение').onclick()}
 controller.activate();await wait()
 check(all(host).filter(n=>cls(n,'ccd-profile-card')).length===4,'exact roster')
-check(host.textContent.includes('Голосовое окно доступно')&&!button('◉  Голосовой Чатик').disabled,'single voice action available state visible');voiceReady=false;await controller.refresh(true);check(host.textContent.includes('Голосовое окно сейчас недоступно')&&button('◉  Голосовой Чатик').disabled,'disabled voice capability visible not tooltip only');voiceReady=true;await controller.refresh(true)
+check(host.textContent.includes('Голосовое окно доступно')&&!button('◉  Windsurf').disabled,'single voice action available state visible');voiceReady=false;await controller.refresh(true);check(host.textContent.includes('Голосовое окно сейчас недоступно')&&button('◉  Windsurf').disabled,'disabled voice capability visible not tooltip only');voiceReady=true;await controller.refresh(true)
 check(card('primary').textContent.includes('75%'),'real quota')
 check(card('p1').textContent.includes('Остаток квоты: Неизвестно'),'unknown quota explicit')
 check(card('p1').dataset.status==='idle','available receiver status')

@@ -5,10 +5,10 @@ import {exportXlsx,importXlsx} from './sheets-xlsx.mjs'
 const node=(tag,text='',cls='')=>{
  const n=document.createElement(tag);n.className=cls;n.textContent=text;return n
 }
-export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
+export function mountOffice({host,scope,leave,insert,reply,notify,decide,call}){
  const books=new Map(),panel=node('section','','of-panel')
  panel.id='officeSheet';panel.hidden=true;panel.setAttribute('aria-label','Чатик Офис · Таблицы');host.append(panel)
- let active=null,key='',values={},loading=false
+ let active=null,key='',values={},loading=false,opening=0
  const valid=()=>active&&key===scope()&&!panel.hidden
  const sheet=()=>active.book.sheets[active.index]
  const refs=()=>range(active.first,active.last)
@@ -25,6 +25,36 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
   status.textContent=text;status.dataset.warning=String(warning)
  }
  status.setAttribute('role','status')
+ const saved=node('small','','of-saved')
+ saved.setAttribute('role','status')
+ function saveState(owner){
+  if(active!==owner||!valid())return
+  saved.textContent=owner.error?'Не сохранено':owner.saving?'Сохранение…':owner.version?'Сохранено':'Новая книга'
+  saved.title=owner.error||'Автосохранение в этом профиле'
+  saved.dataset.error=String(!!owner.error)
+  retry.hidden=!owner.error
+ }
+ // Keep a single write in flight. Edits made during IPC become one newer
+ // snapshot and always use the acknowledged version of this same book.
+ async function persist(owner){
+  owner.pending={sheets:owner.book.sheets,history:owner.book.history}
+  if(owner.saving)return
+  owner.saving=true;owner.error='';saveState(owner)
+  try{
+   while(owner.pending&&books.get(owner.key)===owner){
+    const {sheets,history}=owner.pending
+    owner.pending=null
+    const result=await call('office:save',{...owner.args,version:owner.version,sheets,history})
+    owner.version=result.version
+   }
+  }catch(e){
+   owner.error=String(e.message).replace(/^.*?Error: /,'')
+   if(active===owner)notice(owner.error,true)
+   else if(books.get(owner.key)===owner)notify('Таблица не сохранена. Откройте её в исходном чате и экспортируйте копию.')
+  }finally{owner.saving=false;saveState(owner)}
+ }
+ const retry=button('Повторить',()=>persist(active))
+ retry.hidden=true
  header.append(node('b','Чатик Офис'),chip,button('В чат',leave))
  const picker=node('input');picker.type='file';picker.accept='.xlsx';picker.hidden=true
  picker.onchange=async()=>{
@@ -38,7 +68,7 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
    if(!valid()||owner!==active)return
    if(!await decide('Открыть книгу вместо текущей?','Сначала экспортируйте нужные правки. Поддерживаются текст, числа, жирный шрифт и простые формулы. Другое оформление не переносится.','Открыть','replace'))return
    if(!valid()||owner!==active)return
-   active.book=next;selectSheet(0);notice('Открыта копия. Исходный файл не изменён.')
+   active.book=next;selectSheet(0);persist(active);notice('Открыта копия. Исходный файл не изменён.')
   }catch(e){if(valid()&&active===owner)notice('Импорт не выполнен. '+e.message,true)}
   finally{loading=false}
  }
@@ -51,7 +81,7 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
  const undo=button('Отменить',()=>history('undo')),redo=button('Вернуть',()=>history('redo'))
  function history(action){
   active.book[action]();active.index=Math.min(active.index,active.book.sheets.length-1)
-  paint();notice(action==='undo'?'Изменение отменено':'Изменение возвращено')
+  paint();persist(active);notice(action==='undo'?'Изменение отменено':'Изменение возвращено')
  }
  const example=button('Пример',()=>{
   const data=[['Статья','План','Факт'],['Дизайн','12000','9900'],['Разработка','34000','36000'],['Тесты','7500','6800'],['Всего','=SUM(B2:B4)','=SUM(C2:C4)']]
@@ -63,7 +93,7 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
   }))
   edit(ops);select('B2','C4');notice('Измените значение в C2. Итог в C5 пересчитается.')
  })
- filebar.append(button('Открыть XLSX',()=>picker.click()),button('Экспорт XLSX',download,'of-export'),example,undo,redo,picker)
+ filebar.append(button('Открыть XLSX',()=>picker.click()),button('Экспорт XLSX',download,'of-export'),example,undo,redo,picker,saved,retry)
  const bold=button('Жирный',()=>edit(refs().map(ref=>({type:'bold',ref,value:!sheet().cells[active.first]?.bold}))))
  const graph=button('Диаграмма',()=>{active.chart=!active.chart;updateSelection()})
  function ask(){
@@ -83,7 +113,7 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
   const summary=batch.ops.map(o=>o.ref+'   '+(s.cells[o.ref]?.raw||'∅')+' → '+(o.value||'∅')).join('\n')
   if(!await decide('Применить изменения · '+batch.ops.length+'?',summary,'Применить','replace'))return
   if(!valid()||active!==owner||b!==active.book||s!==sheet()||ids.join()!==refs().join())return
-  b.apply(batch);paint();notice('Применено изменений: '+batch.ops.length)
+  b.apply(batch);paint();persist(active);notice('Применено изменений: '+batch.ops.length)
  }
  tools.append(bold,graph,button('Спросить у Чатика',ask,'of-ask'),button('Проверить ответ',review))
  formula.type='text';formula.maxLength=500;formula.placeholder='Значение или =SUM(B2:B4)'
@@ -145,19 +175,19 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
   const add=button('+ Лист',()=>{
    let n=b.sheets.length+1
    while(b.sheets.some(item=>item.name==='Лист '+n))n++
-   b.edit([{type:'addSheet',name:'Лист '+n}]);selectSheet(b.sheets.length-1)
+   b.edit([{type:'addSheet',name:'Лист '+n}]);selectSheet(b.sheets.length-1);persist(active)
   })
   add.disabled=b.sheets.length>=6;tabs.append(add)
   updateSelection()
  }
  function selectSheet(i){
   active.index=i;active.chart=false;active.first=active.last='A1';paint();grid.scrollTo(0,0)
-  notice('В памяти чата до закрытия приложения. Сохраните через экспорт.')
+  notice('Выбран лист «'+sheet().name+'».')
  }
  function edit(ops){
   if(!valid()||loading)return
   active.book.edit(ops.map(o=>({...o,sheet:sheet().name})))
-  paint();notice('Версия '+active.book.revision+' · в памяти чата. Для сохранения экспортируйте XLSX.')
+  paint();persist(active);notice('Версия '+active.book.revision+' · '+sheet().name)
  }
  function commit(){
   if(!valid()||loading)return false
@@ -194,18 +224,33 @@ export function mountOffice({host,scope,leave,insert,reply,notify,decide}){
   }catch(err){notice(err.message,true)}
  }
  function close(){
+  opening++
   if(!active)return
   host.classList.remove('office-open');panel.hidden=true
   active=null;key='';formula.value='';tabs.replaceChildren();chart.replaceChildren();status.textContent=''
   for(const cell of cells.values()){cell.textContent='';cell.title=''}
   values={}
  }
- function open(){
-  key=scope()
-  if(!key)return
-  if(!books.has(key))books.set(key,{book:workbook(),index:0,first:'A1',last:'A1'})
-  active=books.get(key);host.classList.add('office-open');panel.hidden=false;paint()
-  notice('В памяти чата до закрытия приложения. Сохраните через экспорт.')
+ async function open(){
+  const requested=scope()
+  if(!requested)return
+  if(active&&requested!==key)close()
+  const token=++opening
+  if(!books.has(requested)){
+   const args=JSON.parse(requested)
+   try{
+    const record=await call('office:read',args)
+    if(token!==opening||scope()!==requested)return
+    const book=workbook(record.sheets??undefined,record.history)
+    books.set(requested,{key:requested,args,book,version:record.version,index:0,first:'A1',last:'A1'})
+   }catch(e){
+    if(token===opening&&scope()===requested){leave();notify('Не удалось открыть таблицу. '+e.message)}
+    return
+   }
+  }
+  key=requested;active=books.get(key);host.classList.add('office-open');panel.hidden=false;paint()
+  saveState(active)
+  notice(active.error||(active.version?'Книга восстановлена из этого чата.':'Изменения сохраняются в этом чате автоматически.'),!!active.error)
   cells.get(active.last).focus({preventScroll:true})
  }
  return {open,close,sync(){if(active&&!valid())close()},clear(){close();books.clear()}}

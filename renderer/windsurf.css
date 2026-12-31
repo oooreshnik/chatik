@@ -1,0 +1,99 @@
+body.managed #windOpen{display:none!important}
+dialog.wind[open]{
+ --w-fg:#f1fbff;--w-sub:#b1ccdb;--w-edge:#355265;--w-a:#60edcc;
+ color-scheme:dark;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+ position:fixed;inset:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;
+ background:radial-gradient(ellipse at 50% 70%,#1d5366 0%,transparent 66%),linear-gradient(180deg,#071525,#0d3046 70%,#081e2f);
+ color:var(--w-fg);border:none;border-radius:0;padding:0;overflow:hidden;font:500 14px/1.45 'Inter Variable','Segoe UI',sans-serif;
+}
+.wind *{box-sizing:border-box;min-width:0}
+.wind [hidden]{display:none!important}
+.wind :is(h2,h3,p){margin:0;overflow-wrap:anywhere}
+.wind small,.wind p,.wind label{font-size:13px;color:var(--w-sub);white-space:normal}
+.wind button,.wind :is(input,textarea,select){font:inherit;color:var(--w-fg);border:1px solid var(--w-edge);background:#102e41;border-radius:12px;padding:9px 13px;min-height:38px;white-space:normal;height:auto;line-height:1.35}
+.wind button{cursor:pointer;display:inline-flex;justify-content:center;align-items:center;font-weight:650;gap:7px;overflow-wrap:anywhere}
+.wind button:enabled:hover{background:#1d4656;border-color:var(--w-a)}
+.wind button:disabled{opacity:.55;cursor:default}
+.wind :is(button,input,textarea,select):focus-visible{outline:2px solid var(--w-a)!important;outline-offset:2px;box-shadow:none!important}
+.wind button:is(.wind-send,.wind-primary){background:var(--w-a);color:#082735;border:0}
+.wind button:is(.wind-send,.wind-primary):hover:enabled{background:#9df6dc}
+.wind .wind-stop{border-color:#b7656d;color:#ffbbb1}
+.wind-top,.wind-row,.wind-tools,.wind-voice,.wind-compose,.wind-drawer>div{display:flex;align-items:center;gap:10px}
+.wind-top{padding:14px clamp(14px,3vw,56px);background:#081a29aa;border-bottom:1px solid #afdfef22}
+.wind-top strong{font-weight:770;font-size:21px;letter-spacing:-.7px}
+.wind .wind-exit{width:38px;padding:0;border-radius:50%}
+.wind-project{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--w-sub)}
+.wind-sky{position:relative;display:flex;flex-direction:column;isolation:isolate;overflow:hidden;align-items:center}
+.wind-sky:before,.wind-sky:after{content:'';position:absolute;z-index:-1;pointer-events:none}
+.wind-sky:before{inset:0;background:radial-gradient(#9ce4f579 1px,transparent 1.2px) 8px 19px/113px 97px,radial-gradient(#cffcfe42 1px,transparent 1.4px) 31px 74px/149px 133px;mask-image:linear-gradient(black,transparent)}
+.wind-sky:after{inset:0 -4% -4%;background:radial-gradient(ellipse 20% 25% at 2% 83%,#426b83 45%,transparent 47%),radial-gradient(ellipse 27% 44% at 13% 100%,#28516a 47%,transparent 48%),radial-gradient(ellipse 29% 56% at 97% 98%,#38637b 48%,transparent 49%),radial-gradient(ellipse 25% 35% at 81% 101%,#2d5a74 47%,transparent 48%),linear-gradient(0deg,#30576c,transparent 40%);opacity:.66;filter:blur(4px)}
+.wind-captain{display:flex;align-items:center;gap:clamp(12px,2vw,32px);width:min(920px,94%);justify-content:center;flex:none;padding:10px 0}
+.wind-captain>div+div{max-width:620px}
+.wind-captain small{color:var(--w-a);font-weight:730;font-size:11px;letter-spacing:1.6px}
+.wind-captain h2{color:var(--w-fg);font-size:clamp(18px,2vw,31px);letter-spacing:-.6px;max-height:3em;overflow:auto;line-height:1.3;margin:6px 0}
+.wind-sky:has(.wind-grid:empty) .wind-captain{margin:auto;flex-direction:column;text-align:center}
+.wind .mc-card-icon.mc-hero-art{display:block;width:clamp(78px,13vh,135px);height:auto;aspect-ratio:1;border:0;background:none;pointer-events:none}
+.wind .wind-main-art .mc-card-icon{width:clamp(92px,17vh,180px)}
+.wind-sky:has(.wind-grid:empty) .wind-main-art .mc-card-icon{width:clamp(112px,33vh,290px)}
+.wind-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:14px;align-content:safe center;justify-items:center;min-height:0;overflow:auto;padding:8px 3% 18px;width:min(1140px,100%);flex:1}
+.wind-grid:empty{display:none}
+.wind button.wind-actor{padding:4px;display:flex;flex-direction:column;align-items:center;align-self:start;gap:0;max-width:330px;width:100%;background:none;border:none}
+.wind button.wind-actor:hover:enabled{background:none}
+.wind-info{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;gap:5px 9px;padding:13px 15px;border-radius:18px;border:1px solid #6396ad75;background:#0a2335f2;box-shadow:0 10px 22px #03142630;overflow-wrap:anywhere}
+.wind-info :is(strong,small,.wind-task){grid-column:1/-1}
+.wind-info small{font-weight:500}
+.wind-actor:hover .wind-info{border-color:var(--w-a)}
+.wind-info b,.wind-info time{font-size:12px;color:var(--w-a)}
+.wind-info time{font-variant-numeric:tabular-nums}
+.wind-task{font-weight:500;line-height:1.4}
+.wind button.wind-actor .wind-info>*,.wind button.wind-list{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;max-height:none}
+.wind button.wind-actor .wind-info{white-space:normal;overflow:visible}
+.wind .mc-card-icon.mc-hero-art{flex:none}
+.wind-actor:is([data-state=failed],[data-state=blocked],[data-state=unknown],[data-state=cancelled]) b{color:#ffb7a3}
+.wind-actor[data-state=queued] b{color:var(--w-sub)}
+.wind-actor[data-state=succeeded] .wind-info{border-color:#4ac6a0;background:#0c3841}
+.wind-foot{position:relative;width:min(880px,96%);margin:auto;padding:4px 10px 16px}
+.wind-compose{border-radius:20px;padding:9px;background:#081d2c;border:1px solid #46667a;box-shadow:0 18px 48px #03132070;align-items:center}
+.wind-compose textarea{resize:none;flex:1;padding:8px;background:transparent;border:0;min-height:54px}
+.wind-compose textarea::placeholder{color:#96b5c8}
+.wind-tools{flex-wrap:wrap;justify-content:center;margin-bottom:6px}
+.wind-tip,.wind-limits{display:block;text-align:center;font-size:12px;color:var(--w-sub);margin-top:7px;overflow-wrap:anywhere}
+.wind-tip:not(:empty){padding:6px;color:#ffe4ae;max-height:4.5em;overflow:auto}
+.wind-voice{justify-content:center}
+.wind-drawer{position:absolute;inset:0 0 0 auto;width:min(100%,470px);background:#0b2132;color:var(--w-fg);border-left:1px solid var(--w-edge);box-shadow:-15px 0 50px #00101e72;display:flex;flex-direction:column}
+.wind-drawer>div{justify-content:space-between;padding:18px;border-bottom:1px solid var(--w-edge)}
+.wind-drawer section{overflow:auto;display:flex;flex-direction:column;gap:14px;padding:18px}
+.wind-drawer section>*{flex:none}
+.wind-drawer fieldset{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid var(--w-edge);border-radius:15px;padding:14px}
+.wind-drawer label{display:grid;gap:5px}
+.wind-drawer label:has(input[type=checkbox]){display:flex;align-items:center;gap:14px}
+.wind-drawer input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--w-a)}
+.wind-drawer fieldset small{align-self:center}
+.wind-drawer select{width:100%;background-color:#102e41}
+.wind-drawer textarea{width:100%;min-height:84px}
+.wind-drawer .wind-event{border-top:1px solid var(--w-edge);padding-top:9px}
+.wind-drawer .wind-error{color:#ffb7a3}
+@media(min-width:900px){.wind-grid:is([data-count="3"],[data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){
+ .wind-top{padding:10px;gap:6px}.wind-top strong{font-size:17px;margin-right:auto}.wind-project{display:none}
+ .wind-top button,.wind-tools button,.wind-row button,.wind-compose button{font-size:12px;padding:8px}
+ .wind-captain{gap:7px}.wind-captain p{font-size:12px}.wind-captain small{letter-spacing:.5px}
+ .wind-captain h2{max-height:2.6em}
+ .wind .wind-main-art .mc-card-icon{width:82px}
+ .wind-grid{grid-template-columns:minmax(0,1fr);align-content:start;gap:4px}
+ .wind button.wind-actor{flex-direction:row-reverse;max-width:100%}.wind-info{padding:10px;flex:1}
+ .wind-actor .mc-card-icon.mc-hero-art{width:72px}
+ .wind-foot{padding:4px 2px 8px}.wind-compose{gap:5px;padding:6px}.wind-compose textarea{font-size:13px;padding:4px}
+ .wind-drawer section{padding:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .wind:not(.wind-hidden) .wind-actor:is([data-state=running],[data-state=reviewing]) .mc-card-icon{animation:wind-enter .32s ease-out,wind-float 4s ease-in-out .32s infinite alternate}
+ .wind:not(.wind-hidden) .wind-actor[data-state=succeeded] .mc-card-icon{animation:wind-land .6s ease-in forwards}
+ .wind:not(.wind-hidden) .wind-actor[data-state=starting] .mc-card-icon{animation:wind-enter .36s ease-out}
+ .wind:not(.wind-hidden) .wind-actor[data-state=succeeded] .wind-info{animation:wind-return .4s ease}
+}
+@keyframes wind-float{to{transform:translateY(7px)}}
+@keyframes wind-land{to{opacity:0;transform:translateY(-12px) scale(.6)}}
+@media(prefers-reduced-motion:reduce){.wind-actor[data-state=succeeded] .mc-card-icon{display:none}}
+@keyframes wind-enter{from{transform:translateY(25px) scale(.8);opacity:0}}
+@keyframes wind-return{50%{transform:translateY(-5px);border-color:#cdffef}}

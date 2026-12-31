@@ -23,10 +23,25 @@ export function createProOnboarding(api){
   const q=s=>dialog.querySelector(s),name=q('#pw-name'),routes=q('#pw-routes'),confirm=q('#pw-confirm'),next=q('#pw-next'),back=q('#pw-back'),verify=q('#pw-verify'),msg=q('.pw-message'),info=q('#pw-check-info'),title=q('#pw-check-title'),indicator=q('#pw-indicator')
   name.value=status.creation?'':status.name||'Основной'
   if(status.creation){q('.pw-head h2').textContent='Создать рабочий профиль';q('.pw-head p').textContent='Настройка нового профиля. Текущий профиль останется без изменений.';q('[data-pw-step="3"] p').textContent='Для второго профиля нужен отдельный прокси Pro. Проверим назначенный сервером регион и разные внешние IP профилей.';q('#pw-route-options').hidden=false;q('#pw-route-options').textContent='Сейчас сервер предоставляет назначенный доступный маршрут. Выбор другого региона возможен только при подтверждённых сервером вариантах; существующий профиль не меняется.';q('.pw-confirm span').textContent='Подтверждаю создание отдельного рабочего профиля с этим именем, образом и проверенным маршрутом.'}
+  if(status.regionAdvisory){
+   q('[data-pw-step="3"] p').textContent=(status.creation?'Для профиля нужен отдельный прокси с другим внешним IP. ':'')+'На следующем шаге связь проверится автоматически. Разница стран не мешает входу.'
+   q('.pw-check').setAttribute('role','status')
+   q('#pw-verify').textContent='Проверить ещё раз'
+   q('.pw-confirm span').textContent='Подтверждаю создание профиля с этим именем и назначенным маршрутом.'
+  }
+  const manual=status.manualSelection===true
+  if(manual){
+   q('[data-pw-step="3"] h3').textContent='Выберите прокси'
+   q('[data-pw-step="3"] p').textContent='Сервер показывает доступные маршруты. На следующем шаге проверим связь и сравним внешние IP обоих профилей.'
+   q('.pw-check').setAttribute('role','status')
+   q('#pw-route-options').textContent='Можно вернуться и изменить выбор до подтверждения. Прямой выход заблокирован.'
+   routes.setAttribute('role','radiogroup')
+   routes.setAttribute('aria-label','Разрешённые прокси')
+  }
   const appearance=mountProfileAppearance(q('[data-pw-step="1"]'),{identity:status.identity??null}),checkNodes={indicator,title,info}
   const providers=mountProviderOnboarding(q('[data-pw-step="1"]'),q('#pw-environment'),{environment:status.environment,desired:status.desiredProvider,onChange:()=>{confirm.checked=false;update()},refresh:async()=>{const r=await api('status',{});return r?.required===true?r.environment:null}})
   const available=s=>Array.isArray(s?.assigned)?s.assigned.filter(x=>x?.status==='assigned'&&typeof x.id==='string'&&typeof x.region==='string'):[]
-  let assigned=available(status)
+  let assigned=available(status),candidates=[],choice='',recovering=false
   let committing=false,selected=assigned[0]?.id||'',step=1,proof=null,busy=false,closed=false,resolveDone,routeHealth=status.routeHealth,observation=status.connection||{status:'unknown'}
   const initialProof={...status.connection,...status.proof};if(canCompleteConnection(initialProof,assigned[0]?.country))proof=initialProof
   const done=new Promise(resolve=>resolveDone=resolve)
@@ -42,8 +57,10 @@ export function createProOnboarding(api){
    for(const node of dialog.querySelectorAll('[data-pw-step]'))node.hidden=Number(node.dataset.pwStep)!==step
    for(const node of dialog.querySelectorAll('[data-pw-progress]')){const n=Number(node.dataset.pwProgress);node.classList.toggle('current',n===step);node.classList.toggle('done',n<step);node.setAttribute('aria-current',n===step?'step':'false')}
    back.hidden=step===1;back.disabled=busy;q('.pw-close').disabled=committing;q('#pw-cancel').disabled=committing
-   next.textContent=step===4?'Создать профиль':'Продолжить'
-   next.disabled=busy||(step===1&&(!validName()||!providers.value()))||(step===3&&!selected)||(step===4&&(!proofReady()||!confirm.checked))
+   next.textContent=step===4?'Создать профиль':step===3&&manual?'Проверить связь':'Продолжить'
+   for(const input of routes.querySelectorAll('input'))input.disabled=busy
+   retry.disabled=busy
+   next.disabled=busy||(step===1&&(!validName()||!providers.value()))||(step===3&&!(manual&&!recovering?choice:selected))||(step===4&&(!proofReady()||!confirm.checked))
    verify.disabled=busy||!selected
    verify.textContent=observation.status==='unknown'?'Проверить связь':'Повторить проверку'
    q('#pw-support').hidden=!['unavailable','region-mismatch','expired','connected-region-unconfirmed'].includes(observation.status)
@@ -51,12 +68,39 @@ export function createProOnboarding(api){
    confirm.disabled=busy||!proofReady()
    if(!proofReady()&&proof){proof=null;confirm.checked=false;paintCheck({status:'expired'})}
    paintFacts()
-   q('#pw-summary').textContent=name.value.trim()+' / '+({codex:'Codex',claude:'Claude Code',antigravity:'Antigravity (\u0436\u0435\u043b\u0430\u0435\u043c\u044b\u0439, \u0432 \u043f\u043b\u0430\u043d\u0430\u0445)'}[providers.value()]||'')+' · '+(assigned.find(x=>x.id===selected)?countryPresentation(assigned.find(x=>x.id===selected).country,assigned.find(x=>x.id===selected).region).name:'Регион недоступен')
+   const chosen=candidates.find(x=>x.id===choice)
+   q('#pw-summary').textContent=name.value.trim()+' / '+({codex:'Codex',claude:'Claude Code',antigravity:'Antigravity (\u0436\u0435\u043b\u0430\u0435\u043c\u044b\u0439, \u0432 \u043f\u043b\u0430\u043d\u0430\u0445)'}[providers.value()]||'')+' · '+(chosen?chosen.name+' · ':'')+(assigned.find(x=>x.id===selected)?countryPresentation(assigned.find(x=>x.id===selected).country,assigned.find(x=>x.id===selected).region).name:'Регион недоступен')
   }
   const retry=q('#pw-retry')
   function paintRoutes(problem){
    routes.replaceChildren()
    retry.hidden=!status.creation;retry.textContent='Повторить проверку назначения'
+   if(manual){
+    retry.textContent=recovering?'Повторить восстановление':'Обновить список'
+    q('#pw-route-options').textContent=recovering?'Восстанавливаем незавершённое назначение. Ещё раз проверьте соединение и подтвердите создание.':'Можно вернуться и изменить выбор до подтверждения. Прямой выход заблокирован.'
+    if(!recovering){
+     for(const item of candidates){
+      const label=document.createElement('label'),input=document.createElement('input')
+      label.className='pw-route pw-choice'
+      input.type='radio';input.name='pw-choice';input.value=item.id;input.checked=item.id===choice
+      const detail=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('small')
+      strong.textContent=item.name
+      small.textContent=countryPresentation(item.country).name+' · '+item.protocol.toUpperCase()
+      detail.append(strong,small)
+      label.append(input,regionFlag(item.country),detail)
+      routes.append(label)
+      input.onchange=()=>{
+       choice=item.id;proof=null;selected='';assigned=[];confirm.checked=false;tell();paintCheck({status:'unknown'});update()
+      }
+     }
+     if(!candidates.length){
+      const empty=document.createElement('div')
+      empty.className='pw-route pw-reserve';empty.textContent=problem||'Свободных прокси пока нет.'
+      routes.append(empty)
+     }
+     return
+    }
+   }
    for(const entry of assigned){
    const label=document.createElement('label');label.className='pw-route'
    const input=document.createElement('input');input.type='radio';input.name='pw-route';input.value=entry.id;input.checked=entry.id===selected
@@ -68,47 +112,79 @@ export function createProOnboarding(api){
   }
   if(!assigned.length){const unavailable=document.createElement('div');unavailable.className='pw-route pw-reserve';unavailable.textContent=problem||'Сервер не подтвердил доступный прокси. Повторите проверку или обратитесь к администратору.';routes.append(unavailable);const health=document.createElement('small');health.className='pw-provider-health';health.textContent='Статус провайдера: '+providerHealthPresentation(routeHealth).name;routes.append(health)}
   }
-  async function loadRoutes(){
+  async function loadRoutes(offer=false){
    if(closed||busy)return
    busy=true;proof=null;selected='';assigned=[];routeHealth=null;confirm.checked=false
-   retry.hidden=true;routes.textContent='Запрашиваем второй маршрут у сервера подписок…'
+   if(!offer){choice='';candidates=[]}
+   retry.hidden=true;routes.textContent=offer?'Запрашиваем выбранный маршрут…':manual?'Проверяем доступные прокси…':'Запрашиваем второй маршрут у сервера подписок…'
    paintCheck({status:'unknown'});tell();update()
    try{
-    const result=await api('routes',{})
+    const result=await (offer?api('select',{candidateId:choice}):api('routes',{}))
     if(closed)return
+    candidates=Array.isArray(result?.candidates)?result.candidates:[]
+    recovering=result?.recovering===true
+    if(offer&&result?.selectedCandidate!==choice){
+     choice='';tell(result?.routeError||'Маршрут не подтверждён. Обновите список.')
+     paintRoutes(result?.routeError);return
+    }
     assigned=available(result);routeHealth=result?.routeHealth;selected=assigned[0]?.id||'';paintRoutes(result?.routeError)
    }catch{if(!closed)paintRoutes('Не получилось проверить назначение. Повторите попытку или откройте мастер заново.')}
    finally{if(!closed){busy=false;update()}}
   }
-  retry.onclick=loadRoutes
+  retry.onclick=()=>loadRoutes()
   paintRoutes(status.routeError)
   function finish(ok){
    if(closed)return;closed=true;appearance.dispose();providers.dispose();clearInterval(timer);if(dialog.open)dialog.close();dialog.remove();dialog=null;resolveDone(ok)
   }
   q('.pw-close').onclick=q('#pw-cancel').onclick=()=>{if(!committing)finish(false)};dialog.addEventListener('cancel',e=>{e.preventDefault();if(!committing)finish(false)})
   name.oninput=()=>{confirm.checked=false;tell();update()};confirm.onchange=update
-  back.onclick=()=>{if(busy)return;step=Math.max(1,step-1);confirm.checked=false;tell();update()}
+  back.onclick=async()=>{
+   if(busy)return
+   step=Math.max(1,step-1);confirm.checked=false;tell();update()
+   if(step===3&&manual&&(!selected||recovering))await loadRoutes()
+   dialog?.scrollTo(0,0)
+  }
   verify.onclick=async()=>{
    if(busy||!selected)return
    busy=true;proof=null;confirm.checked=false;tell();paintCheck({status:'checking'});update()
    try{
     const result=await api('verify',{slotId:selected})
     if(closed)return
-    if(canCompleteConnection(result,selectedRoute()?.country)){proof=result;if(proofReady())paintCheck(result);else{proof=null;paintCheck({ok:false,status:'unavailable',message:'Статус провайдера не подтверждён. Повторите проверку назначения.'})}}
-    else paintCheck({...result,ok:false,status:result?.status==='region-mismatch'||result?.observedCountry&&result.observedCountry!==selectedRoute()?.country?'region-mismatch':'unavailable'})
+    if(result?.status==='expired'&&manual){
+     selected='';paintCheck(result);tell('Срок предложения истёк. Вернитесь к списку и выберите прокси заново.')
+    }else if(canCompleteConnection(result,selectedRoute()?.country)){proof=result;if(proofReady())paintCheck(result);else{proof=null;paintCheck({ok:false,status:'unavailable',message:'Статус провайдера не подтверждён. Повторите проверку назначения.'})}}
+    else paintCheck({...result,ok:false,status:result?.status==='region-mismatch'?'region-mismatch':'unavailable'})
    }catch{if(!closed)paintCheck({ok:false,status:'unavailable',message:'Проверка недоступна. Повторите её или обратитесь к администратору.'})}
    finally{if(!closed){busy=false;update()}}
   }
   next.onclick=async()=>{
    if(busy)return
-   if(step<4){if(step===1&&(!validName()||!providers.value())||step===3&&!selected)return;step++;tell();update();if(step===3&&status.creation)await loadRoutes();return}
+   if(step<4){
+    if(step===1&&(!validName()||!providers.value()))return
+    if(step===3&&manual&&!recovering){
+     if(!choice)return
+     await loadRoutes(true)
+     if(closed)return
+    }
+    if(step===3&&!selected)return
+    step++;tell();update();dialog.scrollTo(0,0)
+    if(step===3&&status.creation)await loadRoutes()
+    if(step===4&&(status.regionAdvisory||manual)&&!proofReady())await verify.onclick()
+    return
+   }
    if(!confirm.checked||!proofReady())return update()
    committing=true;busy=true;update();tell()
    try{const r=await api('complete',{slotId:selected,proofId:proof.proofId,name:name.value.trim(),identity:appearance.value(),provider:providers.value(),confirmed:true,acceptRegionWarning:selectedRoute()?.regionPolicy==='flexible'&&confirm.checked});if(closed)return;if(r?.ok!==true||r.required!==false)throw Error('Настройка не завершена. Повторите попытку.');finish(true)}
    catch(e){committing=false;if(!closed){
     proof=null;confirm.checked=false;paintCheck({ok:false,status:'unavailable',message:'Профиль не создан. Повторите проверку, отмените настройку или обратитесь к администратору.'})
     tell('Профиль не создан. Требуется новая проверка маршрута.')
-    try{const fresh=await api('status',{});if(!closed&&fresh?.required===true){routeHealth=fresh.routeHealth;paintCheck(fresh.connection?.ok===false?fresh.connection:{ok:false,status:'unavailable',message:'Проверка маршрута не подтверждена.'})}}catch{}
+    try{const fresh=await api('status',{});if(!closed&&fresh?.required===true){routeHealth=fresh.routeHealth
+     if(manual){
+      selected='';choice='';assigned=[];candidates=[];recovering=fresh.recovering===true
+      step=3;paintRoutes(fresh.routeError);tell(fresh.routeError||'Обновите список и повторите выбор.')
+      return
+     }
+     paintCheck(fresh.connection?.ok===false?fresh.connection:{ok:false,status:'unavailable',message:'Проверка маршрута не подтверждена.'})}}catch{}
    }}
    finally{if(!closed){busy=false;update()}}
   }

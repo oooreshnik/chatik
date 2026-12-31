@@ -70,6 +70,7 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
   let row
   try{row=persist(entry.scope,entry.row)}catch{return false}
   if(force)try{emit(entry.scope,{kind:'subagent:change',chatId:row.chatId,projectId:row.projectId,parentTurnId:row.parentTurnId,child:row})}catch{}
+  entry.onProgress?.({...row,usage:entry.usage})
   return true
  }
  function validIntent(input){
@@ -93,6 +94,10 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
   if(active.get(entry.row.id)!==entry||!alive(entry.scope)){try{entry.task?.stop()}catch{}return}
   if(!e||typeof e!=='object')return
   const r=entry.row
+  if(e.kind==='tokens'&&[e.input,e.output].every(n=>Number.isSafeInteger(n)&&n>=0)){
+   entry.usage={input:e.input,output:e.output}
+   entry.onProgress?.({id:r.id,status:r.status,usage:entry.usage})
+  }
   if(e.kind==='provider-turn'||e.kind==='text'||e.kind==='live-work'){
    if(!r.providerStarted){r.providerStarted=true;if(!r.stopRequested)update(entry,'running')}
   }
@@ -131,7 +136,7 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
    active.delete(entry.row.id);try{await cleanup?.()}catch{}
   }
  }
- async function start(input,{source='user',sourceRef=null}={}){
+ async function start(input,{source='user',sourceRef=null,guard,onProgress}={}){
   check(!closed,'Subagent service unavailable')
   check(['user','parent'].includes(source),'Invalid subagent source')
   const req=validIntent(input)
@@ -139,18 +144,25 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
   const scope=intentScope(req,source,sourceRef),reservation={scope};pending=reservation
   try{
    const accepted=await confirm(scope,req,source)
-   if(!accepted||pending!==reservation||closed)return {cancelled:true}
+   if(!accepted||pending!==reservation||closed||guard&&!guard())return {cancelled:true}
    const current=intentScope(req,source,sourceRef)
    check(sameScope(scope,current)&&alive(scope)&&active.size<maxActive,'Subagent scope changed')
    const id=uuid(),at=now(),row={id,chatId:scope.chatId,projectId:scope.projectId,parentTurnId:scope.parentTurnId||null,source,provider:'codex',access:'read',role:req.role,prompt:req.prompt,model:scope.model||'',effort:scope.effort||'',status:'queued',startedAt:at,updatedAt:at,providerStarted:false,terminalVerified:false,stopRequested:false,result:'',events:[]}
-   const entry={scope,row,task:null,terminal:null,lastSave:0}
+   const entry={scope,row,task:null,terminal:null,lastSave:0,onProgress}
    active.set(id,entry)
    if(!notify(entry)){active.delete(id);throw Error('Subagent could not be saved')}
-   void run(entry)
-   return {child:safeRecord(row)}
+   const done=run(entry)
+   // Never expose promises or provider controls across IPC.
+   return guard?{child:safeRecord(row),finished:done.then(()=>safeRecord(row))}:{child:safeRecord(row)}
   }finally{if(pending===reservation)pending=null}
  }
  function list(scope){check(validScope(scope)&&alive(scope),'Subagent scope unavailable');return publicList(scope)}
+ async function steer(scope,id,message){
+  const entry=active.get(id)
+  check(entry&&scopesEqual(scope,entry.scope)&&alive(scope)&&entry.row.status==='running'&&entry.task?.steer,'Уточнение недоступно.')
+  check(text(message,800),'Укажите уточнение до 800 символов.')
+  await entry.task.steer(message)
+ }
  function stop(scope,id){
   const e=active.get(id);check(e&&validScope(scope)&&alive(scope)&&scopesEqual(scope,e.scope),'Subagent already ended or scope changed')
   if(e.row.stopRequested)return safeRecord(e.row)
@@ -164,6 +176,6 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
  }
  function cancelPending(){pending=null}
  function stopAll(){cancelPending();for(const e of active.values()){e.row.stopRequested=true;update(e,'stopping');try{e.task?.stop()}catch{}}}
- return {start,list,stop,parentResult,stopAll,cancelPending,close(){closed=true;stopAll()},count:()=>active.size,items:()=>[...active.values()].map(e=>({scope:e.scope,row:safeRecord(e.row)})),pending:()=>!!pending}
+ return {start,list,stop,steer,parentResult,stopAll,cancelPending,close(){closed=true;stopAll()},count:()=>active.size,items:()=>[...active.values()].map(e=>({scope:e.scope,row:safeRecord(e.row)})),pending:()=>!!pending}
 }
 module.exports={ROLES,MAX_ACTIVE,MAX_TEXT,MAX_EVENTS,records,updateRecord,pruneHistory,recoverHistory,createSubagentHarness}

@@ -23,16 +23,18 @@ function statusOf(e){
 function rootsOverlap(a,b){const x=path.resolve(a),y=path.resolve(b),rel=(f,t)=>{const r=path.relative(f,t);return r===''||(!path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep))};return rel(x,y)||rel(y,x)}
 function createChatActivity(emit,max=3){
  const active=new Map(),byChat=new Map()
- const scope=r=>({chatId:r.chatId,turnId:r.turnId,root:r.root,provider:r.provider,label:r.label})
+ const scope=r=>({...r.context,provider:r.provider,label:r.label})
  const event=(r,phase,status)=>emit({kind:'agent-work',phase,...scope(r),status})
- function begin({chatId,turnId,root,write,provider,label,control,branch=false}){
+ function begin({profileId,projectId,chatId,turnId,root,executionRoot=root,write,provider,label,control,branch=false}){
   if(typeof chatId!=='string'||!chatId||typeof root!=='string'||!root||active.has(turnId)||byChat.has(chatId))throw Error('Этот чат уже выполняет задачу.')
   if(active.size>=max)throw Error('Достигнут предел одновременных задач.')
   // A workspace checkpoint cannot identify concurrent writes. A read and
   // a write in the same folder can also observe inconsistent files.
   // Git branch workers get their own folder before entering this registry.
-  if([...active.values()].some(t=>rootsOverlap(t.root,root)&&(write||t.write)))throw Error('В этой папке уже выполняется задача с правками. Можно открыть другой проект или дождаться завершения.')
-  const r={chatId,turnId,root,write:!!write,provider,label,control,branch,started:false,status:'preparing',action:'preparing',startedAt:Date.now(),updatedAt:Date.now()}
+  if([...active.values()].some(t=>rootsOverlap(t.executionRoot,executionRoot)&&(write||t.write)))throw Error('Рабочая папка занята. Повторите отправку, чтобы выбрать отдельную ветку или очередь.')
+  const r={write:!!write,provider,label,control,branch,started:false,status:'preparing',action:'preparing',startedAt:Date.now(),updatedAt:Date.now()}
+  const context=Object.freeze({profileId,projectId,chatId,turnId,root,executionRoot})
+  for(const [key,value] of Object.entries({...context,context}))Object.defineProperty(r,key,{value,enumerable:true})
   active.set(turnId,r);byChat.set(chatId,turnId)
   return r
  }

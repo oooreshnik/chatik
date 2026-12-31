@@ -69,7 +69,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  }
  function status(){
   if(!file)return
-  if(binary(file)){$('cursorPos').textContent='';$('fileMeta').textContent=file.kind==='image'?'Локальное изображение':'Локальное видео MP4';$('toChat').textContent='В чат';return}
+  if(binary(file)){$('cursorPos').textContent='';$('fileMeta').textContent=file.kind==='image'?'Локальное изображение':'Локальное видео';$('toChat').textContent='В чат';return}
   const head=file.state.selection.main.head,line=file.state.doc.lineAt(head)
   $('cursorPos').textContent='Стр '+line.number+'  ·  Стл '+(head-line.from+1)
   $('fileMeta').textContent=file.label+'   ·   UTF-8   ·   '+file.eol.toUpperCase()
@@ -133,7 +133,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   const p=projects.get(root());if(p)p.current=file
  }
  function project(){
-  ++request;++revision
+  ++request;++revision;siteTrust.clear();resetFrame()
   if(!projects.has(root()))projects.set(root(),{tabs:[],current:null})
   const p=projects.get(root())
   file=null;tabs=p.tabs;previewPath='';pendingHistory=null;panel='edit';previewGuard=defaultPreviewGuard;syncPreviewNavigation('')
@@ -142,6 +142,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  function activate(next,focus=true,line=0,display,still=focus?defaultPreviewGuard:previewGuard){
   const html=next&&/\.html?$/i.test(next.rel),video=binary(next)
   ++request
+  if(next!==file&&(siteToken||mediaToken))resetFrame()
   remember()
   file=next
   projects.get(root()).current=next
@@ -183,10 +184,10 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   if(existing&&!verifiedHash){activate(existing,true,line,display,still);return true}
   if(verifiedHash&&existing&&dirty(existing))return false
   if(!existing&&tabs.length>=20){notify('Закройте одну из 20 вкладок');return false}
-  if(/\.(?:mp4|png|jpe?g|gif|webp)$/i.test(rel)){
-   const video=/\.mp4$/i.test(rel),valid=video?localPreviewAddress(rel,project):rel
+  if(/\.(?:mp4|webm|png|jpe?g|gif|webp)$/i.test(rel)){
+   const video=/\.(?:mp4|webm)$/i.test(rel),valid=video?localPreviewAddress(rel,project):rel
    if(!valid||!still())return false
-   const f={rel:valid,kind:video?'video':'image',label:video?'MP4':'Изображение',scroll:0};tabs.push(f);activate(f,true,0,display,still);return true
+   const f={rel:valid,kind:video?'video':'image',label:video?valid.split('.').pop().toUpperCase():'Изображение',scroll:0};tabs.push(f);activate(f,true,0,display,still);return true
   }
   try{
    const data=await call('read',{rel})
@@ -240,19 +241,35 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   if(mediaToken){const token=mediaToken;mediaToken='';call('media:close',{token}).catch(()=>{})}
   videoPlayer.pause();videoPlayer.removeAttribute('src');videoPlayer.load();videoPlayer.hidden=true;frame.hidden=false
  }
- videoPlayer.addEventListener('error',()=>{if(mediaToken)previewStatus('Видео не удалось воспроизвести','Проверьте MP4 и кодек H.264/AAC')})
+ videoPlayer.addEventListener('error',()=>{if(mediaToken)previewStatus('Видео не удалось воспроизвести','Проверьте путь и кодек MP4 (H.264/AAC) или WebM (VP8/Opus)')})
+ const siteTrust=new Map()
+ let siteToken='',externalURL='',siteTimer
+ async function openExternalSite(url){
+  if(!url)return
+  try{await call('site:external',{root:root(),url})}catch{notify('Не удалось открыть HTTPS-адрес. Проверьте ссылку и системный браузер.')}
+ }
+ $('previewExternal').onclick=()=>openExternalSite(externalURL)
+ $('previewSite').onclick=()=>{
+  if(!source?.valid()||!lastPreviewKey)return
+  const requestSite=!siteToken
+  if(siteToken){
+   siteTrust.set(lastPreviewKey,false);previewTrust.set(lastPreviewKey,false)
+   resetFrame()
+  }else siteTrust.delete(lastPreviewKey)
+  preview(0,previewGuard,requestSite)
+ }
  const previewTrust=new Map(),previewHistories=new Map();let pendingPreview=null,lastPreviewKey='',pendingHistory=null,previewLogs=[]
  const currentPreviewHistory=()=>{const r=root();if(!previewHistories.has(r))previewHistories.set(r,localPreviewHistory());return previewHistories.get(r)}
  function syncPreviewNavigation(entry=previewPath){
   const h=currentPreviewHistory(),address=$('previewAddress'),old=address.dataset.path
   address.dataset.path=entry||''
   if(document.activeElement!==address||old!==entry)address.value=entry||''
-  address.title=entry?local(root()).replace(/\/$/,'')+'/'+entry:'Только HTML или MP4 внутри проекта'
+  address.title=entry?local(root()).replace(/\/$/,'')+'/'+entry:'HTML, MP4 или WebM в проекте. HTTPS откроется в браузере с подтверждением'
   $('previewBack').disabled=!!pendingHistory||!h.peek(-1);$('previewForward').disabled=!!pendingHistory||!h.peek(1)
  }
  function recordPreviewNavigation(entry){
   const h=currentPreviewHistory()
-  if(/\.(?:html?|mp4)$/i.test(entry)){
+  if(/\.(?:html?|mp4|webm)$/i.test(entry)){
    if(pendingHistory?.root===root()&&pendingHistory.path===entry)h.commit(pendingHistory);else h.record(entry)
    pendingHistory=null
   }
@@ -261,8 +278,12 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  async function navigatePreview(step=0){
   if(pendingHistory)return
   const here=root(),dest=step?currentPreviewHistory().peek(step):null
+  if(!step&&/^https:\/\//i.test($('previewAddress').value.trim())){
+   const url=$('previewAddress').value.trim();$('previewAddress').value=previewPath
+   return openExternalSite(url)
+  }
   const rel=step?dest?.path:localPreviewAddress($('previewAddress').value,here)
-  if(!rel){notify('Введите путь HTML или MP4 внутри текущего проекта');$('previewAddress').value=previewPath;return}
+  if(!rel){notify('Укажите путь HTML, MP4, WebM в проекте или HTTPS для браузера');$('previewAddress').value=previewPath;return}
   if(dest){pendingHistory={...dest,root:here};syncPreviewNavigation()}
   try{if(!await open(rel)||here!==root()){pendingHistory=null;syncPreviewNavigation()}}
   catch{pendingHistory=null;syncPreviewNavigation()}
@@ -299,19 +320,29 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  })
  function resetFrame(interactive=false){
   source=null;ask.hidePopover();ask.onclick=null
+  clearTimeout(siteTimer)
+  if(siteToken){const token=siteToken;siteToken='';call('site:close',{token}).catch(()=>{})}
+  $('previewSite').hidden=true;$('previewExternal').hidden=true;externalURL=''
   feedback?.clear();stopVideo();pendingPreview=null;resetPreviewLog(interactive)
   const next=frame.cloneNode(false)
   next.name='preview-'+crypto.randomUUID()
   next.removeAttribute('src');next.removeAttribute('srcdoc');next.setAttribute('sandbox',interactive?'allow-scripts':'');next.setAttribute('referrerpolicy','no-referrer')
   frame.replaceWith(next);frame=next;fitPage()
  }
- function previewStatus(text,warning=''){$('previewStatus').textContent=text+(warning?' · '+warning:'')}
+ function previewStatus(text,warning=''){$('previewStatus').title=$('previewStatus').textContent=text+(warning?' · '+warning:'')}
  window.addEventListener('message',e=>{
   if(e.source!==frame.contentWindow||!e.data||typeof e.data!=='object')return
   if(e.data.kind==='chatik-preview-ready'&&pendingPreview){const data=pendingPreview;pendingPreview=null;if(!data.allowed())return;frame.contentWindow.postMessage({kind:'chatik-preview-document',html:data.html},'*')}
   if(frame.getAttribute('sandbox')==='allow-scripts'){
    if(e.data.kind==='chatik-preview-error'){const msg=String(e.data.message||'Ошибка скрипта').slice(0,200);previewStatus('Интерактивно · сеть отключена',msg);addPreviewLog('error',msg)}
-   if(e.data.kind==='chatik-preview-console')addPreviewLog(e.data.level,e.data.message)
+   if(e.data.kind==='chatik-site-ready'&&siteToken){
+    clearTimeout(siteTimer)
+    previewStatus(externalURL?'Внешний плеер · откройте в браузере':'JS и медиа · без сети')
+   }
+   if(e.data.kind==='chatik-preview-console'){
+    addPreviewLog(e.data.level,e.data.message)
+    if(siteToken&&['warn','error'].includes(e.data.level)&&typeof e.data.message==='string')previewStatus(e.data.message.slice(0,200))
+   }
   }
  })
  $('previewRun').onclick=()=>{
@@ -383,13 +414,13 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   if(which==='split'||which==='preview'){
    $('focusPreview').title=which==='split'?'Развернуть превью':'Код и превью рядом'
    $('focusPreview').replaceChildren(icon(which==='split'?'Maximize2':'Columns2'))
-   if(/\.(html?|md|markdown|mp4|png|jpe?g|gif|webp)$/i.test(file.rel))previewPath=file.rel
+   if(/\.(html?|md|markdown|mp4|webm|png|jpe?g|gif|webp)$/i.test(file.rel))previewPath=file.rel
    else if(!previewPath||!/\.html?$/i.test(previewPath))previewPath='index.html'
    preview(0)
   }else{pendingHistory=null;resetFrame();$('previewRun').hidden=true}
   editor?.requestMeasure()
  }
- function preview(delay=230,still=previewGuard){
+ function preview(delay=230,still=previewGuard,requestSite=false){
   clearTimeout(timer)
   const seq=++revision,here=root(),entry=previewPath
   const scope=quote?.scope()
@@ -403,14 +434,14 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   timer=setTimeout(async()=>{
    if(!alive())return
    try{
-    if(/\.mp4$/i.test(entry)){
+    if(/\.(?:mp4|webm)$/i.test(entry)){
      resetFrame();frame.hidden=true;$('previewRun').hidden=true
      $('previewLabel').textContent=entry;recordPreviewNavigation(entry);previewStatus('Открываю локальное видео…')
      const data=await call('media:open',{root:here,rel:entry})
      if(!alive()){if(data?.token)call('media:close',{token:data.token}).catch(()=>{});return}
      if(!data||typeof data.token!=='string'||data.url!=='chatik-media://preview/'+data.token||!(/^[a-f0-9]{64}$/.test(data.token)))throw Error('Некорректный адрес видео')
      mediaToken=data.token;videoPlayer.hidden=false;videoPlayer.src=data.url;videoPlayer.load()
-     previewStatus('Локальное MP4 · сеть отключена');return
+     previewStatus('Локальное видео · сеть отключена');return
     }
     if(/\.(png|jpe?g|gif|webp)$/i.test(entry)){
      const image=await call('previewImage',{root:here,rel:entry})
@@ -429,6 +460,40 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
     // Inert template: discover scripts without running or fetching them in the app renderer.
     const template=document.createElement('template');template.innerHTML=html
     const discovered=/\.html?$/i.test(entry)?[...template.content.querySelectorAll('script')].filter(s=>!s.type||['text/javascript','application/javascript','module'].includes(s.type.toLowerCase())):[]
+    const isHTML=/\.html?$/i.test(entry)
+    const key=previewKey(here,entry);lastPreviewKey=key
+    const compatible=isHTML&&!!template.content.querySelector('video,audio,iframe,script[type="module"]')
+    const buttons=active=>{
+     $('previewSite').hidden=!isHTML
+     $('previewSite').classList.toggle('active',active)
+     $('previewSite').textContent=active?'Остановить сайт':'JS и медиа'
+     const link=template.content.querySelector('iframe[src^="https://" i],video[src^="https://" i],audio[src^="https://" i],source[src^="https://" i]')?.getAttribute('src')
+     if(isHTML&&link){externalURL=link;$('previewExternal').hidden=false;$('previewExternal').title=link}
+    }
+    if(isHTML&&(requestSite||compatible)&&!siteTrust.has(key)){
+     siteTrust.set(key,false)
+     const allow=await decide('Запустить сайт с JS и медиа?',entry+' · Расширенная совместимость. Скрипты смогут читать веб-файлы в папке страницы и её подпапках до смены проекта или остановки сайта. Зависимости читаются с диска. Используйте только доверенный проект. Сеть и доступ к приложению отключены. Внешние плееры можно открыть в браузере.','Запустить сайт','access')
+     if(!alive())return
+     siteTrust.set(key,allow===true)
+     if(!allow)previewTrust.set(key,false)
+    }
+    if(isHTML&&siteTrust.get(key)){
+     resetFrame(true)
+     $('previewRun').hidden=true
+     $('previewLabel').textContent=entry;recordPreviewNavigation(entry);buttons(true)
+     const data=await call('site:open',{root:here,rel:entry,html})
+     if(!alive()){if(data?.token)call('site:close',{token:data.token}).catch(()=>{});return}
+     if(!/^[a-f0-9]{64}$/.test(data?.token)||!data.url.startsWith('chatik-site://'+data.token+'/'))throw Error()
+     siteToken=data.token
+     previewStatus('Открываю локальный сайт…')
+     siteTimer=setTimeout(()=>{
+      if(!alive()||data.token!==siteToken)return
+      const msg='Сайт не запустился. Проверьте путь и политику загрузки скриптов, затем обновите превью.'
+      previewStatus(msg);addPreviewLog('error',msg)
+     },7000)
+     frame.src=data.url;source={scope,entry,valid:alive}
+     return
+    }
     const clean=previewPurifier.sanitize(html,{WHOLE_DOCUMENT:true,ADD_TAGS:['link','use'],FORBID_TAGS:['base','iframe','object','form','meta','video','audio','embed']})
     const doc=new DOMParser().parseFromString(clean,'text/html')
     for(const l of [...doc.querySelectorAll('link[rel="stylesheet"]')].slice(0,12)){
@@ -444,7 +509,6 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
     preservePreviewLinks(doc)
     if(!alive())return
     $('previewLabel').textContent=entry;$('previewLabel').title=local(here).replace(/\/$/,'')+'/'+entry;recordPreviewNavigation(entry)
-    const key=previewKey(here,entry);lastPreviewKey=key
     let interactive=false,blocked=0,scriptBytes=0,userScriptCount=0
     if(discovered.length){
      $('previewRun').hidden=false
@@ -483,8 +547,8 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
      resetFrame();previewStatus(discovered.length?'JavaScript не запущен — нажмите «Запустить JS»':'Локальное превью · сеть отключена')
      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">'+doc.documentElement.outerHTML
     }
-    source={scope,entry,valid:alive}
-   }catch{if(alive()){$('previewLabel').textContent='Выберите HTML, Markdown или MP4';resetFrame();pendingHistory=null;syncPreviewNavigation();$('previewRun').hidden=true;previewStatus('Не удалось открыть локальное превью')}}
+    buttons(false);source={scope,entry,valid:alive}
+   }catch{if(alive()){$('previewLabel').textContent='Выберите HTML, Markdown, MP4 или WebM';resetFrame();pendingHistory=null;syncPreviewNavigation();$('previewRun').hidden=true;previewStatus('Файл недоступен. Проверьте путь, формат и права доступа.')}}
   },delay)
  }
  let matches=[],at=-1
@@ -539,7 +603,7 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
  $('save').onclick=save
  $('reloadFile').onclick=()=>reload(true)
  $('splitPreview').onclick=()=>show(panel==='split'?'edit':'split')
- $('previewClose').onclick=()=>show('edit')
+ $('previewClose').onclick=()=>binary(file)?close(file):show('edit')
  $('refreshPreview').onclick=()=>{previewGuard=defaultPreviewGuard;preview(0)}
  $('site').onclick=()=>open('index.html')
  for(const id of ['edit','diff','preview'])$(id+'Mode').onclick=()=>show(id)

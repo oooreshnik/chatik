@@ -73,24 +73,47 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
  const toolbar=el('section','mc-toolbar'),searchWrap=el('label','mc-search'),search=el('input');search.type='search';search.placeholder='Найти рабочее пространство';search.setAttribute('aria-label','Поиск рабочего пространства');searchWrap.append(icon('search'),search)
  const filters=el('div','mc-filters');filters.setAttribute('role','group');filters.setAttribute('aria-label','Показать режимы');toolbar.append(searchWrap,filters)
  const categoryBar=el('nav','mc-categories');categoryBar.setAttribute('aria-label','Категории рабочих пространств')
+ const categorySelect=el('select','mc-category-select')
+ categorySelect.setAttribute('aria-label','Категория рабочих пространств')
+ categorySelect.onchange=()=>setCategory(categorySelect.value)
+ count.setAttribute('role','status')
  const body=el('main','mc-body'),grid=el('section','mc-results'),detail=el('section','mc-detail');detail.hidden=true
  body.append(grid,detail);page.append(head,toolbar,categoryBar,body);document.body.append(page)
  const heroes=createModeHeroes({root:body,page})
  button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','modeCatalogPage');button.setAttribute('aria-expanded','false');page.id='modeCatalogPage'
  let catalog=null,category='all',filter='all',favorites=new Set(),favoriteKey=null,epoch=0,detailId=null,pending=false
  function readFavorites(){const key=scopeKey(profileId());if(key===favoriteKey)return;favoriteKey=key;favorites=new Set();if(!key)return;try{const v=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(v))favorites=new Set(v.filter(x=>typeof x==='string'&&KEY.test(x)).slice(0,80))}catch{}}
- function toggleFavorite(id){if(favoriteKey!==scopeKey(profileId())||!catalog?.modes.some(m=>m.id===id))return;favorites.has(id)?favorites.delete(id):favorites.add(id);if(favoriteKey)try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]))}catch{};render();Array.from(grid.querySelectorAll('.mc-favorite')).find(b=>b.dataset.favoriteId===id)?.focus()}
- function setFilter(v){filter=v;detailId=null;render()}
- function setCategory(v){category=v;detailId=null;render()}
- function renderControls(){
-  filters.replaceChildren()
-  for(const [id,label] of [['all','Все'],['favorites','Избранное']]){
-   const b=btn(label,()=>setFilter(id),'mc-filter');b.setAttribute('aria-pressed',String(filter===id));if(id==='favorites')b.prepend(icon('star'));filters.append(b)
-  }
-  categoryBar.replaceChildren();if(!catalog)return
+ function toggleFavorite(id){
+  if(favoriteKey!==scopeKey(profileId())||!catalog?.modes.some(m=>m.id===id))return
+  const index=[...grid.querySelectorAll('.mc-favorite')].findIndex(b=>b.dataset.favoriteId===id)
+  favorites.has(id)?favorites.delete(id):favorites.add(id)
+  try{localStorage.setItem(favoriteKey,JSON.stringify([...favorites]))}catch{notify('Не удалось сохранить избранное на устройстве.')}
+  render()
+  const stars=grid.querySelectorAll('.mc-favorite')
+  const next=stars[index]||stars[stars.length-1]||grid.querySelector('.mc-reset')||search
+  next.focus()
+ }
+ function setFilter(v){filter=v;detailId=null;render();body.scrollTop=0}
+ function setCategory(v){category=v;detailId=null;render();body.scrollTop=0}
+ for(const [id,label] of [['all','Все'],['favorites','Избранное']]){
+  const b=btn(label,()=>setFilter(id),'mc-filter');b.value=id
+  if(id==='favorites')b.prepend(icon('star'))
+  filters.append(b)
+ }
+ function buildCategories(){
+  categoryBar.replaceChildren();categorySelect.replaceChildren()
+  if(!catalog)return
+  if(!catalog.categories.some(c=>c.id===category))category='all'
+  categoryBar.append(categorySelect)
   for(const c of [{id:'all',label:'Все категории'},...catalog.categories]){
-   const b=btn(c.label,()=>setCategory(c.id),'mc-category');b.setAttribute('aria-pressed',String(category===c.id));categoryBar.append(b)
+   const b=btn(c.label,()=>setCategory(c.id),'mc-category');b.value=c.id;categoryBar.append(b)
+   categorySelect.add(new Option(c.label,c.id))
   }
+ }
+ function renderControls(){
+  for(const b of filters.children)b.setAttribute('aria-pressed',String(filter===b.value))
+  for(const b of categoryBar.querySelectorAll('button'))b.setAttribute('aria-pressed',String(category===b.value))
+  categorySelect.value=category
  }
  function matches(m){
   if(category!=='all'&&m.category!==category)return false
@@ -114,13 +137,43 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
  }
  const icons=new Map()
  function releaseIcons(){for(const item of icons.values())item?.destroy();icons.clear()}
+ function message(symbol,title,text,label,action){
+  const box=el('div','mc-empty'),heading=el('h3','',title)
+  heading.setAttribute('role','status')
+  box.append(icon(symbol),heading,el('p','',text),btn(label,action,'mc-reset'))
+  grid.append(box)
+ }
+ function resetFilters(){
+  search.value='';category='all';setFilter('all');search.focus()
+ }
+ function loading(){
+  grid.hidden=false;detail.hidden=true;grid.replaceChildren()
+  count.textContent='Загружаем каталог…'
+  body.setAttribute('aria-busy','true')
+  const list=el('div','mc-grid')
+  list.setAttribute('aria-hidden','true')
+  for(let i=0;i<3;i++)list.append(el('div','mc-placeholder'))
+  grid.append(list)
+ }
  function render(){
   if(!page.open)return
-  heroes.reset();readFavorites();renderControls();grid.replaceChildren();detail.replaceChildren();detail.hidden=true;grid.hidden=false
-  if(!catalog){count.textContent='';grid.append(el('p','mc-empty','Каталог пока недоступен. Повторите открытие.'));return}
-  const shown=catalog.modes.filter(matches);count.textContent=catalog.modes.length+' пространств'
+  readFavorites();renderControls()
+  if(!catalog&&body.getAttribute('aria-busy')==='true')return
+  heroes.reset();grid.replaceChildren();detail.replaceChildren();detail.hidden=true;grid.hidden=false
+  if(!catalog){
+   count.textContent=''
+   message('layers','Не удалось открыть каталог','Повторите попытку или вернитесь к чату.','Повторить',()=>{search.focus();void refresh()})
+   return
+  }
+  const shown=catalog.modes.filter(matches)
+  count.textContent='Показано '+shown.length+' из '+catalog.modes.length
   if(detailId){const m=catalog.modes.find(x=>x.id===detailId);if(m&&!real(m)){drawDetail(m);return}detailId=null}
-  if(!shown.length){grid.append(el('div','mc-empty','Ничего не найдено. Попробуйте другое название или категорию.'));return}
+  if(!shown.length){
+   if(filter==='favorites'&&!catalog.modes.some(m=>favorites.has(m.id)))
+    message('star','В избранном пока пусто','Нажмите звезду на карточке, чтобы добавить рабочее пространство.','Показать все',resetFilters)
+   else message('search','Совпадений нет','Измените запрос или выберите другую категорию.','Сбросить фильтры',resetFilters)
+   return
+  }
   for(const cat of catalog.categories){
    const rows=shown.filter(m=>m.category===cat.id);if(!rows.length)continue
    const section=el('section','mc-group'),heading=el('header','mc-group-head');heading.append(el('h3','',cat.label),el('span','mc-group-count',String(rows.length)))
@@ -151,20 +204,32 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
  async function refresh(){
   if(!page.open||!allowed()){close();return}
   const stamp=++epoch,scope=profileId()
-  try{const data=normalizeModeCatalog(await getCatalog());if(stamp!==epoch||!page.open||!allowed()||profileId()!==scope)return;catalog=data;render()}
-  catch{if(stamp===epoch){catalog=null;render()}}
+  if(!catalog)loading()
+  let data
+  try{data=normalizeModeCatalog(await getCatalog())}catch{data=null}
+  if(stamp!==epoch||!page.open)return
+  if(!allowed()||profileId()!==scope){close();return}
+  body.removeAttribute('aria-busy')
+  catalog=data?.modes.length?data:null
+  buildCategories();render()
  }
+ let opener
  function open(){
   if(!allowed()||page.open)return
+  opener=document.activeElement
   category='all';filter='all';detailId=null;search.value='';catalog=null;readFavorites()
-  count.textContent='';page.showModal();button.setAttribute('aria-expanded','true');grid.replaceChildren(el('p','mc-empty','Загружаем каталог…'));renderControls();search.focus();void refresh()
+  buildCategories();renderControls();page.showModal();button.setAttribute('aria-expanded','true');body.scrollTop=0;search.focus();void refresh()
  }
- page.addEventListener('close',releaseIcons)
  function close(){releaseIcons();heroes.reset();if(page.open)page.close()}
  function clear(){heroes.destroy();++epoch;catalog=null;detailId=null;favorites.clear();favoriteKey=null;close();grid.replaceChildren();detail.replaceChildren();if(button.onclick===open)button.onclick=null;page.remove()}
  button.onclick=open
  search.oninput=()=>{detailId=null;render();body.scrollTop=0}
- page.addEventListener('close',()=>{heroes.reset();++epoch;button.setAttribute('aria-expanded','false');if(button.isConnected&&!button.hidden)button.focus({preventScroll:true})})
+ page.addEventListener('close',()=>{
+  if(page.open)return
+  releaseIcons();heroes.reset();++epoch;button.setAttribute('aria-expanded','false')
+  const target=opener?.isConnected&&opener!==document.body?opener:button
+  if(target.isConnected&&!target.hidden)target.focus({preventScroll:true})
+ })
  page.addEventListener('cancel',e=>{if(detailId){e.preventDefault();detailId=null;render();search.focus()}})
  return {open,refresh,close,clear,page}
 }

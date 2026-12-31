@@ -31,6 +31,14 @@ export function mountSettingsPalettes({dialog,select,onSelect=()=>select.onchang
   }
  }
  option.after(group);
+ const background=el('label','settings-option'),motion=el('select','')
+ motion.id='pixelMotion'
+ for(const [key,name] of [['live','Живой'],['still','Спокойный'],['winter','Новогодний']]){
+  motion.add(new Option(name,key))
+ }
+ motion.value=document.documentElement.dataset.pixelMotion||'live'
+ background.append(el('strong','','Пиксельный фон'),motion)
+ group.before(background)
  let busy=false;
  for(const b of dialog.querySelectorAll('[data-settings-tab]')){
   const i=icons[b.dataset.settingsTab];if(i&&!b.querySelector('.settings-tab-icon')){const holder=el('span','settings-tab-icon');holder.append(icon(i));b.prepend(holder)}

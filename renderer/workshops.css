@@ -74,25 +74,37 @@ body dialog .inspect-stage img:is(#attachmentImageFull,.lw-image){width:auto!imp
 .inspect-buttons output{min-width:66px;text-align:center;font-variant-numeric:tabular-nums}
 #compactRail{display:none!important}
 #compactWindow{flex:none}
-body.compact22 .layout:not([hidden]){display:block!important;min-width:0!important;width:100vw}
-body.compact22 #center{height:100%;width:100%;min-width:0!important}
-body.compact22 #center>header{gap:4px;padding-inline:8px}
-body.compact22 #center>header>:not(#compactRail,#compactWindow,#modes,.grow,#alarmOpen){display:none!important}
-body.compact22 #center>header #modes button{font-size:0!important;padding:7px;gap:0}
-body.compact22 #modes #together,body.compact22 #alarmOpen span,body.compact22 #treePanel,body.compact22 .layout> :is(#rail,.grip){display:none!important}
-body.compact22 #compactRail{display:inline-flex!important}
-body.compact22.drawer22 .layout>#rail{display:flex!important;position:fixed;inset:0 auto 0 0;width:min(285px,84vw)!important;z-index:15;box-shadow:16px 0 38px #0006;overflow-y:auto}
-body.compact22 :is(#workbench,#code,#talk,#composer,#inputArea,#chatInput){min-width:0!important;max-width:100%}
-body.compact22 #workbench #inputArea{width:96%}
-body.compact22 .layout #welcome{width:100%;padding-inline:6px}
-body.compact22 .layout #welcome .ideas{grid-template-columns:1fr 1fr}
-body.compact22 .layout #welcome .ideas button{white-space:normal!important}
-body.compact22 dialog{min-width:0!important;max-width:95vw!important;box-sizing:border-box}
-body.compact22 .nd-task-actions{flex-wrap:wrap}
-body.compact22 #composer :is(.line,.row){flex-wrap:wrap}
-body.compact22 #composer :is(select,button){min-width:0}
-body.compact22 #composer #prompt{width:100%}
-body.compact22 #workbench #inputArea #quotaAlert:not([hidden]){white-space:normal;overflow-wrap:anywhere}
+body:is(.compact22,.narrow22) .layout:not([hidden]){display:block!important;min-width:0!important;width:100vw}
+body:is(.compact22,.narrow22) #center{height:100%;width:100%;min-width:0!important}
+body:is(.compact22,.narrow22) #center>header{gap:4px;padding-inline:8px}
+body:is(.compact22,.narrow22) #center>header>:not(#compactRail,#compactWindow,#modes,.grow,#alarmOpen){display:none!important}
+body:is(.compact22,.narrow22) #center>header #modes button{font-size:0!important;padding:7px;gap:0}
+body:is(.compact22,.narrow22) #modes #together,body:is(.compact22,.narrow22) #alarmOpen span,body:is(.compact22,.narrow22) #treePanel,body:is(.compact22,.narrow22) .layout> :is(#rail,.grip){display:none!important}
+body:is(.compact22,.narrow22) #compactRail{display:inline-flex!important}
+/* A narrow viewport keeps the active page visible without changing persisted
+   pane preferences or the underlying paired workspace. Restore the exact
+   desktop geometry when it widens. */
+body:is(.compact22,.narrow22):not(.drawer22) .layout>#rail{display:none!important}
+body:is(.compact22,.narrow22) :is(.panelGrip.left,.panelGrip.right,#separator){display:none!important}
+body.narrow22 .layout.paired #code{flex:1 1 0;min-width:0}
+body.narrow22 .layout.paired[data-active-page=design] #code{display:none!important}
+body.narrow22 .layout.paired:not([data-active-page=design]) #design{display:none!important}
+body:is(.compact22,.narrow22) #design .toolbar{flex-wrap:wrap;justify-content:flex-start}
+body:is(.compact22,.narrow22) #design .toolbar .grow{flex:1 1 0;min-width:0}
+body:is(.compact22,.narrow22) #previewMeta{min-width:0;max-width:100%}
+
+body:is(.compact22,.narrow22).drawer22 .layout>#rail{display:flex!important;position:fixed;inset:0 auto 0 0;width:min(285px,84vw)!important;z-index:15;box-shadow:16px 0 38px #0006;overflow-y:auto}
+body:is(.compact22,.narrow22) :is(#workbench,#code,#talk,#composer,#inputArea,#chatInput){min-width:0!important;max-width:100%}
+body:is(.compact22,.narrow22) #workbench #inputArea{width:96%}
+body:is(.compact22,.narrow22) .layout #welcome{width:100%;padding-inline:6px}
+body:is(.compact22,.narrow22) .layout #welcome .ideas{grid-template-columns:1fr 1fr}
+body:is(.compact22,.narrow22) .layout #welcome .ideas button{white-space:normal!important}
+body:is(.compact22,.narrow22) dialog{min-width:0!important;max-width:95vw!important;box-sizing:border-box}
+body:is(.compact22,.narrow22) .nd-task-actions{flex-wrap:wrap}
+body:is(.compact22,.narrow22) #composer :is(.line,.row){flex-wrap:wrap}
+body:is(.compact22,.narrow22) #composer :is(select,button){min-width:0}
+body:is(.compact22,.narrow22) #composer #prompt{width:100%}
+body:is(.compact22,.narrow22) #workbench #inputArea #quotaAlert:not([hidden]){white-space:normal;overflow-wrap:anywhere}
 
 /* 2.2 continuation: retain exact controls, consistent vertical work surface. */
 #modeCatalogPage .mc-card-select{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;justify-content:stretch;justify-items:center;align-content:start;align-items:start;gap:8px;min-height:320px;padding:14px 14px 18px!important}
@@ -130,33 +142,33 @@ body #workbench .nd-activity-strip:is([data-status=working],[data-status=thinkin
 .inspect-stage:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .inspect-stage:is([data-zoomed=true],[data-dragging=true]) img{will-change:transform}
 .inspect-buttons{flex-wrap:wrap}
-body.compact22 #modes #splitWorkspaceOpen{display:none!important}
-body.compact22 #workbench{min-width:0!important;overflow:hidden}
-body.compact22 #workbench #inputArea,body.compact22 #landingInput #inputArea{box-sizing:border-box;width:calc(100% - 18px);max-width:calc(100% - 18px);padding-inline:0;margin-inline:auto;min-width:0}
-body.compact22 #composer{box-sizing:border-box;width:100%;max-width:100%;padding:11px 10px 8px;border-radius:18px 18px 0 0;border-bottom:0;box-shadow:none}
-body.compact22 #composer:focus-within{border-bottom:0}
-body.compact22 #composer #prompt{box-sizing:border-box;padding:3px 4px;line-height:1.45;max-height:180px;min-height:54px}
-body.compact22 #composer>.line{display:flex;flex-wrap:wrap!important;gap:5px;align-items:center;justify-content:flex-start;min-width:0;width:100%}
-body.compact22 #composer>.line>*{min-width:0;max-width:100%;flex-shrink:1}
-body.compact22 #composer>.line>.grow{flex:1 1 4px}
-body.compact22 #composer>.line .agentSelect{max-width:106px;flex:0 1 auto}
-body.compact22 #composer>.line :is(#codexModel,#model){max-width:113px;min-width:0}
-body.compact22 #composer>.line #reasoningPicker{max-width:100px}
-body.compact22 #composer>.line #send{flex:0 0 36px;margin-left:auto}
-body.compact22 #inputArea #deck{box-sizing:border-box;margin:0 0 3px!important;padding:8px 10px;display:flex;flex-wrap:wrap!important;align-items:center;min-width:0;width:100%;max-width:100%;gap:3px 5px;background:var(--card);border:1px solid var(--line);border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:0 0 18px 18px}
-body.compact22 #inputArea #deck>*{flex:0 1 auto;min-width:0;max-width:100%}
-body.compact22 #inputArea #deck>.grow{display:none}
-body.compact22 #inputArea #deck #folder{max-width:49%;min-width:0;overflow:hidden}
-body.compact22 #inputArea #deck #shortPath,body.compact22 #inputArea #deck #composerProfileLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-body.compact22 #inputArea #deck #composerProfile{max-width:39%}
-body.compact22 #inputArea #deck :is(button,select){padding:4px 5px;font-size:11px;min-height:28px;max-width:100%}
-body.compact22 #inputArea #deck .bottom-access{max-width:100%;flex-shrink:1}
-body.compact22 #inputArea #deck .bottom-access select{max-width:135px}
-body.compact22 #inputArea #deck :is(#subagentsHost,#egoChatBadgeHost){max-width:100%;overflow-wrap:anywhere}
-body.compact22 #inputArea #deck .bottom-access small{white-space:normal;font-size:10px}
-body.compact22 #workbench #inputArea :is(#quotaAlert,.nd-activity-strip):not([hidden]){min-height:42px;padding:9px 11px;border-radius:15px;margin-bottom:7px}
-body.compact22 .mode-router-hint{padding:10px;gap:6px}
-body.compact22 .mode-router-hint button{min-height:34px}
+body:is(.compact22,.narrow22) #modes #splitWorkspaceOpen{display:none!important}
+body:is(.compact22,.narrow22) #workbench{min-width:0!important;overflow:hidden}
+body:is(.compact22,.narrow22) #workbench #inputArea,body:is(.compact22,.narrow22) #landingInput #inputArea{box-sizing:border-box;width:calc(100% - 18px);max-width:calc(100% - 18px);padding-inline:0;margin-inline:auto;min-width:0}
+body:is(.compact22,.narrow22) #composer{box-sizing:border-box;width:100%;max-width:100%;padding:11px 10px 8px;border-radius:18px 18px 0 0;border-bottom:0;box-shadow:none}
+body:is(.compact22,.narrow22) #composer:focus-within{border-bottom:0}
+body:is(.compact22,.narrow22) #composer #prompt{box-sizing:border-box;padding:3px 4px;line-height:1.45;max-height:180px;min-height:54px}
+body:is(.compact22,.narrow22) #composer>.line{display:flex;flex-wrap:wrap!important;gap:5px;align-items:center;justify-content:flex-start;min-width:0;width:100%}
+body:is(.compact22,.narrow22) #composer>.line>*{min-width:0;max-width:100%;flex-shrink:1}
+body:is(.compact22,.narrow22) #composer>.line>.grow{flex:1 1 4px}
+body:is(.compact22,.narrow22) #composer>.line .agentSelect{max-width:106px;flex:0 1 auto}
+body:is(.compact22,.narrow22) #composer>.line :is(#codexModel,#model){max-width:113px;min-width:0}
+body:is(.compact22,.narrow22) #composer>.line #reasoningPicker{max-width:100px}
+body:is(.compact22,.narrow22) #composer>.line #send{flex:0 0 36px;margin-left:auto}
+body:is(.compact22,.narrow22) #inputArea #deck{box-sizing:border-box;margin:0 0 3px!important;padding:8px 10px;display:flex;flex-wrap:wrap!important;align-items:center;min-width:0;width:100%;max-width:100%;gap:3px 5px;background:var(--card);border:1px solid var(--line);border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:0 0 18px 18px}
+body:is(.compact22,.narrow22) #inputArea #deck>*{flex:0 1 auto;min-width:0;max-width:100%}
+body:is(.compact22,.narrow22) #inputArea #deck>.grow{display:none}
+body:is(.compact22,.narrow22) #inputArea #deck #folder{max-width:49%;min-width:0;overflow:hidden}
+body:is(.compact22,.narrow22) #inputArea #deck #shortPath,body:is(.compact22,.narrow22) #inputArea #deck #composerProfileLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+body:is(.compact22,.narrow22) #inputArea #deck #composerProfile{max-width:39%}
+body:is(.compact22,.narrow22) #inputArea #deck :is(button,select){padding:4px 5px;font-size:11px;min-height:28px;max-width:100%}
+body:is(.compact22,.narrow22) #inputArea #deck .bottom-access{max-width:100%;flex-shrink:1}
+body:is(.compact22,.narrow22) #inputArea #deck .bottom-access select{max-width:135px}
+body:is(.compact22,.narrow22) #inputArea #deck :is(#subagentsHost,#egoChatBadgeHost){max-width:100%;overflow-wrap:anywhere}
+body:is(.compact22,.narrow22) #inputArea #deck .bottom-access small{white-space:normal;font-size:10px}
+body:is(.compact22,.narrow22) #workbench #inputArea :is(#quotaAlert,.nd-activity-strip):not([hidden]){min-height:42px;padding:9px 11px;border-radius:15px;margin-bottom:7px}
+body:is(.compact22,.narrow22) .mode-router-hint{padding:10px;gap:6px}
+body:is(.compact22,.narrow22) .mode-router-hint button{min-height:34px}
 @media(prefers-reduced-motion:reduce){.inspect-stage img{will-change:auto}}
 
 .ws-static-hero{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}

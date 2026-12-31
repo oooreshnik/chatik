@@ -3,12 +3,12 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const io=fs.promises,MAX_BYTES=2*1024*1024*1024
 const SCHEME='chatik-media',HOST='preview'
-const denied=()=>Error('Доступно только локальное MP4 внутри текущего проекта, до 2 ГБ.')
+const denied=()=>Error('Доступно только локальное MP4 или WebM внутри текущего проекта, до 2 ГБ.')
 const equal=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b
 const inside=(root,file)=>{const r=path.relative(root,file);return !!r&&!path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep)}
 const skip=/^(?:\.git|\.svn|node_modules|\.venv|venv|__pycache__|\.cache|\.next|\.chatik-attachments)$/i
 function localFile(root,rel){
- if(typeof rel!=='string'||rel.length>2048||path.isAbsolute(rel)||/[:\0\r\n]/.test(rel)||!(/\.mp4$/i.test(rel)))throw denied()
+ if(typeof rel!=='string'||rel.length>2048||path.isAbsolute(rel)||/[:\0\r\n]/.test(rel)||!(/\.(?:mp4|webm)$/i.test(rel)))throw denied()
  const parts=rel.split(/[\\/]/)
  if(parts.some(x=>!x||x==='.'||x==='..'||skip.test(x)))throw denied()
  const base=fs.realpathSync.native(root)
@@ -20,8 +20,9 @@ function localFile(root,rel){
  return {root:base,file,stat:st,rel:parts.join('/')}
 }
 function sameFile(a,b){return a.isFile()&&a.nlink===1&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeMs===b.mtimeMs}
-async function magic(handle,size){
+async function magic(handle,size,webm=false){
  const b=Buffer.alloc(32),{bytesRead}=await handle.read(b,0,Math.min(size,b.length),0)
+ if(webm){if(bytesRead<16||b.readUInt32BE(0)!==0x1a45dfa3)throw denied();return}
  if(bytesRead<16||b.toString('ascii',4,8)!=='ftyp'||b.readUInt32BE(0)<16||b.readUInt32BE(0)>size||!(/^[\x20-\x7e]{4}$/.test(b.toString('ascii',8,12))))throw denied()
 }
 function range(header,size){
@@ -40,8 +41,10 @@ function validURL(url){
  try{const u=new URL(url);if(u.protocol!==SCHEME+':'||u.hostname!==HOST||u.port||u.username||u.password||u.search||u.hash||!/^\/[a-f0-9]{64}$/.test(u.pathname))return null;return u.pathname.slice(1)}catch{return null}
 }
 function createMediaPreview(){
+ const site=require('./site-preview').createSitePreview()
  let current=null,epoch=0
  function revoke(token){
+  if(!token)site.revoke()
   if(token&&current?.token!==token)return false
   epoch++;const old=current;current=null
   if(old){for(const stream of old.streams)stream.cancel();old.streams.clear();old.handle.close().catch(()=>{})}
@@ -55,10 +58,11 @@ function createMediaPreview(){
    const checked=localFile(root,rel);handle=await io.open(checked.file,'r')
    const actual=await handle.stat()
    if(!sameFile(actual,checked.stat)||!equal(fs.realpathSync.native(checked.file),checked.file))throw denied()
-   await magic(handle,actual.size)
+   const webm=/\.webm$/i.test(rel)
+   await magic(handle,actual.size,webm)
    if(stamp!==epoch||!allowed())throw denied()
    const token=crypto.randomBytes(32).toString('hex')
-   current={token,handle,size:actual.size,allowed,streams:new Set()}
+   current={token,handle,mime:webm?'video/webm':'video/mp4',size:actual.size,allowed,streams:new Set()}
    handle=null
    return {token,url:SCHEME+'://'+HOST+'/'+token,size:actual.size}
   }finally{if(handle)await handle.close().catch(()=>{})}
@@ -69,7 +73,7 @@ function createMediaPreview(){
   if(!token||!record||record.token!==token||!record.allowed()||!['GET','HEAD'].includes(request.method))return new Response(null,{status:404,headers})
   const r=range(request.headers.get('range'),record.size)
   if(!r)return new Response(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+record.size,'Accept-Ranges':'bytes'}})
-  const out={...headers,'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':String(r.end-r.start+1)}
+  const out={...headers,'Content-Type':record.mime,'Accept-Ranges':'bytes','Content-Length':String(r.end-r.start+1)}
   if(r.partial)out['Content-Range']='bytes '+r.start+'-'+r.end+'/'+record.size
   if(request.method==='HEAD')return new Response(null,{status:r.partial?206:200,headers:out})
   if(current!==record||!record.allowed())return new Response(null,{status:404,headers})
@@ -98,7 +102,7 @@ function createMediaPreview(){
   })
   return new Response(body,{status:r.partial?206:200,headers:out})
  }
- return {open,handle,revoke}
+ return {open,handle,revoke,site}
 }
 // Metadata only; never hash, load, or checkpoint large binary media.
 async function snapshot(root){

@@ -3,6 +3,18 @@
 const {app,dialog,BrowserWindow,safeStorage}=require('electron'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const root=process.env.CHATIK_CONTROL_FIXTURE_ROOT,role=process.env.CHATIK_CONTROL_ROLE
 if(!root||!role||!path.basename(root).startsWith('chatik-control-e2e-'))throw Error('fixture only')
+const localLeaseTest=role==='local-a'||role==='local-b'
+let routeProbes=0,networkAttempts=0
+if(localLeaseTest){
+ // Fail even if a future adapter accidentally stops using the route mock.
+ const forbidden=()=>{networkAttempts++;throw Error('Offline fixture: network forbidden')}
+ require('node:net').Socket.prototype.connect=forbidden
+ require('node:tls').connect=forbidden
+ globalThis.fetch=forbidden
+ app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND')
+ app.whenReady().then(()=>require('electron').session.defaultSession.webRequest.onBeforeRequest(
+  {urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,cb)=>{networkAttempts++;cb({cancel:true})}))
+}
 const versionRoot=path.resolve(__dirname,'..'),manifest=require('../package.json')
 const base=process.env.CHECK_ASAR==='1'?path.join(versionRoot,manifest.build.directories.output,'win-unpacked','resources','app.asar','main'):path.join(versionRoot,'main')
 const wp=require(path.join(base,'working-profiles.js')),registry=wp.registry(root),id=wp.parseProfile(process.argv)
@@ -17,7 +29,16 @@ async function until(fn,label,ms=20000){const t=Math.min(deadline,Date.now()+ms)
 const fixture={ok:true,license:{devices_used:1,devices_limit:5,plan:'pro',expires_at:'2030-01-01'},profile:{country_name:'Fixture',timezone:'Europe/Amsterdam',locale:'nl_NL'},proxy:{host:'127.0.0.1',type:'http',port:1,login:'fixture',password:'only-test-secret'}}
 const setupPath=require.resolve(path.join(base,'setup.js')),realSetup=require(setupPath)
 require.cache[setupPath].exports=opts=>realSetup({...opts,validate:async key=>key==='fixture-license'?fixture:{ok:false},run:async()=>({out:'Dolphin Anty'}),fetchJson:async()=>({status:200,body:{success:true}})})
-require(path.join(base,'route.js')).via=async()=>({status:200,text:async()=>''})
+// workspace.verifyRoute() calls require('./route').via dynamically. There
+// is no call through to the real adapter, including on an unexpected probe.
+require(path.join(base,'route.js')).via=async(proxy,url,options)=>{
+ if(localLeaseTest){
+  assert.equal(proxy.host,'127.0.0.1')
+  assert.equal(options?.method,'HEAD')
+  routeProbes++
+ }
+ return {status:200,text:async()=>''}
+}
 const cli=require(path.join(base,'codex.js'))
 cli.binary=()=> 'fixture';cli.status=async()=>({installed:true,signed:true,managed:true,version:'0.180.0'})
 cli.controller=()=>({stop(){},cancelLimits:async()=>{},busy:()=>false,stale:()=>false,selection:(model,effort)=>({model,effort}),handle:async op=>op==='codex:schedule-snapshot'?{identity:require('node:crypto').createHash('sha256').update('mock-account-'+id).digest('hex'),blocked:false,checkedAt:Date.now(),rows:[]}:op==='codex:models'?[]:op==='codex:limits'?[]:{installed:true,signed:true,managed:true}})
@@ -59,6 +80,19 @@ app.on('browser-window-created',(_,win)=>{
    const local=await Promise.race([js("window.nest.workspace()"),wait(12000).then(()=>{throw Error('Workspace unlock timed out')})]);assert.equal(local.license.plan,'pro')
    const state=await until(()=>Promise.race([ipc('state'),wait(3000).then(()=>null)]),'authorized workspace',25000);mark('workspace-ready')
    await Promise.race([ipc('local-test',{enabled:true}),wait(12000).then(()=>{throw Error('Local test IPC timed out')})]);mark('local-mode')
+   if(localLeaseTest){
+    mark('ordinary-local-send')
+    assert(state.root.startsWith(path.join(home,'profile-documents')+path.sep))
+    const chat=await ipc('chat:create',{root:state.root,title:'Проверка',workMode:'code'})
+    const result=await ipc('send',{id:chat.id,root:state.root,agent:'codex',write:true,prompt:'Привет',files:[]})
+    assert.equal(result.id,chat.id)
+    assert.equal(result.messages.at(-1).role,'assistant')
+    assert(!result.messages.at(-1).error)
+    assert(result.messages.at(-1).text.includes('Synthetic actual provider '+role))
+    assert(routeProbes>=2)
+    assert.equal(networkAttempts,0)
+    return finish()
+   }
    if(role!=='source'){
     const p=state.projectRegistry.find(x=>x.root===state.root);assert(p?.id)
     mark('configure-target');await ipc('command-center:control-configure',{enabled:true,senders:['primary']});const cfg=await ipc('command-center:control-config');fs.writeFileSync(path.join(home,'control-config-fixture.json'),JSON.stringify(cfg));mark('target-configured')

@@ -2,7 +2,7 @@
 import './ego-session.css'
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n}
 const btn=(text,handler)=>{const n=el('button','',text);n.type='button';n.onclick=handler;return n}
-export function mountEgoSession(host,{call,confirm=async()=>false,notify=()=>{}}){
+export function mountEgoSession(host,{call,confirm=async()=>false,notify=()=>{},refreshOnMount=true}){
  const wrap=el('section','ego-session'),head=el('div','ego-session-head'),title=el('strong','','Ego Browser MCP'),status=el('small','ego-session-status','Не проверено')
  status.setAttribute('role','status');head.append(title,status)
  const intro=el('p','ego-session-warning','Ego — внешний браузер. Защищённый маршрут Nest не подтверждён. Отдельная область вкладок, но cookies профиля Ego Default могут быть общими. Одна отдельная сессия для выбранного чата: только открытие подтверждённого HTTPS-адреса и чтение видимого текста.')
@@ -70,7 +70,7 @@ export function mountEgoSession(host,{call,confirm=async()=>false,notify=()=>{}}
   finally{closing=false;await refresh()}
  }
  check.onchange=paint;url.oninput=paint
- paint();void refresh()
+ paint();if(refreshOnMount)void refresh()
  return {refresh,clear(){revision++;pending=false;discovered=false;opened=false;check.checked=false;url.value='';result.hidden=true;result.textContent='';state=null;paint()},dispose(){dead=true;revision++;wrap.remove()}}
 }
 

@@ -18,12 +18,27 @@
 .nd-task-limits{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .nd-task-quota{padding:3px 7px;border:1px solid var(--line);border-radius:7px;font-size:11px;color:var(--ink);background:var(--card)}
 .nd-task-quota.stale{color:var(--muted);border-style:dashed}
+#workbench #inputArea .nd-task-limits button.nd-task-quota{padding:4px 8px;min-height:26px;font-size:11px}
+#workbench #inputArea .nd-task-limits button.low{background:color-mix(in srgb,#eca24b 12%,var(--card));border-color:#d9994d9e;color:#ffd096}
+body[data-theme=light] #workbench #inputArea .nd-task-limits button.low{color:#884110}
+body #workbench #inputArea:has(.nd-activity-strip:not([hidden]) .nd-task-quota.low) #quotaAlert:not([hidden]){display:none}
 .nd-task-quota-note{display:block;color:var(--muted);font-size:10px;padding-top:4px;line-height:1.3}
 #workbench #inputArea #quotaAlert:not([hidden]){display:block;box-sizing:border-box;width:100%;margin:0 0 4px;min-height:25px;padding:4px 8px;color:#955012;background:color-mix(in srgb,#eca24b 12%,var(--card));border:1px solid color-mix(in srgb,#d9994d 35%,var(--line));border-radius:9px;font-size:11px;line-height:1.35;text-align:left;overflow-wrap:anywhere;white-space:normal}
 body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd096}
 @container(max-width:510px){.nd-task-actions{margin-inline-start:0}.nd-task-operation{flex-basis:100%}}
 @media(prefers-reduced-motion:no-preference){.nd-activity-strip{transition:background-color .2s,border-color .2s}}
 @media(prefers-reduced-motion:reduce){.nd-activity-strip{transition:none!important}}
+.nd-task-limits,.nd-task-quota-note{display:inline-flex;vertical-align:baseline;gap:5px;margin:5px 8px 0 0}
+.nd-task-quota-note{font-size:11px;padding:0}
+@media(max-width:540px){
+ .nd-activity-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+ .nd-task-actions{grid-column:2;grid-row:1/3;align-self:center;flex-direction:column}
+ .nd-task-clock{grid-row:1;grid-column:1;justify-self:end}
+ #workbench #inputArea .nd-activity-strip #activity{grid-area:1/1;padding-right:60px}
+ .nd-task-events{grid-area:2/1}
+ .nd-task-operation{display:none}
+ .nd-task-quota-note{font-size:10px}
+}
 /* Double the running agent's existing 46px Lottie, not every avatar in the app.
    Keep the same grid spans, identity, status and right-side metadata. */
 #messages .speaker.mode-speaker:has(>.chatikActor){

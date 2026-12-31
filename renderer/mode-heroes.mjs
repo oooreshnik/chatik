@@ -8,7 +8,7 @@ export const MAX_ACTIVE_HEROES=6
 export function heroPoster(id){return ids.has(id)?'./mode-heroes/mode-'+id+'-hero-preview.png':null}
 // A renderer controller owns every animation instance and pending module load.
 // Intersection callbacks are bounded and all async completions revalidate scope.
-export function createModeHeroes({root,page,player=lottie,loaders=HERO_LOADERS,limit=MAX_ACTIVE_HEROES}={}){
+export function createModeHeroes({root,page,player=lottie,loaders=HERO_LOADERS,limit=MAX_ACTIVE_HEROES,fps=0}={}){
  const entries=new Map(),active=new Map()
  const reduced=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null
  let stopped=false,generation=0
@@ -20,6 +20,7 @@ export function createModeHeroes({root,page,player=lottie,loaders=HERO_LOADERS,l
  function stop(e){
   const job=active.get(e.host);if(!job)return
   active.delete(e.host);job.cancelled=true
+  clearInterval(job.frameTimer)
   try{job.animation?.destroy()}catch{}
   job.stage.remove();e.host.classList.remove('mc-hero-playing')
  }
@@ -44,8 +45,14 @@ export function createModeHeroes({root,page,player=lottie,loaders=HERO_LOADERS,l
    const value=mod?.default??mod
    // Exact compiled vector-only source; clone because Lottie mutates animationData.
    if(!value||value.w!==512||value.h!==512||value.fr!==60||value.ip!==0||value.op!==180||value.assets?.length||!value.layers?.length||value.layers.some(x=>x.ty!==4))return fail()
-   const animation=player.loadAnimation({container:stage,renderer:'svg',loop:true,autoplay:true,animationData:JSON.parse(JSON.stringify(value)),rendererSettings:{preserveAspectRatio:'xMidYMid meet',progressiveLoad:false}})
+   const animation=player.loadAnimation({container:stage,renderer:'svg',loop:true,autoplay:!fps,animationData:JSON.parse(JSON.stringify(value)),rendererSettings:{preserveAspectRatio:'xMidYMid meet',progressiveLoad:false}})
    job.animation=animation
+   if(fps){
+    const start=performance.now()
+    job.frameTimer=setInterval(()=>{
+     if(current()&&animation.isLoaded)animation.goToAndStop(Math.floor((performance.now()-start)*value.fr/1000)%value.op,true)
+    },Math.ceil(1000/Math.max(1,Math.min(fps,30))))
+   }
    const loaded=()=>{if(current())e.host.classList.add('mc-hero-playing');else if(active.get(e.host)===job)stop(e)}
    animation.addEventListener('DOMLoaded',loaded)
    animation.addEventListener('data_failed',fail);animation.addEventListener('error',fail)
@@ -56,13 +63,14 @@ export function createModeHeroes({root,page,player=lottie,loaders=HERO_LOADERS,l
  function attach(host,id){
   if(stopped||!host||!ids.has(id)||typeof loaders[id]!=='function'||entries.has(host))return false
   host.classList.add('mc-hero-art');host.dataset.heroId=id
-  const image=document.createElement('img');image.className='mc-hero-poster';image.alt='';image.setAttribute('aria-hidden','true');image.loading='lazy';image.decoding='async';image.draggable=false
+  const image=document.createElement('img');image.className='mc-hero-poster';image.alt='';image.setAttribute('aria-hidden','true');image.loading=fps?'eager':'lazy';image.decoding='async';image.draggable=false
   const e={host,id,image,visible:false,failed:false}
   entries.set(host,e)
   image.onload=()=>{if(entries.get(host)===e)host.classList.add('mc-hero-poster-ready')}
   image.onerror=()=>{if(entries.get(host)===e)host.classList.remove('mc-hero-poster-ready')}
   host.append(image)
-  if(observer)observer.observe(host);else loadPoster(e)
+  if(observer)observer.observe(host)
+  if(!observer||fps)loadPoster(e)
   return true
  }
  function reset(){

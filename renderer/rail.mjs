@@ -93,5 +93,5 @@ export function mountRail({$,layout,icon,treeOpen}){
  new MutationObserver(sync).observe(sel,{childList:true,attributes:true})
  sel.addEventListener('change',sync);sync()
  compact(localStorage.getItem('ndCompactRail')==='1')
- return {tab}
+ return {tab,compact}
 }

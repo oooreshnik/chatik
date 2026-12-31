@@ -1,6 +1,7 @@
 'use strict'
 // Trusted main-process adapter. No renderer identities, paths, provider credentials or RPC.
 const crypto=require('node:crypto')
+const {publicReason,reasons}=require('./lease-errors')
 const STATES=new Set(['accepted','started','finished','rejected','unknown'])
 const bounded=s=>typeof s==='string'&&s.length>0&&s.length<=128
 function createProfileCommandReceiver({profileId,available,prove,resolve,launch,control,createChat,now=()=>Date.now(),ttl=300000}){
@@ -48,7 +49,7 @@ function createProfileCommandReceiver({profileId,available,prove,resolve,launch,
    creating.add(cmd.commandId);createdCommands.add(cmd.commandId)
    while(createdCommands.size>256)createdCommands.delete(createdCommands.values().next().value)
    let created
-   try{created=await createChat(cmd,t)}catch(e){return {state:'rejected',code:e?.code==='ROOT_OVERLAP'?'root-overlap':e?.code==='LEASE_UNAVAILABLE'?'lease-unavailable':'chat-create-rejected'}}
+   try{created=await createChat(cmd,t)}catch(e){return {state:'rejected',code:publicReason(e)||'chat-create-rejected'}}
    finally{creating.delete(cmd.commandId)}
    if(!created||!bounded(created.chatId)||created.projectId!==cmd.projectId||created.root!==t.root)return {state:'unknown',code:'chat-create-unverified'}
    const createdId=created.chatId,hasTask=typeof cmd.prompt==='string'
@@ -65,8 +66,8 @@ function createProfileCommandReceiver({profileId,available,prove,resolve,launch,
    Promise.resolve().then(()=>launch(startCmd,target,turnId)).then(value=>{
     const verified=value&&STATES.has(value.state)&&!(value.state==='finished'&&!row.started)
     const v=verified?value:{state:row.started?'unknown':'rejected',code:row.started?'terminal-unverified':'chat-created-start-rejected'}
-    reportSafe(report,{...v,...(!row.started&&v.state==='rejected'?{code:'chat-created-start-rejected'}:{}),chatId:createdId,turnId})
-   },()=>reportSafe(report,{state:row.started?'unknown':'rejected',code:row.started?'provider-interrupted':'chat-created-start-rejected',chatId:createdId,turnId})).finally(()=>live.delete(turnId))
+    reportSafe(report,{...v,...(!row.started&&v.state==='rejected'&&!Object.hasOwn(reasons,v.code)?{code:'chat-created-start-rejected'}:{}),chatId:createdId,turnId})
+   },e=>reportSafe(report,{state:row.started?'unknown':'rejected',code:row.started?'provider-interrupted':publicReason(e)||'chat-created-start-rejected',chatId:createdId,turnId})).finally(()=>live.delete(turnId))
    return {state:'accepted',chatId:createdId,turnId,code:'chat-created'}
   }
   if(cmd.kind==='start'){
@@ -80,7 +81,7 @@ function createProfileCommandReceiver({profileId,available,prove,resolve,launch,
    Promise.resolve().then(()=>launch(cmd,t,turnId)).then(value=>{
     const v=value&&STATES.has(value.state)&&!(value.state==='finished'&&!row.started)?value:{state:row.started?'unknown':'rejected',code:'no-provider-proof'}
     reportSafe(report,{...v,chatId:t.chatId,turnId})
-   },()=>reportSafe(report,{state:row.started?'unknown':'rejected',code:row.started?'provider-interrupted':'dispatch-rejected',chatId:t.chatId,turnId})).finally(()=>live.delete(turnId))
+   },e=>reportSafe(report,{state:row.started?'unknown':'rejected',code:row.started?'provider-interrupted':publicReason(e)||'dispatch-rejected',chatId:t.chatId,turnId})).finally(()=>live.delete(turnId))
    return result
   }
   const stopRow=cmd.kind==='stop'?{chatId:before.chatId,turnId:cmd.turnId,report}:null

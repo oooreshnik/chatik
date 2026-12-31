@@ -7,6 +7,11 @@ const {spawn}=require('node:child_process'),{createInterface}=require('node:read
 const wp=require('../main/working-profiles'),route=require('../main/route')
 const id=wp.parseProfile(process.argv),secondary=id!=='primary',root=path.resolve(__dirname,'..')
 const temp=fs.realpathSync.native(os.tmpdir())
+const phase=process.env.CHATIK_QA_ROUTE
+const synthetic=['before','after','strict'].includes(phase)
+const primary={ok:true,license:{plan:'pro',expires_at:'2035-01-01'},profile:{country_name:'Германия'},proxy:{type:'http',host:'proxy-1.invalid',port:1234}}
+const slots=synthetic&&!secondary?require('./fixture-routes-22.cjs')(primary,'DE'):null
+let assigned
 const home=secondary?fs.realpathSync.native(process.env.CHATIK_ROUTE_FIXTURE):fs.mkdtempSync(path.join(temp,'chatik22-routes-'))
 assert(path.dirname(home)===temp&&path.basename(home).startsWith('chatik22-routes-'))
 const registry=wp.registry(home,{launch}),folder=registry.profileDir(id,{create:true})
@@ -28,12 +33,21 @@ function finish(code,error){
 function launch(profile){
  assert(!secondary)
  child=spawn(process.execPath,[__filename,'--chatik-profile='+profile],{
-  env:{...wp.launchEnv(process.env),CHATIK_ROUTE_FIXTURE:home},windowsHide:true,stdio:['ignore','inherit','inherit','ipc']})
+  env:{...wp.launchEnv(process.env),CHATIK_ROUTE_FIXTURE:home,CHATIK_QA_ROUTE:phase||''},windowsHide:true,stdio:['ignore','inherit','inherit','ipc']})
  child.on('message',async msg=>child.send(await query(msg)))
  childExit=new Promise(resolve=>child.once('exit',resolve))
  return child
 }
 function query(payload){
+ if(slots){
+  if(payload.key!=='fixture-pro')return {ok:false,message:'Ключ не найден'}
+  if(payload.route_action==='validate')return payload.profile_id==='primary'?primary:assigned
+  return slots.routeRequest({action:payload.route_action,profileId:payload.profile_id,primaryId:payload.primary_id,routeId:payload.route_id}).then(r=>{
+   const result={...r,proxy:{...r.proxy,host:'proxy-2.invalid'}}
+   if(payload.route_action==='bind')assigned=result
+   return result
+  })
+ }
  return new Promise(resolve=>{
   waiting.push(resolve)
   if(secondary)process.send(payload)
@@ -43,9 +57,11 @@ function query(payload){
 if(secondary){
  process.on('message',msg=>waiting.shift()(msg))
 }else{
+ if(!slots){
  bridge=spawn('python',['-B',path.join(root,'server-routes-22','test_routes.py'),'--bridge'],{windowsHide:true,stdio:['pipe','pipe','inherit']})
  createInterface({input:bridge.stdout}).on('line',line=>waiting.shift()(JSON.parse(line)))
  bridge.on('exit',code=>{if(code!==0)finish(1,Error('Backend fixture failed'))})
+ }
  const source=String.raw`
  import {gate} from './gate.mjs'
  import {mountDispatcher} from './renderer/command-dispatcher.mjs'
@@ -93,11 +109,11 @@ const validate=route.licensing({endpoint,load,save,enc,dec,deferSave:true,profil
  request:(proxy,...args)=>{via++;assert.equal(proxy.host,secondary?'proxy-2.invalid':'proxy-1.invalid');return adapter(...args)}})
 const verify=async proxy=>require('../main/proxy-connection-check').probeProxy(proxy,{includeAddress:true,request:async p=>{
  const second=p.host==='proxy-2.invalid'
- return {status:200,text:async()=>JSON.stringify({ip:second?'192.0.2.2':'192.0.2.1',country:second&&badRegion?'NL':'DE'})}
+ return {status:200,text:async()=>JSON.stringify({ip:second?'192.0.2.2':'192.0.2.1',country:(second||phase==='after')&&badRegion?'NL':'DE'})}
 }})
 const setup=require('../main/setup')({validate:key=>validate(key,'desktop'),loadSettings:load,saveSettings:save,secondaryProfile:secondary,
  profileActive:()=>registry.secondaryActive(id),authorize:e=>e.sender===window.webContents&&e.senderFrame===window.webContents.mainFrame,
- proOnboarding:{profileId:id,verify,getName:()=>registry.get(id).name,inspectEnvironment:()=>({version:1,providers:[{id:'codex',integration:'supported',checks:[{id:'codex',state:'detected'}]}]}),
+ proOnboarding:{regionAdvisory:phase==='after',profileId:id,verify,getName:()=>registry.get(id).name,inspectEnvironment:()=>({version:1,providers:[{id:'codex',integration:'supported',checks:[{id:'codex',state:'detected'}]}]}),
   rename:(name,identity)=>registry.handle('identity:update',{id,name,identity},id,()=>!secondary),
   routeRequest:cmd=>validate(load().licenseKey,'desktop',undefined,cmd),
   createProfile:data=>registry.handle('create',data,id,setup.isPro)}})
@@ -107,6 +123,17 @@ app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel:!d.url.startsWith('file:')&&!d.url.startsWith('data:')}))
  window=new BrowserWindow({show:false,width:1050,height:800,webPreferences:{preload,sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
  const js=s=>window.webContents.executeJavaScript(s)
+ const snapshot=async stage=>{
+  const dir=path.join(root,'qa','routes24',stage)
+  fs.mkdirSync(dir,{recursive:true})
+  const sizes=window.getContentSize()
+  for(const w of [1280,360]){
+   window.setContentSize(w,800)
+   await wait(300)
+   fs.writeFileSync(path.join(dir,w+'.png'),(await window.webContents.capturePage()).toPNG())
+  }
+  window.setContentSize(...sizes)
+ }
  const until=async expression=>{
   for(let n=0;n<240;n++){if(await js(expression))return;await wait(60)}
   throw Error('Timed out '+expression+' '+await js('JSON.stringify([window.lastNotice,document.querySelector("#notice").textContent,document.querySelector(".pw-message")?.textContent])'))
@@ -125,14 +152,19 @@ app.whenReady().then(async()=>{
   assert.deepEqual(load(),{})
   await activate('wrong-key');await until('document.querySelector("#notice").textContent.includes("Ключ не найден")')
   assert.deepEqual(load(),{})
-  badRegion=true;await activate('fixture-pro');await until('document.querySelector("#notice").textContent.includes("DE, проверка показала NL")')
-  assert.deepEqual(load(),{});assert.equal(setup.isAuthorized(),false)
-  badRegion=false;await activate('fixture-pro');await until(ready)
+  badRegion=true;await activate('fixture-pro')
+  if(phase!=='after'){
+   await until('document.querySelector("#notice").textContent.includes("DE, проверка показала NL")')
+   assert.deepEqual(load(),{});assert.equal(setup.isAuthorized(),false)
+   badRegion=false;await activate('fixture-pro')
+  }
+  await until(ready)
+  assert(setup.isAuthorized())
   const expected=registry.get(id).routeBinding
   assert.deepEqual(load().assignedRoute,expected);assert.equal(setup.proxy().host,'proxy-2.invalid')
   await boot();await until(ready);assert.equal(via,1)
   await js('window.nest.validateLicense("fixture-pro").then(r=>r.ok&&window.nest.workspace())')
-  assert.equal(via,2);assert.equal(direct,3);assert.deepEqual(load().assignedRoute,expected)
+  assert.equal(via,2);assert.equal(direct,phase==='after'?2:3);assert.deepEqual(load().assignedRoute,expected)
   assert.equal(setup.proxy().host,'proxy-2.invalid');assert.equal(registry.list(id).filter(x=>x.running).length,2)
   assert(!/internal-secret|proxy-[12]/.test(await js('JSON.stringify(window.sessionView)')))
   console.log('PASS independent Electron child, wrong key, region mismatch, same key, reload and explicit reactivation on slot 2')
@@ -148,14 +180,21 @@ app.whenReady().then(async()=>{
  async function confirm(number){
   await until('!!document.querySelector("#pw-routes input:checked")')
   assert((await js('document.querySelector("#pw-routes").textContent')).includes('Маршрут '+number))
+  if(phase==='after')badRegion=true
   await click('#pw-next')
-  if(number===2){
+  if(phase==='after'){
+   await until('document.querySelector(".pw-check").dataset.connection==="warning"')
+   assert(await js('document.querySelector("#pw-check-info").textContent.includes("Нидерланды")&&!document.querySelector("#pw-confirm").disabled'))
+   await snapshot(number===2?'after':'primary')
+  }else if(number===2){
    badRegion=true;await click('#pw-verify')
    await until('document.querySelector(".pw-check").dataset.connection==="error"')
    assert(await js('document.querySelector("#pw-check-info").textContent.includes("Нидерланды")&&document.querySelector("#pw-confirm").disabled'))
+   if(process.env.CHATIK_QA_ROUTE==='before')await snapshot('before')
    badRegion=false
   }
-  await click('#pw-verify');await until('!document.querySelector("#pw-confirm").disabled')
+  if(phase!=='after')await click('#pw-verify')
+  await until('!document.querySelector("#pw-confirm").disabled')
   await click('#pw-confirm');await click('#pw-next');await until('!document.querySelector(".pro-welcome")')
  }
  await steps('Primary fixture');await confirm(1);await until(ready)
@@ -183,7 +222,7 @@ app.whenReady().then(async()=>{
  assert(childExit);assert.equal(await childExit,0)
  assert.equal(setup.proxy().host,'proxy-1.invalid');assert.deepEqual(load(),initial);assert.equal(direct,1)
  assert.equal(registry.get('primary').name,'Primary fixture');assert(setup.isAuthorized())
- console.log('PASS first wizard, command center cancel, unavailable and retry, mismatch and retry, independent route bind, two open windows and unchanged primary after child exit')
+ console.log('PASS first wizard, cancel, unavailable and retry, independent bind, two windows and unchanged primary, country handling:',phase==='after'?'automatic, advisory':'strict, retry')
  finish(0)
 }).catch(e=>finish(1,e))
 setTimeout(()=>finish(2,Error('Fixture timed out')),90000).unref()

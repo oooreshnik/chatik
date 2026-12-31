@@ -2,7 +2,7 @@ import './result-contract.css'
 const id=v=>typeof v==='string'&&/^[a-zA-Z0-9._:-]{1,128}$/.test(v)
 const keys=['profileId','projectId','chatId','turnId']
 const scoped=s=>s&&keys.every(k=>id(s[k]))
-const validKind=v=>['website','video','undetermined'].includes(v)
+const validKind=v=>['website','video','game','spreadsheet','slides','document','code','undetermined'].includes(v)
 const validRel=(v,kind)=>typeof v==='string'&&v.length>0&&v.length<=2048&&v===v.trim()&&!/[:\\%?#\x00-\x1f\x7f<>|*"]/.test(v)&&!v.startsWith('/')&&v.split('/').every(x=>x&&!x.startsWith('.')&&!/^(?:node_modules|venv|__pycache__|credentials?|secrets?|private-keys?)$/i.test(x)&&!/[. ]$/.test(x)&&!/(?:^|[-_.\s])(?:secrets?|credentials?|auth|tokens?|passwords?|private(?:[-_ ]?keys?)?|api[-_ ]?keys?)(?:$|[-_.\s])/i.test(x))&&(kind==='website'?/\.html?$/i.test(v):kind==='video'?/\.mp4$/i.test(v):false)
 export function normalizeResultContract(row){
  if(!row||row.version!==1||!scoped(row.scope)||!validKind(row.expected)||!['request','steer'].includes(row.source)||!Number.isSafeInteger(row.revision)||row.revision<1||row.revision>999||!['expected','fulfilled','unfulfilled','not-completed'].includes(row.status))return null
@@ -13,12 +13,14 @@ export function normalizeResultContract(row){
  }
  return v
 }
-const labels={website:'\u0421\u0430\u0439\u0442 / \u0433\u0430\u043b\u0435\u0440\u0435\u044f',video:'\u0412\u0438\u0434\u0435\u043e MP4',undetermined:'\u0424\u043e\u0440\u043c\u0430\u0442 \u0443\u0442\u043e\u0447\u043d\u044f\u0435\u0442\u0441\u044f'}
+const labels={website:'Сайт',video:'Видео MP4',game:'Игра',spreadsheet:'Таблица',slides:'Презентация',document:'Документ',code:'Код'}
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n}
 export function resultContractCard(row,{scope,open}={}){
  const c=normalizeResultContract(row);if(!c||!scope||!keys.every(k=>scope[k]===c.scope[k]))return null
+ if(c.expected==='undetermined'&&!c.result)return null
+ if(!['expected','fulfilled'].includes(c.status)&&!['website','video'].includes(c.expected))return null
  const box=el('div','rc-contract');box.dataset.status=c.status;box.dataset.turn=c.scope.turnId
- const title=el('span','rc-title',c.status==='fulfilled'?'\u041e\u0441\u043d\u043e\u0432\u043d\u043e\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442':'\u0414\u043e\u0433\u043e\u0432\u043e\u0440 \u043d\u0430 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442')
+ const title=el('span','rc-title',c.status==='fulfilled'?'Основной результат':c.status==='expected'?'По завершении покажу':'Ожидалось')
  const label=el('strong','rc-label',labels[c.result?.kind||c.expected])
  box.append(title,label)
  if(c.source==='steer')box.append(el('small','rc-revision','\u0423\u0442\u043e\u0447\u043d\u0451\u043d \u00b7 '+c.revision))

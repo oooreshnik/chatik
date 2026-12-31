@@ -13,11 +13,11 @@ function ui(loadCodexModels=()=>{}){
  const fields={},calls=[],messages=[],answers=[]
  const $=id=>fields[id]??={dataset:{},firstChild:{},setAttribute(){},replaceChildren(...args){this.textContent=args.join('')}}
  const nothing=()=>{},no=()=>false
- const ctx={state:{localTest:true},liveWork:null,gameStudio:null,headerProvider:null,voicePanel:{sync:nothing},assistantPanel:null,scheduledPanel:null,localToggleBusy:false,
+ const ctx={state:{localTest:true},liveWork:null,gameStudio:null,headerProvider:null,voicePanel:{sync:nothing},assistantPanel:null,scheduledPanel:null,
   lightMode:no,shieldUI:no,drawMeters:nothing,syncReasoningPicker:nothing,isCodex:no,canWrite:no,icon:()=>'',error:e=>e.message,
   clearCodexLimits:nothing,codexModels:[],loadCodexModels,pollCodexLimits:nothing,resetCodexModels:nothing,decide:async()=>true,
   $,notify:msg=>messages.push(msg),call:async(op,...args)=>{calls.push(op);const x=answers.shift();if(x instanceof Error)throw x;return x}}
- vm.runInNewContext(slice('function drawMainCodex(message)','async function toggleLocalMode(')+'\n'+slice('let codexInfo=null,codexBusy=false',"$('codexCopy').onclick="),ctx)
+ vm.runInNewContext(slice('let localToggleBusy=false,codexSetupOffered=','async function toggleLocalMode(')+'\n'+slice('let codexInfo=null,codexBusy=false',"$('codexCopy').onclick="),ctx)
  return {$,calls,messages,answers,check:$('codexCheck').onclick}
 }
 test('new profile shows browser/device login immediately for a shared CLI and no download',async()=>{

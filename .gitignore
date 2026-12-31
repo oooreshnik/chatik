@@ -33,3 +33,7 @@ __pycache__/
 
 # Explicit synthetic test fixture is source, not a local fixture output.
 !/tests/fixture-routes-22.cjs
+
+!qa/PLAN-2.5.md
+!qa/HANDOFF-2.5.md
+!qa/PR-2.5.md

@@ -1,5 +1,7 @@
 // Presentation only; no model calls, fabricated progress, or task billing.
 import './activity-status.css'
+import {activityText} from './chat-activity.mjs'
+const plural=new Intl.PluralRules('ru')
 const instances=new WeakMap()
 const statuses=new Set(['preparing','thinking','reading','editing','checking','tool','approval','responding','stopping','completed','cancelled','error'])
 const defaultElapsed=ms=>{const sec=Math.max(0,Math.floor(ms/1000));return (sec>=60?Math.floor(sec/60)+' мин ':'')+sec%60+' с'}
@@ -38,15 +40,23 @@ export function mountActivityStatus({document:doc=globalThis.document,now=Date.n
   host.hidden=!m.active||activity.hidden
   if(host.hidden){delete host.dataset.status;return}
   host.dataset.status=m.kind
+  const phase=activityText[m.kind]
+  if(phase&&activity.textContent!==phase)activity.textContent=phase
   clock.textContent=m.elapsed==null?'—':formatElapsed(m.elapsed)
-  events.textContent=m.count==null?'События: нет данных':m.count+' событий'+(m.retained?' в журнале':'')+(m.liveCount?' · '+m.liveCount+' в работе':'')
-  operation.textContent=m.operation||''
+  events.textContent=m.count==null?'События: нет данных':m.count+' '+({one:'событие',few:'события'}[plural.select(m.count)]||'событий')+(m.retained?' в журнале':'')+(m.liveCount?' · '+m.liveCount+' в работе':'')
+  operation.textContent=['reading','editing'].includes(m.kind)&&m.operation===types.file?'':m.operation||''
   details.disabled=m.count==null||m.count===0
   stop.disabled=m.kind==='stopping'
   const sig=JSON.stringify([m.rows,m.checked,m.quotaError,m.provider,m.source]);if(sig===lastSignature)return;lastSignature=sig
   limits.replaceChildren()
   if(m.provider!=='codex'){note.textContent='Расход отдельной задачи: нет подтверждённых данных';return}
-  for(const r of m.rows){const pill=el('span','nd-task-quota'+(r.stale?' stale':''),r.label+' · '+r.remaining+'% осталось'+(r.stale?' (устарело)':''));limits.append(pill)}
+  for(const r of m.rows){
+   const pill=el('button','nd-task-quota'+(r.stale?' stale':''),r.label+' · '+r.remaining+'% осталось'+(r.stale?' (устарело)':''))
+   pill.type='button';pill.title='Открыть лимиты аккаунта'
+   pill.onclick=()=>quota.click()
+   if(!r.stale&&r.remaining<=20)pill.classList.add('low')
+   limits.append(pill)
+  }
   if(!m.rows.length)limits.append(el('span','nd-task-quota stale','Лимиты: нет данных'))
   note.textContent='Общий лимит аккаунта, не расход этой задачи'+(m.checked?' · '+new Date(m.checked).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+' · '+m.source:'')+(m.quotaError?' · обновление не удалось':'')
  }

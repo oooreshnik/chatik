@@ -5,6 +5,8 @@
 #officeSheet .of-head b{font-size:19px;letter-spacing:-.4px}
 #officeSheet .of-head small{color:var(--muted);font-size:12px;flex:1}
 #officeSheet .of-tools{flex-wrap:wrap}
+#officeSheet .of-saved{color:var(--muted);margin-left:auto;font-size:12px}
+#officeSheet .of-saved[data-error=true]{color:var(--ink);font-weight:700}
 #officeSheet button{color:var(--ink);display:inline-flex;justify-content:center;align-items:center;padding:7px 10px;min-height:34px;background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.2;font-weight:650;flex:none}
 #officeSheet button:disabled{opacity:.5}
 #officeSheet button:hover:enabled,#officeSheet button[aria-pressed=true],#officeSheet button.of-ask{background:var(--tint);border-color:var(--accent);color:var(--accent)}

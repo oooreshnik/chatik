@@ -54,7 +54,11 @@ const route=require('./route')
 const neuroOfficeModule=require('./neurooffice'),internalNeuroOffice=neuroOfficeModule.flag(process.env)
 let neuroOffice
 const mediaModule=require('./media-preview'),mediaPreview=mediaModule.createMediaPreview()
-protocol.registerSchemesAsPrivileged([{scheme:mediaModule.SCHEME,privileges:{standard:true,secure:true,stream:true}}])
+const siteModule=require('./site-preview')
+protocol.registerSchemesAsPrivileged([
+ {scheme:mediaModule.SCHEME,privileges:{standard:true,secure:true,stream:true}},
+ {scheme:siteModule.SCHEME,privileges:{standard:true,secure:true,stream:true,corsEnabled:true,supportFetchAPI:true}}
+])
 // The renderer only serves bundled content. No remote browser or DNS fallback.
 app.commandLine.appendSwitch('proxy-server','http://127.0.0.1:1')
 app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost')
@@ -166,7 +170,13 @@ function createWindow() {
     },
   });
   clear()
-  mainWin.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*','chatik-media://*/*']},(details,done)=>{
+  mainWin.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*','chatik-media://*/*','chatik-site://*/*']},(details,done)=>{
+    if(details.url.startsWith('chatik-site:')){
+     const page=details.resourceType==='subFrame'
+     const trusted=details.webContentsId===mainWin.webContents.id&&details.resourceType!=='mainFrame'&&
+       mediaPreview.site.matches(details.url,page)&&(page||mediaPreview.site.matches(details.frame?.url,true))
+     return done({cancel:!trusted})
+    }
     if(!details.url.startsWith('chatik-media:'))return done({cancel:true})
     // Token URLs may only be requested as media by this trusted main frame.
     done({cancel:details.resourceType!=='media'||details.webContentsId!==mainWin.webContents.id||details.frame!==mainWin.webContents.mainFrame})
@@ -190,13 +200,13 @@ function createWindow() {
   contents.on('context-menu',(event,params)=>{
     const {frame,selectionText,x,y}=params
     if(!isAuthorized()||contents.getURL()!==entryURL||!frame||frame.parent!==contents.mainFrame||
-       !['about:srcdoc',previewURL].includes(frame.url.split('#')[0])||
+       (!['about:srcdoc',previewURL].includes(frame.url.split('#')[0])&&!mediaPreview.site.matches(frame.url,true))||
        !/^preview-[a-f0-9-]{36}$/.test(frame.name)||params.isEditable||!selectionText?.trim())return
     contents.send('preview:selection',{name:frame.name,text:selectionText.slice(0,4001),x,y})
   })
   mainWin.webContents.on('will-frame-navigate',e=>{
     const url=typeof e.url==='string'?e.url:'',base=url.split('#',1)[0]
-    if(e.isMainFrame||!['about:blank','about:srcdoc',previewURL].includes(base))e.preventDefault()
+    if(e.isMainFrame||(!['about:blank','about:srcdoc',previewURL].includes(base)&&!mediaPreview.site.matches(url,true)))e.preventDefault()
   })
   mainWin.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   if(process.platform==='win32')mainWin.webContents.on('did-start-loading',()=>mainWin?.setTitleBarOverlay(overlay('dark')))
@@ -206,6 +216,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   protocol.handle(mediaModule.SCHEME,request=>mediaPreview.handle(request))
+  protocol.handle(siteModule.SCHEME,request=>mediaPreview.site.handle(request))
   // Beta builds are unsigned; update only by manually downloading a verified installer.
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -213,7 +224,11 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // ---------- IPC ----------
+// In 2.5 a flexible secondary requires a server
+// capability, approved route, two agreeing public IP proofs and explicit consent.
+const regionAdvisory=false // no blanket Preview 2 relaxation for strict routes
 const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),proOnboarding:{
+  regionAdvisory,
   profileId:workProfileId,secondary:secondaryProfile,getName:()=>workProfiles.get(workProfileId).name,getIdentity:()=>workProfiles.get(workProfileId).identity??null,inspectEnvironment:()=>require('./onboarding-environment').inspectEnvironment({base:app.getPath('userData'),root:workProfiles.root}),
   rename:(name,appearance)=>{if(secondaryProfile)throw Error('Название рабочего профиля изменяется в основном окне');const row=workProfiles.handle(appearance?'identity:update':'rename',{id:workProfileId,name,...(appearance?{identity:appearance}:{})},workProfileId,()=>!secondaryProfile);Object.assign(workProfileView,{name:row.name,identity:row.identity??null});return true},
    createProfile:args=>workProfiles.handle('create',args,workProfileId,isPro),
@@ -276,8 +291,8 @@ guard('proxy:check',async e=>{
    const result=await require('./proxy-connection-check').probeFlexible(initialRoute,{includeAddress:true})
    if(!current())return {ok:false}
    if(!result.ok)return {ok:false,reason:result.reason}
-   if(!result.country)return {ok:false,reason:'region-unconfirmed'}
-   if(result.country!==initialProfile.declaredRouteCountry)return {ok:false,reason:'region-mismatch',expectedCountry:initialProfile.declaredRouteCountry,observedCountry:result.country}
+   if(!result.country)return {ok:false,reason:'region-unconfirmed',regionAdvisory:true}
+   if(result.country!==initialProfile.declaredRouteCountry)return {ok:false,reason:'region-mismatch',expectedCountry:initialProfile.declaredRouteCountry,observedCountry:result.country,regionAdvisory:true}
    return {ok:true,data:{ip:result.address,country:result.country,city:null}}
   }
   const {status,body:data}=await fetchJson('https://ipinfo.io/json')
@@ -285,8 +300,8 @@ guard('proxy:check',async e=>{
   if(!Number.isInteger(status)||status<200||status>=300||!data||typeof data.ip!=='string'||!net.isIP(data.ip))return {ok:false}
   const expected=initialProfile?.routeCountry
   if(typeof data.country!=='string'||!/^[A-Z]{2}$/.test(data.country)||['XX','ZZ'].includes(data.country)||expected===null)
-   return {ok:false,reason:'region-unconfirmed'}
-  if(expected&&expected!==data.country)return {ok:false,reason:'region-mismatch',expectedCountry:expected,observedCountry:data.country}
+   return {ok:false,reason:'region-unconfirmed',regionAdvisory}
+  if(expected&&expected!==data.country)return {ok:false,reason:'region-mismatch',expectedCountry:expected,observedCountry:data.country,regionAdvisory}
   return {ok:true,data:{ip:data.ip,country:data.country,city:typeof data.city==='string'&&data.city.length<=80&&!/[\x00-\x1f\x7f]/.test(data.city)?data.city:null}}
  }catch{return {ok:false,error:'Прокси недоступен. Прямой выход заблокирован.'}}
 })

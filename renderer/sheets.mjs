@@ -67,8 +67,11 @@ export function validateSheets(sheets){
  return sheets
 }
 export const blank=()=>[{name:'Лист 1',cells:{}}]
-export function workbook(sheets=blank()){
- const id=crypto.randomUUID(),undo=[],redo=[]
+export function workbook(sheets=blank(),history={}){
+ const id=crypto.randomUUID()
+ const stack=items=>(items??[]).slice(-16).map(item=>structuredClone(validateSheets(item)))
+ const undo=stack(history.undo),redo=stack(history.redo)
+ ensure(undo.length+redo.length<=16,'Некорректная история книги.')
  let revision=0,current=structuredClone(validateSheets(sheets))
  const push=(list,item)=>{list.push(item);if(list.length>16)list.shift()}
  function apply(batch){
@@ -95,7 +98,7 @@ export function workbook(sheets=blank()){
   if(!from.length)return
   push(to,current);current=from.pop();revision++
  }
- return {id,get revision(){return revision},get sheets(){return current},get canUndo(){return !!undo.length},get canRedo(){return !!redo.length},
+ return {id,get history(){return {undo:[...undo],redo:[...redo]}},get revision(){return revision},get sheets(){return current},get canUndo(){return !!undo.length},get canRedo(){return !!redo.length},
   apply,edit:ops=>apply({document:id,revision,ops}),undo:()=>step(undo,redo),redo:()=>step(redo,undo)}
 }
 export function agentBatch(text,book,sheet,refs){

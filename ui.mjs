@@ -19,6 +19,7 @@ import './renderer/game-studio.css'
 import {mountLiveWork} from './renderer/live-work.mjs'
 import './renderer/live-work.css'
 import {mountSubagents} from './renderer/subagent-view.mjs'
+import {mountWindsurf} from './renderer/windsurf.mjs'
 import {composerIntent,createComposerSteer,sameComposerTurn} from './renderer/composer-action.mjs'
 import './renderer/composer-action.css'
 import './renderer/subagent-view.css'
@@ -102,6 +103,8 @@ import 'highlight.js/styles/github-dark.css'
 import {createTwoFilesPatch,diffLines} from 'diff'
 import {LayoutGrid,Ellipsis,createElement,PanelLeft,PanelRight,SquarePen,Search,FolderPlus,Settings2,ExternalLink,MessageSquare,PanelsTopLeft,Globe,Moon,Sun,FolderTree,Bug,LayoutTemplate,Paperclip,Folder,ArrowUp,ShieldCheck,RefreshCw,Terminal as ConsoleIcon,Trash2,ChevronDown,ChevronRight,X,Square,FileCode2,FileText,FileImage,FolderOpen,Code2,Copy,Check,Plus,Mic,Download} from 'lucide'
 const icons={LayoutGrid,Ellipsis,Leaf,Clock3,AlarmClock,Cloud,Bell,Activity,Monitor,Tablet,Smartphone,Maximize2,Minimize2,GitCompare,Bot,UserRound,GitBranch,ScanEye,Pin,Columns2,Gauge,ArrowDown,Layers,Gamepad2,Presentation,Braces,LibraryBig,PanelLeft,PanelRight,SquarePen,Search,FolderPlus,Settings2,ExternalLink,MessageSquare,PanelsTopLeft,Globe,Moon,Sun,FolderTree,Bug,LayoutTemplate,Paperclip,Folder,ArrowUp,ShieldCheck,RefreshCw,Terminal:ConsoleIcon,Trash2,ChevronDown,ChevronRight,X,Square,FileCode2,FileText,FileImage,FolderOpen,Code2,Copy,Check,Plus,Mic,Download}
+import {Sheet} from 'lucide'
+icons.Sheet=Sheet
 const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)]
 const api=window.nest,call=api.call,layout=document.querySelector('.layout')
 const ambience=mountAmbience({api})
@@ -145,7 +148,7 @@ const scheduledPanel=mountScheduled({call,api,notify,decide,
 let plannerPanel,plannerListener=null,workflowPanel,workflowListener=null
 const recoveryPanel=mountRecovery({mount:$('taskHead')?.parentElement||$('prompt').parentElement,call,context:()=>({profile:db?.workProfile?.id||'default',projectId:db?.projectRegistry?.find(p=>p.root===db.root)?.id||'',root:db?.root||'',chatId:current?.id||''}),confirm:decide,notify,onResult:()=>{refresh()}})
 async function commandCenterOpenChat({profileId,projectId,chatId}){
- if(profileId!==db?.workProfile?.id||desk.dirty()||connected||opBusy||inFlight){notify('Сначала завершите текущее изменение.');return false}
+ if(profileId!==db?.workProfile?.id||desk.dirty()||opBusy){notify('Сначала завершите текущее изменение.');return false}
  const p=db.projectRegistry?.find(x=>x.id===projectId&&x.status==='active'&&db.projects.includes(x.root))
  if(!p||!db.chats.some(c=>c.id===chatId&&c.projectId===projectId&&c.root===p.root))return false
  if(!await project(p.root))return false
@@ -184,9 +187,30 @@ const liveWork=mountLiveWork({host:$('liveWorkHost'),call,notify,allowed:liveWor
  isTurnActive:id=>{const t=chatViews.byTurn(id),status=t&&chatViews.status(t.chatId);return !!t&&!t.stopping&&(status?.active===true||status?.status==='preparing')},
  preserveScroll:(fn,anchor,opts)=>flow.preserve(fn,anchor,opts),
  onUpdate:()=>{flow.preserve(()=>{placeLiveWork();if(live?.body&&current?.id===live.chatId&&db?.root===live.root)paintInlineTurn(live)});activityStatus.refresh()}})
+const wind=mountWindsurf({call,api,icon,decide,notify,
+ context:()=>liveWorkAllowed()&&isCodex()&&current?.root===db.root?{...liveWorkScope(),projectId:current?.projectId,project:$('activeProject').textContent,write:canWrite()}:null,
+ models:()=>({rows:codexModels,lead:{model:$('codexModel').value,effort:$('effort').value}}),
+ canRecord:()=>!voicePanel.active()&&!assistantPanel.active(),
+ prepare:async()=>{
+  if(!liveWorkAllowed()||!isCodex()||!codexInfo?.signed){notify('Для Windsurf выберите подключённый локальный Codex.');return false}
+  if(voicePanel.active()||assistantPanel.active()||$('assistantLiveDialog')?.open){notify('Завершите голосовой разговор или диктовку.');return false}
+  if(!current?.id&&!await createChatForMode('code'))return false
+  return await artifactReady
+ },
+ openResult:async(id,close)=>{
+  const m=current?.messages?.find(x=>x.role==='assistant'&&x.turnId===id)
+  const c=normalizeResultContract(m?.resultContract)
+  if(c?.status!=='fulfilled'||m.error||m.cancelled||desk.dirty()||desk.allDirty())return false
+  close()
+  if(!await openScopedResult(c))notify('Результат изменился или недоступен.')
+  return true
+ }
+})
+$('windOpen').onclick=wind.open
 const subagents=mountSubagents({host:$('subagentsHost'),call,notify,allowed:()=>liveWorkAllowed()&&isCodex()&&!!current?.id&&(mode==='code'||together),
  selection:()=>({model:$('codexModel').value||'',effort:$('effort').value||''})})
 function syncSubagents(){
+ wind.sync()
  const projectId=current?.projectId||db?.projectRegistry?.find(p=>p.root===db?.root&&p.status==='active')?.id
  if(!liveWorkAllowed()||!current?.id||!projectId||current.root!==db.root||!isCodex()||mode!=='code'&&!together){subagents.clear();return}
  void subagents.select({profileId:db?.workProfile?.id||'primary',projectId,chatId:current.id},current.subagents||[],artifactReady)
@@ -215,7 +239,7 @@ function syncActiveProjects(snapshot){
  activeProjectsUI?.update(snapshot??db.activeProjects??{known:false,rows:[]})
 }
 async function openActiveProjectChat(ref){
- if(!db||!state||liveWorkLocked||lightMode()||desk.dirty()||connected||opBusy||inFlight||creatingChat){notify('Сначала завершите текущие изменения.');return false}
+ if(!db||!state||liveWorkLocked||lightMode()||desk.dirty()||opBusy||creatingChat){notify('Сначала завершите текущие изменения.');return false}
  const profile=db.workProfile?.id||'primary',root=db.root
  desk.remember()
  try{
@@ -225,7 +249,7 @@ async function openActiveProjectChat(ref){
   const p=fresh.projectRegistry?.find(x=>x.id===ref.projectId&&x.status==='active'&&x.root===fresh.root),c=p&&fresh.chats?.find(x=>x.id===ref.chatId&&x.projectId===p.id&&x.root===p.root)
   if(!c)throw Error('Рабочий чат больше недоступен.')
   captureChatView();db=fresh
-  if(fresh.root!==root){$('filterFiles').value='';setupStudio();desk.project();desk.reload();connected=false;terminal?.reset();$('console').hidden=true;refresh();await skillPanel?.refresh()}
+  if(fresh.root!==root){$('filterFiles').value='';setupStudio();desk.project();desk.reload();$('console').hidden=true;refresh();await skillPanel?.refresh()}
   showChat(c,false);syncActiveProjects(fresh.activeProjects);return true
  }catch(e){notify(error(e));return false}
 }
@@ -241,8 +265,8 @@ const commandCenter=mountCommandCenter({scheduleContext:()=>({model:$('codexMode
  },
  createProfile:()=>workProfilePanel.create(),openTask:openActiveProjectChat,
  openProfile:async id=>{await api.workingProfiles('open',{id});return true},
- openVoice:()=>{const b=$('assistantLiveButton');if(b&&!b.hidden&&!b.disabled)b.click()},
- voiceAvailable:()=>{const b=$('assistantLiveButton');return !!b&&!b.hidden&&!b.disabled},
+ openVoice:()=>wind.open(),
+ voiceAvailable:()=>liveWorkAllowed()&&isCodex()&&!!codexInfo?.signed,
  openChat:commandCenterOpenChat,
  openResult:async ref=>{
   if(!await commandCenterOpenChat(ref))return false
@@ -433,28 +457,47 @@ const workshop=mountWorkshop({host:$('workshop22'),call,notify,
  box.value=value;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();return true}
 })
 let compactPriorView=null
+const narrowViewport=matchMedia('(max-width:760px)')
+const compactLayout=()=>document.body.classList.contains('compact22')||narrowViewport.matches
+function syncNarrowViewport(){
+ document.body.classList.toggle('narrow22',narrowViewport.matches)
+ if(!compactLayout())setCompactDrawer(false)
+}
+narrowViewport.addEventListener('change',syncNarrowViewport)
+syncNarrowViewport()
 const compactScope=()=>JSON.stringify([db?.workProfile?.id||'primary',db?.root||'',current?.id||''])
 function setCompactDrawer(open,focus=false){
- const visible=!!open&&document.body.classList.contains('compact22')
+ const visible=!!open&&compactLayout()
  document.body.classList.toggle('drawer22',visible);$('compactRail').setAttribute('aria-expanded',String(visible))
- if(focus&&!visible&&document.body.classList.contains('compact22'))$('compactRail').focus({preventScroll:true})
+ if(focus&&!visible&&compactLayout())$('compactRail').focus({preventScroll:true})
 }
 $('compactWindow').onclick=async()=>{
- const b=$('compactWindow'),enter=!document.body.classList.contains('compact22'),prior={scope:compactScope(),mode,together,changed:false};b.disabled=true
+ const b=$('compactWindow'),enter=!document.body.classList.contains('compact22'),prior={scope:compactScope(),mode,together,right:!layout.classList.contains('noright'),railCollapsed:layout.classList.contains('noleft'),railFiles:!$('sideTree').hidden,changed:false};b.disabled=true
  try{
   const compact=await api.compactWindow(enter)
   document.body.classList.toggle('compact22',compact);setCompactDrawer(false)
   b.title=compact?'Вернуть полное окно':'Компактное окно';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(compact))
   if(compact&&enter){compactPriorView=prior;splitWorkspace?.close({focus:false});together=false;view('code')}
-  else if(!compact){const restore=compactPriorView;compactPriorView=null;if(restore&&!restore.changed&&restore.scope===compactScope()){together=restore.together;view(restore.mode)}else{together=false;view(mode)}}
+  else if(!compact){
+   const restore=compactPriorView;compactPriorView=null
+   if(restore&&!restore.changed&&restore.scope===compactScope()){
+    together=restore.together;view(restore.mode)
+    // The single file-tree node can be moved into the compact drawer. Restore
+    // its original dock and visibility after view() has applied page defaults.
+    side?.tab(restore.railFiles)
+  if(restore.railCollapsed!==layout.classList.contains('noleft'))side?.compact(restore.railCollapsed)
+    treeOpen(restore.right)
+   }else{together=false;view(mode)}
+  }
  }catch(e){notify(error(e))}finally{b.disabled=false}
 }
 $('compactRail').onclick=()=>setCompactDrawer(!document.body.classList.contains('drawer22'))
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#rail,#compactRail,.railMenu'))setCompactDrawer(false)})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('drawer22'))setCompactDrawer(false,true)})
 function syncAmbienceScope(){workshop.sync();ambience.selectChat((mode==='code'||together)&&current?.id&&db?.root&&current.root===db.root?{chatId:current.id,root:db.root}:null);gameStudio?.select(gameStudioAllowed()&&selectedWorkMode(current)==='game'&&current.root===db.root);liveWork?.select(liveWorkScope(),current?.liveWork||[],current?.messages||[]);syncSubagents()}
-const officeScope=()=>state&&!liveWorkLocked&&!lightMode()&&!db?.room?.enabled&&current?.id&&current.root===db?.root&&!current.internalMode?compactScope():''
-const office=mountOffice({host:$('design'),scope:officeScope,notify,decide,
+const officeScope=()=>state&&!liveWorkLocked&&!lightMode()&&!db?.room?.enabled&&current?.id&&current.projectId&&current.root===db?.root&&!current.internalMode
+ ?JSON.stringify({profileId:db?.workProfile?.id||'primary',root:db.root,projectId:current.projectId,chatId:current.id}):''
+const office=mountOffice({host:$('design'),scope:officeScope,notify,decide,call,
  leave:()=>{together=false;view('code')},
  reply:()=>{
   const m=current?.messages?.at(-1)
@@ -490,6 +533,7 @@ function view(id){
  if(id==='browser'){together=false;browserAction('status')}
  if(mode!==id||together)treeOpen(together?false:(panelPrefs[id]??id==='design'))
  mode=id
+ layout.dataset.activePage=id
  syncAmbienceScope()
  $('workbench').hidden=id==='browser'
  layout.classList.toggle('paired',together)
@@ -764,7 +808,9 @@ function message(m,existing){
   const rc=makeResultCard(m);if(rc){box.append(rc);const c=normalizeResultContract(m.resultContract);primaryRel=c?.result?.rel||null}
   // Technical plan and tool observations live only in the blue activity panel.
   if(m.elapsed!=null){
-   const meta=el('small','turnMeta',duration(m.elapsed)+(Number.isSafeInteger(m.activitySummary?.events)?' · '+m.activitySummary.events+' событий':'')+(m.tokens?' · '+number(m.tokens.input+m.tokens.output)+' ток.':'')+(m.economy?' · Эко':''))
+   const n=m.activitySummary?.events
+   const count=Number.isSafeInteger(n)?' · '+n+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(n)]||'событий'):''
+   const meta=el('small','turnMeta',duration(m.elapsed)+count+(m.tokens?' · '+number(m.tokens.input+m.tokens.output)+' ток.':'')+(m.economy?' · Эко':''))
    cap.append(meta)
   }
  }
@@ -902,9 +948,11 @@ function restoreChatDraft(c){
  if(d.effort&&[...$('effort').options].some(o=>o.value===d.effort))$('effort').value=d.effort
  if(typeof d.economy==='boolean')$('eco').checked=d.economy
 }
-function readComposerAction(){return {working,turn:live,chatId:current?.id||'',root:db?.root||'',profileId:db?.workProfile?.id||'primary',text:$('prompt').value,files:attached.length,blocked:!!opBusy}}
-const composerSteer=createComposerSteer({read:readComposerAction,send:v=>call('steer',v),clear:()=>{voiceDraftFeedback.clear();$('prompt').value='';persistRecoveryView()},
- clearParked:pin=>{const d=chatViews.restore(pin.root,pin.chatId);if(d.text===pin.text&&!d.files?.length){d.text='';chatViews.remember(pin.root,pin.chatId,d)}},onChange:()=>refreshComposerAction(),notify})
+function readComposerAction(){return {working,turn:live,chatId:current?.id||'',root:db?.root||'',profileId:db?.workProfile?.id||'primary',text:$('prompt').value,files:attached.length,paths:attached,blocked:!!opBusy}}
+const composerSteer=createComposerSteer({read:readComposerAction,send:v=>call('steer',v),
+ confirmFiles:paths=>decide('Передать файлы текущей задаче Codex?',paths.map(basename).join('\n')+'\nПроверьте, что в файлах нет секретов.'+(paths.some(p=>p.startsWith('.chatik-attachments/'))?' Копии вложений уже в проекте и останутся там при отмене.':''),'Передать','access'),
+ clear:()=>{voiceDraftFeedback.clear();$('prompt').value='';attachment([]);persistRecoveryView()},
+ clearParked:pin=>{const d=chatViews.restore(pin.root,pin.chatId);if(d.text===pin.text&&JSON.stringify(d.files||[])===JSON.stringify(pin.paths)){d.text='';d.files=[];chatViews.remember(pin.root,pin.chatId,d)}},onChange:()=>refreshComposerAction(),notify})
 function refreshComposerAction(){
  const action=composerIntent({...readComposerAction(),pending:composerSteer.pending()}),b=$('send')
  if(b.dataset.intent!==action.kind||b.dataset.glyph!==action.icon){b.dataset.intent=action.kind;b.dataset.glyph=action.icon;b.replaceChildren(icon(action.icon))}
@@ -962,7 +1010,7 @@ function showChat(c,capture=true,openNeuroBrowser=false){
  setCompactDrawer(false)
  if(capture)captureChatView()
  else {disposeTurns($('messages'));$('messages').replaceChildren()}
- $('attachmentImageDialog').close();closePeek();current=c;selectArtifactChat(c);liveWork?.select(liveWorkScope(),c?.liveWork||[],c?.messages||[]);syncSubagents()
+ $('attachmentImageDialog').close();closePeek();current=c;selectConsole();selectArtifactChat(c);liveWork?.select(liveWorkScope(),c?.liveWork||[],c?.messages||[]);syncSubagents()
  const t=chatViews.forChat(c?.id)
  working=!!t;live=t
  restoreChatDraft(c)
@@ -1029,6 +1077,21 @@ function sidebar(){
   const active=p===db.root,b=sideItem(el('button',active?'selected':''),active?'FolderOpen':'Folder',projectName(p))
   b.title=p;b.onclick=()=>project(p);const row=el('div','pm-project-row'),menu=el('button','','…');menu.title='Настройки проекта';menu.onclick=()=>{if(!working)pmUI.projectMenu(p).catch(e=>notify(error(e)))};row.append(b,menu);return row
  }))
+ for(const c of consoles.values()){
+  if(!c.id||!db.projects.includes(c.root))continue
+  const label=db.chats.find(x=>x.id===c.chatId&&x.root===c.root)?.title||projectName(c.root)
+  const b=sideItem(el('button'),'Terminal','Терминал · '+label)
+  b.title=projectName(c.root)+' · '+label
+  b.onclick=async()=>{
+   if(db.root!==c.root&&!await project(c.root))return
+   if(c.root!==db.root)return
+   const target=c.chatId?db.chats.find(x=>x.id===c.chatId&&x.root===c.root):null
+   if(c.chatId&&!target)return notify('Чат терминала недоступен.')
+   if(current?.id!==target?.id)showChat(target)
+   if(currentConsole()===c&&c.id)await shell()
+  }
+  $('projects').append(b)
+ }
  const all=el('button','','Управление проектами');all.onclick=()=>pmUI.allProjects().catch(e=>notify(error(e)));$('projects').append(all)
  const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()
  const yesterday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1).getTime()
@@ -1047,8 +1110,14 @@ function sidebar(){
   last=label
   return [el('small','dateGroup',label),row]
  }))
+ for(const c of db.chats.filter(c=>c.fork?.projectId===db.projectRegistry?.find(p=>p.root===db.root)?.id&&c.fork&&db.projects.includes(c.root))){
+  const status=chatViews.status(c.id)?.status
+  const b=sideItem(el('button'),'Folder',c.title+' · '+(activityText[status]||c.fork.baseHead.slice(0,7)))
+  b.title='Открыть отдельную ветку · '+c.root
+  b.onclick=async()=>{if(await project(c.root)&&db.root===c.root)showChat(db.chats.find(x=>x.id===c.id),false)}
+  const row=el('div','session');row.append(b);$('sessions').append(row)
+ }
  if(!rows.length)$('sessions').append(el('small','dateGroup','Здесь появятся чаты проекта'))
- $('prompt').placeholder='Задайте вопрос или опишите задачу…'
  splitWorkspace?.sync()
 }
 function search(){
@@ -1127,12 +1196,18 @@ function addFiles(paths){
  if(next.length>8)return notify('Можно прикрепить до 8 файлов')
  attachment(next)
 }
+function attachmentScope(){
+ const {root,chatId,profileId,turn}=readComposerAction()
+ return {root,chatId,profileId,turnId:working?turn?.id:null}
+}
+const sameAttachmentScope=scope=>JSON.stringify(scope)===JSON.stringify(attachmentScope())
 async function pickPaths(files){
- if(working||attached.length>=8)return notify('Можно прикрепить до 8 файлов после завершения задачи')
- const root=db.root
+ if(working&&live?.provider!=='codex')return notify('Этот агент не поддерживает вложения во время работы')
+ if(attached.length>=8)return notify('Можно прикрепить до 8 файлов')
+ const scope=attachmentScope()
  try{
-  const paths=await call('references',{files,remaining:8-attached.length})
-  if(root===db.root)addFiles(paths)
+  const paths=await call('references',{files,remaining:8-attached.length,turn:working?scope:null})
+  if(sameAttachmentScope(scope))addFiles(paths)
  }catch(e){notify(error(e))}
 }
 $('attach').onclick=()=>pickPaths()
@@ -1162,14 +1237,14 @@ $('prompt').addEventListener('paste',async e=>{
  if(!file)return
  e.preventDefault()
  if(!state?.localTest||!isCodex())return notify('Снимки доступны в обычном интерфейсе Codex локальный режим')
- if(working||attached.length>=8)return notify('Можно прикрепить до 8 файлов после завершения задачи')
- const root=db.root
+ if(attached.length>=8)return notify('Можно прикрепить до 8 файлов')
+ const scope=attachmentScope()
  if(file.size>10000000)return notify('Снимок должен быть до 10 МБ')
  try{
   const normalized=await normalizedClipboard(file,item?.type||file.type)
-  if(root!==db.root||working||attached.length>=8)return notify('Проект или черновик изменился')
-  const rel=await call('attachment:paste',{root,...normalized,remaining:8-attached.length})
-  if(root===db.root&&!working){addFiles([rel]);$('prompt').focus()}
+  if(!sameAttachmentScope(scope)||attached.length>=8)return notify('Проект или черновик изменился')
+  const rel=await call('attachment:paste',{root:scope.root,...normalized,remaining:8-attached.length,turn:working?scope:null})
+  if(sameAttachmentScope(scope)){addFiles([rel]);$('prompt').focus()}
  }catch(e){notify(error(e))}
 })
 function fileSuffix(){return attached.length?'\n\nФайлы проекта:\n'+attached.map(s=>'- '+s).join('\n'):''}
@@ -1281,18 +1356,17 @@ api.event(e=>{
   asks=asks.filter(x=>x.folder!==e.folder);ask();if($('studio').open&&hubPage==='Задачи'&&$('hubTabs').childNodes.length)hub('Задачи');return}
  if(e.kind==='locked'){
   office.clear()
-  liveWorkLocked=true;workshop.reset();splitWorkspace?.clear();voiceDraftFeedback.clear();liveWork?.clear();subagents.clear();activeProjectsUI?.clear();modeCatalogUI?.clear();modeRouter?.clear();geminiTTS.clear();clearApprovals();autoApplied.clear()
+  liveWorkLocked=true;wind.close();workshop.reset();splitWorkspace?.clear();voiceDraftFeedback.clear();liveWork?.clear();subagents.clear();activeProjectsUI?.clear();modeCatalogUI?.clear();modeRouter?.clear();geminiTTS.clear();clearApprovals();autoApplied.clear()
   routeStatus.reset();clearInterval(regionTimer)
   commandCenter?.clear();cloudChat?.clear();localAlarm?.clear();$('alarmOpen').hidden=true;$('cloudChat').hidden=true;$('commandCenter').hidden=true;plannerPanel?.dispose();plannerPanel=null;plannerListener=null;if($('plannerPanel').open)$('plannerPanel').close();workflowPanel?.dispose();workflowPanel=null;workflowListener=null;if($('workflowPanel').open)$('workflowPanel').close();recoveryPanel?.clear();clearTimeout(recoveryViewTimer)
   rooms.lock();lab.lock()
   $('opinion').close();$('crewPanel').close()
   codexRead++;codexInfo=null;codexModels=[];resetCodexModels();clearCodexLimits();activityStatus.sync(null);clearCode()
-  connected=false;terminal?.writeln('\r\nПодписка истекла.')
+  for(const c of consoles.values()){c.term.dispose();c.host.remove()}consoles.clear();connected=false;terminal=null;$('console').hidden=true
   if(!dirty()&&!anyWorking()){location.reload();return}
   notify('Подписка истекла. Скопируйте несохранённые правки и выполните повторный вход.');return
  }
- if(e.kind==='pty')return terminal?.write(e.value)
- if(e.kind==='exit'){clearInterval(pollLogin);pollLogin=0;connected=false;terminal?.writeln('\r\nСеанс завершён.');checkAuth();return}
+ if(e.kind==='pty'||e.kind==='exit')return terminalEvent(e)
  if(e.kind==='ask'){if(!asks.some(a=>a.id===e.id&&a.folder===e.folder&&a.turnId===e.turnId))asks.push(e);if(asks.length===1)ask();return}
  if(e.kind==='cancel'){asks=asks.filter(a=>a.id!==e.id||a.folder!==e.folder||a.turnId!==e.turnId);ask();return}
  if(e.kind==='rate'){rate(e.info);return}
@@ -1359,7 +1433,8 @@ $('composer').onsubmit=async e=>{
  prompt+=fileSuffix()
  const draft=$('prompt').value,priorAttachment=attached
  if(working)return
- const origin=db.root,priorId=current?.id
+ let origin=db.root
+ const priorId=current?.id
  if(!current){
   if(creatingChat)return
   creatingChat=true
@@ -1367,11 +1442,34 @@ $('composer').onsubmit=async e=>{
    const created=await call('chat:create',{root:origin,title:prompt.trim().split('\n')[0].slice(0,65),workMode:skillPanel?.currentMode?.()||'code'})
    saveChat(created)
    if(db.root!==origin||current?.id!==priorId){chatViews.remember(origin,created.id,{text:draft,files:priorAttachment,queue:[],paused:false});sidebar();return}
-   current=created;selectArtifactChat(created);syncAmbienceScope()
+   current=created;selectConsole();selectArtifactChat(created);syncAmbienceScope()
   }catch(e){notify(error(e));return}
   finally{creatingChat=false}
  }
- if(working||current.root!==origin||$('prompt').value!==draft)return
+ if(working||current?.root!==origin||$('prompt').value!==draft)return
+ if(state?.localTest&&isCodex()){
+  const source=current,write=canWrite(),agent=$('agent').value
+  const unchanged=()=>current?.id===source.id&&db.root===origin&&!working&&$('prompt').value===draft&&attached===priorAttachment&&write===canWrite()&&$('agent').value===agent
+  try{
+   const plan=await call('worktree:plan',{root:origin,chatId:source.id,write,hasFiles:!!priorAttachment.length})
+   if(!unchanged())return
+   if(plan.mode==='fork'){
+    const approval=await confirmBranch(plan.preview,decide)
+    if(!approval||!unchanged())return
+    const copy=await call('worktree:fork',{root:origin,chatId:source.id,...approval})
+    if(!unchanged())return notify('Копия сохранена. Откройте её в списке проектов.')
+    const saved={text:draft,files:[],access:$('access').value,agent,codexModel:$('codexModel').value,effort:$('effort').value,economy:$('eco').checked}
+    if(!await project(copy.root)||db.root!==copy.root)return
+    const fork=db.chats.find(c=>c.id===copy.chatId&&c.root===copy.root)
+    if(!fork)return notify('Откройте чат рабочей копии.')
+    chatViews.remember(copy.root,copy.chatId,saved)
+    showChat(fork,false)
+    if($('prompt').value!==draft||canWrite()!==write||$('agent').value!==agent)return notify('Проверьте параметры чата и отправьте черновик.')
+    chatViews.remember(origin,source.id,{...chatViews.restore(origin,source.id),text:''})
+    origin=copy.root
+   }else if(plan.mode==='queue')notify('Рабочая папка занята. Задача встанет в очередь без копирования вложений.')
+  }catch(e){notify(error(e));return}
+ }
  const turn=chatViews.register({id:crypto.randomUUID(),chatId:current.id,root:origin,workMode:current.workMode||skillPanel?.currentMode?.()||'code',provider:isCodex()?'codex':lightMode()?'light':'claude',label:$('agent').selectedOptions[0]?.textContent||'Агент',started:Date.now(),messageIndex:current.messages.length+1,text:'',opts:dialogOptions({})})
  const params={economy:$('eco').checked,prompt,draft,files:[...priorAttachment],write:canWrite(),effort:$('effort').value,codexModel:$('codexModel').value,agent:$('agent').value,id:turn.chatId,root:turn.root,turnId:turn.id,workMode:turn.workMode,skipWorkspaceContext:skillPanel?.withoutContext()===true}
  const isLight=lightMode()
@@ -1445,12 +1543,11 @@ function discard(){return !dirty()||decide('Отменить правки?','Н�
 async function project(root,preserve=false){
  if(root&&root===db?.root)return true
  if(lightMode()&&anyWorking())return notify('В Light дождитесь окончания запроса перед сменой проекта')
- if(connected&&!await decide('Сменить проект?','При смене проекта терминал закроется. Продолжить?','Сменить проект','replace'))return
  desk.remember()
  const data=await call('project',{root})
  if(!data)return
  captureChatView()
- $('filterFiles').value='';db=data;syncActiveProjects(db.activeProjects);setupStudio();desk.project();desk.reload();connected=false;terminal?.reset();$('console').hidden=true
+ $('filterFiles').value='';db=data;syncActiveProjects(db.activeProjects);setupStudio();desk.project();desk.reload();$('console').hidden=true
  $('prompt').value='';attachment('');showChat(null,false);refresh();await skillPanel?.refresh();return true
 }
 $('project').onclick=$('folder').onclick=()=>project()
@@ -1499,33 +1596,75 @@ function filterFiles(){
 $('filterFiles').oninput=filterFiles
 async function refresh(){ver++;await tree($('tree'));filterFiles()}
 $('refresh').onclick=$('rootName').onclick=()=>{refresh();desk.reload()}
+const consoles=new Map()
+const consoleKey=()=>JSON.stringify([db?.workProfile?.id,db?.root,current?.id||null])
+const currentConsole=()=>consoles.get(consoleKey())
+function selectConsole(){
+ const row=currentConsole()
+ for(const c of consoles.values())c.host.hidden=c!==row
+ terminal=row?.term;fit=row?.fit;connected=!!row?.id
+ if(!row)$('console').hidden=true
+ $('shellKind').value=row?.shell||db.shell||'cmd'
+ if(row)requestAnimationFrame(resize)
+}
+function terminalEvent(e){
+ const row=[...consoles.values()].find(c=>c.id===e.terminalId||c.opening&&c.root===e.root&&c.chatId===e.chatId&&c.profileId===e.profileId)
+ if(!row)return
+ if(row.opening&&!row.id){row.early.push(e);return}
+ if(e.kind==='pty')return row.term.write(e.value)
+ row.id=null;sidebar();row.term.writeln('\r\nСеанс завершён.')
+ if(row===currentConsole()){connected=false;clearInterval(pollLogin);pollLogin=0}
+}
 function resize(){
  if(!terminal||$('console').hidden)return
  fit.fit()
- if(connected)call('resize',{cols:terminal.cols,rows:terminal.rows})
+ const terminalId=currentConsole()?.id
+ if(terminalId)call('resize',{terminalId,cols:terminal.cols,rows:terminal.rows}).catch(()=>{})
 }
+new ResizeObserver(resize).observe($('terminal'))
 async function shell(login=false){
- if(state?.protectedNetwork){notify('Откройте среду проекта явно: кнопка WSL рядом с Codex.');$('mainCodexRoom').focus();return}
- $('console').hidden=false
- if(!terminal){
-  terminal=new Terminal({theme:{background:'#182222',foreground:'#ebefed',cursor:'#ffc096'},fontSize:13,fontFamily:'Consolas, monospace',scrollback:3000,allowProposedApi:false})
-  terminal.loadAddon(fit=new FitAddon());terminal.open($('terminal'))
-  terminal.onData(value=>{if(connected)call('stdin',{value})})
-  new ResizeObserver(()=>resize()).observe($('terminal'))
+ if(login||!state?.localTest||state?.protectedNetwork){notify('Для терминала включите локальный режим Codex.');return}
+ const key=consoleKey()
+ let row=consoles.get(key)
+ if(!row){
+  const host=el('div');host.style.height='100%';$('terminal').append(host)
+  const term=new Terminal({theme:{background:'#182222',foreground:'#ebefed',cursor:'#ffc096'},fontSize:13,fontFamily:'Consolas, monospace',scrollback:3000,allowProposedApi:false})
+  row={host,term,fit:new FitAddon(),root:db.root,chatId:current?.id||null,profileId:db.workProfile?.id||'primary',shell:$('shellKind').value}
+  consoles.set(key,row)
+  term.loadAddon(row.fit);term.open(host)
+  term.onData(value=>{if(row.id&&currentConsole()===row)call('stdin',{terminalId:row.id,value}).catch(e=>notify(error(e)))})
  }
- if(!connected){await call('terminal',{login,shell:$('shellKind').value});connected=true}
- resize();terminal.focus()
+ $('console').hidden=false;selectConsole()
+ if(row.opening)return
+ if(!row.id){
+  row.opening=true;row.early=[]
+  try{
+   const scope=await call('terminal',{root:row.root,chatId:row.chatId,shell:row.shell})
+   row.id=scope.terminalId;sidebar()
+  }catch(e){if(row===currentConsole())$('console').hidden=true;notify(error(e));return}
+  finally{row.opening=false}
+  for(const event of row.early)if(event.terminalId===row.id)terminalEvent(event)
+  row.early=[]
+ }
+ if(currentConsole()===row){selectConsole();resize();terminal.focus()}
+}
+async function endConsole(row=currentConsole()){
+ if(!row||row.opening)return false
+ if(row.id)await call('close',{terminalId:row.id})
+ for(const [key,c] of consoles)if(c===row)consoles.delete(key)
+ row.term.dispose();row.host.remove();selectConsole();sidebar()
+ return true
 }
 $('shellKind').onchange=async()=>{
- const selection=$('shellKind').value,prior=db.shell||'cmd'
- if(connected&&!await decide('Сменить оболочку?','Завершить текущий терминал и переключить оболочку?','Переключить','replace')){$('shellKind').value=prior;return}
- if(connected){await call('close');connected=false;terminal?.reset()}
+ const selection=$('shellKind').value,row=currentConsole(),key=consoleKey(),visible=!$('console').hidden
+ if(row?.id&&!await decide('Сменить оболочку?','Завершить терминал этого чата и переключить оболочку?','Переключить','replace')){selectConsole();return}
+ if(key!==consoleKey()||row&&!await endConsole(row))return
  await call('preferences',{shell:selection});db.shell=selection
- if(!$('console').hidden)await shell()
+ if(key===consoleKey()){selectConsole();if(visible)await shell()}
 }
 $('toggleTerm').onclick=()=>{if($('console').hidden||!connected)return shell();$('console').hidden=true}
 $('minTerm').onclick=()=>{$('console').hidden=true}
-$('endTerm').onclick=async()=>{await call('close');connected=false;terminal?.reset();$('console').hidden=true;checkAuth()}
+$('endTerm').onclick=()=>endConsole().catch(e=>notify(error(e)))
 let checking=false,pollLogin=0
 function lightMode(){return state?.license.plan==='light'}
 function lightMeters(){
@@ -1623,7 +1762,7 @@ $('login').onclick=async()=>{
  if(state?.localTest)return openCodex()
 
  if(codexBusy)return
- if(connected){if(!await decide('Начать вход?','Закрыть текущий терминал и начать вход?','Начать вход','replace'))return;await call('close');connected=false;terminal.reset()}
+ if(connected){if(!await decide('Начать вход?','Закрыть текущий терминал и начать вход?','Начать вход','replace'))return;await endConsole()}
  $('settings').close()
  $('login').disabled=$('quickLogin').disabled=true
  notify('Открываю рабочий профиль…')
@@ -2450,6 +2589,7 @@ async function drain(){
 }
 async function queued(front){
  if(front)return composerSteer.run()
+ if(composerSteer.pending())return notify('Сначала дождитесь подтверждения уточнения')
  if(lightMode())return notify('В Lite доступен один активный запрос.')
  const text=$('prompt').value.trim()
  if(!text)return notify('Напишите сообщение для очереди')
@@ -2779,7 +2919,7 @@ mergeWorktreeButton.onclick=async()=>{
  try{
   const p=await call('worktree:merge-preview',{root,chatId})
   if(root!==db.root||chatId!==(current?.id||null))return
-  await decide('Слияние вручную',[p.reason||'Автоматическое слияние отключено.',p.copy?.branch?'Рабочая ветка: '+p.copy.branch:'',p.source?.branch?'Исходная ветка: '+p.source.branch:''].filter(Boolean).join('\n'),'Понятно','notice')
+  await decide('Слияние вручную',[p.reason||'Автоматическое слияние отключено.',p.conflicts?.length?'Проверьте пересечения: '+p.conflicts.join(', '):'',p.diff||'',p.copy?.branch?'Рабочая ветка: '+p.copy.branch:'',p.source?.branch?'Исходная ветка: '+p.source.branch:''].filter(Boolean).join('\n'),'Понятно','notice')
  }catch(e){notify(error(e))}
 }
 $('crew').onclick=()=>{

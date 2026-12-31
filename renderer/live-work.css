@@ -22,9 +22,9 @@
 
 /* One blue activity disclosure near the answer header, independent of transcript scrolling. */
 article.assistant > #liveWorkHost{width:100%;max-width:100%;margin:10px 0 14px}
-.lw-panel>.lw-summary{background:color-mix(in srgb,#3b82f6 13%,var(--card));border-left:3px solid #5997f4;padding-left:9px}
+.lw-panel>.lw-summary{background:color-mix(in srgb,var(--accent) 6%,var(--card));border-left:3px solid var(--accent);padding-left:9px}
 .lw-panel[open]>.lw-summary{border-bottom:1px solid var(--line)}
-.lw-summary .lw-indicator{background:#5997f4}
+.lw-summary .lw-indicator{background:var(--accent)}
 .lw-badge{white-space:normal;overflow-wrap:anywhere;text-align:right;max-width:65%;line-height:1.35}
 .lw-body{max-height:min(480px,52vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .lw-filter{display:flex;align-items:center;justify-content:space-between;gap:6px}

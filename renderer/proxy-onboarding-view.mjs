@@ -35,12 +35,19 @@ export function regionFlag(code,doc=document){
 export function connectionPresentation(result){
  const status=result?.status||'unknown'
  if(status==='checking')return {tone:'checking',symbol:'◌',title:'Проверяем защищённый маршрут…',info:'Запрос выполняется только через назначенный прокси. Прямой выход заблокирован.'}
+ if(['verified','connected-region-unconfirmed'].includes(status)&&result?.ok===true&&result.regionWarning===true){
+  const describe=(expected,observed)=>countryPresentation(expected).name+' по назначению, '+(observed?countryPresentation(observed).name+' по IP':'страна по IP неизвестна')
+  const notes=[]
+  if(result.expectedCountry!==result.observedCountry)notes.push('Прокси профиля — '+describe(result.expectedCountry,result.observedCountry)+'.')
+  if(result.primaryRegion)notes.push('Основной профиль — '+describe(result.primaryRegion.expected,result.primaryRegion.observed)+'.')
+  return {tone:'warning',symbol:'!',title:'Связь есть. Можно продолжить',info:notes.join(' ')}
+ }
  if(status==='verified'&&result?.ok===true&&country(result.observedCountry)&&country(result.expectedCountry)===result.observedCountry)return {tone:'verified',symbol:'✓',title:'Связь подтверждена',info:'Маршрут отвечает. Регион проверки: '+countryPresentation(result.observedCountry).name+'.'}
  if(result?.reason==='provider-auth-required')return {tone:'error',symbol:'!',title:'Провайдер сообщил о проблеме авторизации',info:'Локальный GeoIP не заменяет проверку провайдера. Вернитесь к назначению маршрута, повторите проверку или обратитесь к администратору.'}
  if(result?.reason==='provider-region-mismatch')return {tone:'error',symbol:'!',title:'Провайдер сообщил о несовпадении региона',info:'Профиль не создан. Повторите проверку назначения или обратитесь к администратору.'}
  if(result?.reason==='proxy-auth-required'||result?.httpStatus===407)return {tone:'error',symbol:'!',title:'Авторизация прокси не подтверждена (HTTP 407)',info:'Профиль не создан. Повторите проверку или обратитесь к администратору; не передавайте пароль.'}
  if(status==='verified'&&result?.ok===true)return {tone:'error',symbol:'!',title:'Регион проверки не подтверждён',info:'Не удалось подтвердить совпадение назначенного и наблюдаемого региона. Повторите проверку.'}
- if(status==='connected-region-unconfirmed'&&result?.ok===true)return {tone:'warning',symbol:'!',title:'Связь есть, регион не подтверждён',info:'Прокси отвечает. Страна проверки: '+countryPresentation(result.observedCountry).name+'. Назначенный код региона сервер не подтвердил.'}
+ if(status==='connected-region-unconfirmed'&&result?.ok===true)return {tone:'warning',symbol:'!',title:'Связь есть, регион не подтверждён',info:'Прокси отвечает. Сервер указал '+countryPresentation(result.expectedCountry).name+', данные по IP расходятся или отсутствуют. Можно продолжить.'}
  if(status==='region-mismatch')return {tone:'error',symbol:'!',title:'Регион не совпадает',info:'Назначен: '+countryPresentation(result.expectedCountry).name+'. Проверен: '+countryPresentation(result.observedCountry).name+'. Повторите проверку или обратитесь в поддержку.'}
  if(status==='expired')return {tone:'unknown',symbol:'◷',title:'Проверка устарела',info:'Повторите проверку, прежде чем завершить настройку.'}
  if(result?.ok===false||status==='unavailable')return {tone:'error',symbol:'!',title:'Связь не подтверждена',info:typeof result?.message==='string'?result.message.slice(0,400):'Повторите проверку или обратитесь в поддержку.'}
@@ -49,7 +56,7 @@ export function connectionPresentation(result){
 export function canCompleteConnection(result,assignedCountry,now=Date.now()){
  const expected=country(assignedCountry),observed=country(result?.observedCountry)
  const flex=result?.regionPolicy==='flexible'&&result.status==='connected-region-unconfirmed'
- return !!expected&&(flex||observed===expected)&&country(result?.expectedCountry)===expected&&result?.ok===true&&(flex||result.status==='verified')&&typeof result.proofId==='string'&&!!result.proofId&&Number.isFinite(result.expiresAt)&&result.expiresAt>now&&result.httpStatus!==407&&result.reason!=='proxy-auth-required'
+ return !!expected&&(flex||observed===expected||result?.regionWarning===true)&&country(result?.expectedCountry)===expected&&result?.ok===true&&(flex||result.status==='verified')&&typeof result.proofId==='string'&&!!result.proofId&&Number.isFinite(result.expiresAt)&&result.expiresAt>now&&result.httpStatus!==407&&result.reason!=='proxy-auth-required'
 }
 export function providerHealthPresentation(value){
  const status=value?.status

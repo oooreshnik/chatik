@@ -8,6 +8,8 @@ test('actual registry: two independent active project scopes, typed names/action
  const b=reg.begin({chatId:'b',turnId:'tb',root:'C:/b',provider:'codex',write:true,control:{stop:()=>stopped.push('b')}})
  assert.equal(active.snapshot(db,reg.items()).rows.length,2)
  reg.progress(a,{kind:'session'});reg.progress(b,{kind:'text'});reg.detail(a,{type:'mcp',raw:'SECRET'})
+ assert.equal(active.snapshot(db,reg.items()).rows[0].action,'thinking','unscoped event ignored')
+ reg.detail(a,{type:'mcp',phase:'started',itemId:'tool-1',raw:'SECRET'})
  const rows=active.snapshot(db,reg.items()).rows
  assert(rows.every(x=>x.providerStarted&&x.startedAt>0&&x.updatedAt>=x.startedAt&&!Object.hasOwn(x,'root')))
  assert.equal(rows[0].action,'mcp');assert.equal(rows[0].projectName,'Project A')

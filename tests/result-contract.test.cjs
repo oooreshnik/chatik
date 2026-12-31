@@ -5,6 +5,21 @@ const scope={profileId:'primary',projectId:'p1',chatId:'c1',turnId:'t1'}
 const html='<html><body><h1>Actual result</h1></body></html>'
 function fixture(t){const root=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik-result-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root}
 const target=(root,rel)=>fs.realpathSync.native(path.join(root,rel))
+test('only classify requested deliverables, never turn background references into a website',()=>{
+ for(const [text,kind] of [
+  ['Привет','undetermined'],['Объясни, как создать сайт','undetermined'],
+  ['Не делай сайт','undetermined'],['Создай таблицу для сайта','spreadsheet'],
+  ['Сделай презентацию о видео','slides'],['Подготовь документ','document'],
+  ['Напиши код для сайта','code'],['Собери игру','game'],
+  ['Create a report about a website','document'],['Сделай сайт и таблицу','undetermined']
+ ]){
+  const c=M.start(scope,text)
+  assert.equal(c.expected,kind,text)
+  assert.equal(c.presentation,'manual')
+ }
+ assert.match(M.instruction(M.start(scope,'Создай таблицу')),/formulas/)
+ assert.equal(M.steer(M.start(scope,'create a website'),'теперь сделай презентацию').expected,'slides')
+})
 const mp4=()=>{const a=Buffer.alloc(64);a.writeUInt32BE(24,0);a.write('ftypisom',4);return a}
 test('expected contract from request and explicit accepted steering, no rewrite on minor refinement',()=>{
  assert.equal(M.infer('create a website').kind,'website');assert.equal(M.infer('generate an MP4 video').kind,'video')
