@@ -120,7 +120,8 @@ async function validateFormat(handle,size,type,name){
  if(type==='video'){
   if(size<16)error('FORMAT_INVALID')
   const b=await readBytes(handle,Math.min(size,32))
-  if(b.toString('ascii',4,8)!=='ftyp'||b.readUInt32BE(0)<16||b.readUInt32BE(0)>size||!(/^[\x20-\x7e]{4}$/.test(b.toString('ascii',8,12))))error('FORMAT_INVALID')
+  if(/\.webm$/i.test(name)){if(b.readUInt32BE(0)!==0x1a45dfa3)error('FORMAT_INVALID')}
+  else if(b.toString('ascii',4,8)!=='ftyp'||b.readUInt32BE(0)<16||b.readUInt32BE(0)>size||!(/^[\x20-\x7e]{4}$/.test(b.toString('ascii',8,12))))error('FORMAT_INVALID')
  }else if(type==='image'){
   const b=await readBytes(handle,size),[fmt,w,h]=imageInfo(b),ext=path.extname(name).toLowerCase().slice(1)
   if(!fmt||!(ext===fmt||ext==='jpg'&&fmt==='jpeg')||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192||w*h>25_000_000)error('FORMAT_INVALID')
@@ -199,7 +200,7 @@ async function cleanup(scope,dest){
 }
 const filters={
  text:['py','js','mjs','cjs','jsx','mjsx','cjsx','ts','mts','cts','tsx','mtsx','ctsx','css','json','rs','go','sh','ps1','yaml','yml','txt','sql','vue','java','cpp','cs','xml','toml'],
- html:['html','htm'],markdown:['md','markdown'],image:['png','jpg','jpeg','gif','webp'],video:['mp4']
+ html:['html','htm'],markdown:['md','markdown'],image:['png','jpg','jpeg','gif','webp'],video:['mp4','webm']
 }
 function success(parsed,rel,size,imported=false){return {ok:true,kind:'project',rel,type:parsed.type,line:parsed.line,size,...(imported?{imported:true}:{})}}
 async function resolveArtifact({raw,root,target,allowed}={}){

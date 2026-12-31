@@ -728,7 +728,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   integrate:(s,r,reports,guard,started)=>dispatch(null,'send',{id:s.chatId,root:s.root,turnId:r.id,prompt:r.goal,draft:r.goal,agent:'codex',write:r.write,files:[],
    codexModel:r.config.lead.model,effort:r.config.lead.effort,windRef:{reports,guard,started,scope:s}},true)
  })
- let importJob
+ let importJob,projectSwitch=null
  const github=require('./github')
  const scheduleProfile=typeof workProfile!=='undefined'&&workProfile?.id?String(workProfile.id):'default'
  const downloadModule=require('./download-center')
@@ -1212,28 +1212,29 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    }
   }
   if(op==='github:stop'){importJob?.abort();return}
+  if(projectSwitch&&['github:open','projects:bind','projects:status','local-test','room:enter','codex:logout','codex:login'].includes(op))throw Error('Завершите выбор проекта.')
   if(importJob&&!['codex:status','codex:models','codex:limits','due'].includes(op))throw Error('Дождись завершения подключения GitHub')
   if(op==='github:open'){
    if(!localTest()||session||db.room?.enabled||!isAuthorized())throw Error('Сначала включи локальный режим Codex')
    if(job||background.size||terminals.size||lab.busy())throw Error('Заверши текущие задачи')
-   const id=github.repo(a.repo),ctrl=importJob=new AbortController()
-   const progress=text=>inform({kind:'github',text})
+   const id=github.repo(a.repo),ctrl=importJob=new AbortController(),owner=db,here=db.root,profileId=workProfile.id
+   const child=env(),valid=()=>importJob===ctrl&&!ctrl.signal.aborted&&db===owner&&db.root===here&&workProfile.id===profileId&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&!lightSession()&&env().HTTPS_PROXY===child.HTTPS_PROXY
+   const progress=text=>{if(valid())inform({kind:'github',text})}
    try{
-    const child=env()
     progress('Проверяю рабочую копию · '+id)
     const result=await github.checkout(profileDocuments,id,child,ctrl.signal)
-    if(!isAuthorized()||!localTest()||ctrl.signal.aborted)throw Error('Подключение отменено')
+    if(!valid())throw Error('Подключение отменено')
     if(!github.bins().node)throw Error('Установи Node.js для GitHub MCP')
-    pm.activate(db,result.root)
-    ;(db.github??={})[result.root]=id;save()
     if(a.prepare===true){
      try{await github.prepare(result.root,id,child,ctrl.signal,progress)}
-     catch(e){if(ctrl.signal.aborted)throw e;result.warning=e.message}
+     catch(e){if(ctrl.signal.aborted)throw Error('Подключение отменено. Рабочая копия сохранена на диске.');result.warning=e.message}
     }
-    ctrl.signal.throwIfAborted()
-    if(!isAuthorized()||!localTest()||env().HTTPS_PROXY!==child.HTTPS_PROXY)throw Error('Подключение отменено')
-    return result
-   }finally{importJob=null}
+    if(!valid())throw Error('Подключение отменено. Рабочая копия сохранена на диске.')
+    const backup=structuredClone(db)
+    try{const project=pm.activate(db,result.root);const previous=db.github?.[project.root];if(previous&&github.repo(previous).toLowerCase()!==id.toLowerCase())throw Error('Эта папка уже связана с другим репозиторием.')
+     ;(db.github??={})[project.root]=id;save();return {...result,root:project.root,projectId:project.id}
+    }catch(err){db=backup;throw err}
+   }finally{if(importJob===ctrl)importJob=null}
   }
   if(op==='local-test'){
    if(admission.size)throw Error('Сначала завершите очередь задач.')
@@ -1472,7 +1473,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(op==='memory:list')return pm.memory(db,op,a)
    if(job||admission.size||background.size||terminals.size||lab.busy())throw Error('Сначала завершите текущую работу')
    if(op==='projects:bind'){
-    const old=pm.getProject(db,a.id);if(db.worktreeRecords?.some(r=>r.root===old.root||r.sourceRoot===old.root))throw Error('Сначала проверьте связанные рабочие копии Git.');if(old.root===db.root||old.status!=='active')throw Error('Сначала переключитесь на другой проект')
+    const old=pm.getProject(db,a.id);if(a.expectedRoot!==undefined&&a.expectedRoot!==old.root)throw Error('Папка проекта изменилась.');if(db.worktreeRecords?.some(r=>r.root===old.root||r.sourceRoot===old.root))throw Error('Сначала проверьте связанные рабочие копии Git.');if(pm.rootKey(old.root)===pm.rootKey(db.root)||old.status!=='active')throw Error('Сначала переключитесь на другой проект')
     const here=db.root,original=old.root
     const r=await dialog.showOpenDialog(win(),{title:'Привязать папку проекта',properties:['openDirectory']})
     if(r.canceled)return null
@@ -1484,7 +1485,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    try{let result
     if(op==='projects:edit')result=pm.editProject(db,a)
     else if(op==='projects:status')result=pm.statusProject(db,a)
-    else if(op==='projects:moveChat'){if(db.chats.some(c=>c.fork&&(c.id===a.chatId||c.fork.chatId===a.chatId)))throw Error('Этот чат связан с рабочей копией Git.');const p=pm.getProject(db,a.projectId);if(!fs.statSync(p.root).isDirectory())throw Error('Папка недоступна');result=pm.moveChat(db,a)}
+    else if(op==='projects:moveChat'){if(db.chats.some(c=>c.fork&&(c.id===a.id||c.fork.chatId===a.id)))throw Error('Этот чат связан с рабочей копией Git.');const p=pm.getProject(db,a.projectId);if(!fs.statSync(p.root).isDirectory())throw Error('Папка недоступна');result=pm.moveChat(db,a)}
     else if(op.startsWith('memory:'))result=pm.memory(db,op,a)
     else throw Error('Неизвестная операция')
     save();return result
@@ -1589,18 +1590,28 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(['cmd','powershell'].includes(a.shell))db.shell=a.shell
     save();return
    case 'project':{
-    voiceCtl.stop();dictationUntil=0;orchestrator.clear()
+    if(projectSwitch)throw Error('Завершите выбор проекта.')
     if(job&&!chatWork.hasControl(job))throw Error('Остановите текущую операцию перед сменой проекта')
-    let next=a.root
-    if(!next){
-     const r=await dialog.showOpenDialog(win(),{title:'Выберите доверенный проект для Claude Code и терминала',properties:['openDirectory','createDirectory']})
-     if(r.canceled)return
-     next=fs.realpathSync.native(r.filePaths[0])
-     pm.activate(db,next)
-    }
-    if(!db.projects.includes(next)||!fs.statSync(next).isDirectory())throw Error('Папка недоступна')
-
-    if(next!==db.root){liveAssistant.stopTTS();stopEgo();artifactView=null;revokeVoiceScope('scope-changed');worktrees?.clear();controlProposals.clear()}mediaPreview.revoke();lab.reset();db.root=next;settings();save();return state()
+    const owner=db,here=db.root,switchId=projectSwitch={},profileId=workProfile.id,wasLocal=localTest(),wasSession=session
+    const still=()=>projectSwitch===switchId&&db===owner&&db.root===here&&workProfile.id===profileId&&isAuthorized()&&localTest()===wasLocal&&session===wasSession&&(!job||chatWork.hasControl(job))
+    try{
+     let next=a.root,fromPicker=!next
+     if(fromPicker){
+      const r=await dialog.showOpenDialog(win(),{title:'Выберите доверенный проект для Claude Code и терминала',properties:['openDirectory','createDirectory']})
+      if(r.canceled)return
+      if(!still())throw Error('Проект или профиль изменился. Повторите выбор.')
+      next=fs.realpathSync.native(r.filePaths[0])
+     }
+     if(!still()||typeof next!=='string'||!fs.statSync(next).isDirectory())throw Error('Папка недоступна или контекст изменился.')
+     const canonical=fs.realpathSync.native(next);if(pm.rootKey(canonical)!==pm.rootKey(next))throw Error('Путь проекта изменился. Привяжите папку заново.')
+     if(!fromPicker&&!db.projects.includes(next))throw Error('Папка недоступна')
+     const priorProjects=[...db.projects],priorRegistry=structuredClone(db.projectRegistry)
+     if(fromPicker)next=pm.activate(db,canonical).root
+     const hadStudio=Object.hasOwn(db.studio,next)
+     if(next===here)return state()
+     voiceCtl.stop();dictationUntil=0;orchestrator.clear();liveAssistant.stopTTS();stopEgo();artifactView=null;revokeVoiceScope('scope-changed');worktrees?.clear();controlProposals.clear();mediaPreview.revoke();lab.reset()
+     try{db.root=next;settings();save();return state()}catch(err){db.root=here;db.projects=priorProjects;db.projectRegistry=priorRegistry;if(!hadStudio)delete db.studio[next];throw err}
+    }finally{if(projectSwitch===switchId)projectSwitch=null}
    }
    case 'index':return indexFiles(root)
    case 'references':{
@@ -1691,8 +1702,9 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    }
    case 'media:open':{
     if(a.root!==db.root||session||db.room?.enabled||!isAuthorized())throw Error('Проект изменился')
-    const here=db.root
-    return mediaPreview.open(root,a.rel,()=>!!db&&db.root===here&&!db.room?.enabled&&!lightSession()&&isAuthorized())
+    const here=db.root,owner=db,view=artifactView,profileId=workProfile.id
+    const allowed=()=>db===owner&&db.root===here&&workProfile.id===profileId&&!db.room?.enabled&&!lightSession()&&isAuthorized()&&(!a.hash||!!view&&artifactView===view&&view.db===owner&&view.root===here&&view.renderer===e.sender&&!e.sender.isDestroyed())
+    return mediaPreview.open(root,a.rel,allowed,a.hash??null)
    }
    case 'media:close':{
     if(typeof a.token==='string'&&/^[a-f0-9]{64}$/.test(a.token))mediaPreview.revoke(a.token)
@@ -1875,7 +1887,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     const writable=codex&&a.write===true
     const thread=codex?chat?.codexThread:chat?.session
     const handoff=(!thread||previous.at(-1)?.provider!==agent.provider)?previous.slice(economy?-2:-8).map(m=>m.role+': '+m.text+(m.steers?.length?'\n'+require('./steer-history').steerTexts(m.steers).join('\n'):'')).join('\n').slice(economy?-3200:-16000):''
-    const repoId=codex&&!parallel&&localTest()&&db.github?.[origin]
+    const repoId=codex&&!parallel&&!originWorktree&&localTest()&&db.github?.[origin]
     const ghContext=repoId&&('Подключён GitHub MCP chatik_github, рабочая копия '+repoId+' уже открыта. Проверь github_status и прочитай AGENTS.md. Для обновлений используй github_fetch. Не публикуй без явной просьбы. Для отправки коммитов используй только github_publish.'+(repoId.toLowerCase()===github.office.toLowerCase()?' Для Motion Studio используй studio/.venv/Scripts/python.exe и Node из PATH. Прочитай HANDOFF.md, memory/CURRENT.md и editorial/REELS.md перед работой.':''))
     const makePrompt=()=>[instructions,ghContext,reply.resultContract&&resultContractModule.instruction(reply.resultContract),subagentBridge&&'Если для задачи полезен независимый читающий субагент, доступен локальный MCP chatik_subagents. Каждый новый вызов требует явного согласия пользователя и расходует лимиты. Не считай запрос принятым или результат готовым до фактического подтверждения статуса. Не создавай дубли и не делегируй скрытно.',handoff&&'Предыдущие сообщения для контекста:\n'+handoff,base].filter(Boolean).join('\n\n')
     if(codex&&codexCtl.busy())throw Error('Дождитесь настройки Codex')
@@ -2004,7 +2016,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      try{save()}catch(err){chat.messages.splice(-2);if(!chat.messages.length)db.chats=db.chats.filter(c=>c!==chat);throw err}
      inform({kind:'chat-turn-created',chatId:chat.id,turnId,root:folder,provider:agent.provider,label:agent.name||label,chat})
      try{
-      before=await history.scan(cwd)
+      if(!codex||writable)try{before=await history.scan(cwd)}catch{reply.checkpointStatus='unavailable'}
       if(reply.resultContract)try{beforeResult=await resultContractModule.snapshot(cwd)}catch{}
        if(!codex||writable)try{beforeMedia=beforeResult&&!beforeResult.partial?beforeResult:await mediaModule.snapshot(cwd)}catch{}
       if(stopped||!isAuthorized()||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY)throw Error('Остановлено')
@@ -2030,7 +2042,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
        if(stopped||!isAuthorized()||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY)throw Error('Остановлено')
       }
       if(repoId){
-       const active=()=>!stopped&&isAuthorized()&&localTest()&&db?.projects.includes(origin)&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY
+       const active=()=>!stopped&&!providerEnd&&db===sendDB&&isAuthorized()&&localTest()&&!session&&!lightSession()&&!db.room?.enabled&&db.chats.includes(chat)&&chat.root===folder&&chat.projectId===project.id&&db.projectRegistry.some(p=>p.id===project.id&&p.root===origin&&p.status==='active')&&db.github?.[origin]===repoId&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY
        if(repoId.toLowerCase()===github.office.toLowerCase())Object.assign(childEnv,github.studioEnv(root,childEnv))
        bridge=await require('./github-broker').broker({id:repoId,root,active,env:childEnv,writable,
         script:app.isPackaged?path.join(process.resourcesPath,'github-mcp.cjs'):path.join(__dirname,'github-mcp.cjs'),
@@ -2130,6 +2142,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      if(before)try{
       const result=history.changes(before,await history.scan(cwd))
       reply.partial=result.partial
+      reply.checkpointStatus=result.partial?'partial':result.list.length?'complete':'unchanged'
       reply.count=result.list.length
       if(reply.count){
        const pages=result.list.filter(x=>x.b&&/\.html?$/i.test(x.rel))
@@ -2138,7 +2151,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
        reply.key=reviews.save({root:cwd,list:result.list})
        reply.files=result.list.slice(0,8).map(x=>({path:x.rel,type:!x.a?'new':!x.b?'deleted':'edit'}))
       }
-     }catch{reply.partial=true}
+     }catch{reply.partial=true;reply.checkpointStatus='unavailable'}
      if(beforeMedia&&!reply.error&&!reply.cancelled)try{const mp4=await mediaModule.changedVideo(cwd,beforeMedia);if(mp4){reply.mediaPreview=mp4;if(!reply.preview)reply.preview=mp4}}catch{}
      if(reply.resultContract){
        const scope={profileId:workProfile.id,projectId:chat.projectId,chatId:chat.id,turnId}

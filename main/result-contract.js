@@ -9,7 +9,7 @@ const safeScope=s=>Object.fromEntries(['profileId','projectId','chatId','turnId'
 const sameScope=(a,b)=>scoped(a)&&scoped(b)&&['profileId','projectId','chatId','turnId'].every(k=>a[k]===b[k])
 const normalize=s=>String(s||'').slice(0,12000).normalize('NFKC').toLowerCase().replace(/\u0451/g,'\u0435')
 const web=/(?:\b(?:website|landing page|gallery|web page|html)\b|\u0441\u0430\u0439\u0442(?:\u0430|\u0443|\u043e\u043c|\u044b)?|\u043b\u0435\u043d\u0434\u0438\u043d\u0433|\u0433\u0430\u043b\u0435\u0440\u0435[\u044f\u044e\u0438\u0435]|\u0432\u0435\u0431[- ]?\u0441\u0442\u0440\u0430\u043d\u0438\u0446)/iu
-const video=/(?:\b(?:video|mp4|shorts|clip)\b|\u0432\u0438\u0434\u0435\u043e|\u0440\u043e\u043b\u0438\u043a|\u0432\u0438\u0434\u0435\u043e\u043a\u043b\u0438\u043f|\u043a\u043b\u0438\u043f)/iu
+const video=/(?:\b(?:video|mp4|webm|shorts|clip)\b|\u0432\u0438\u0434\u0435\u043e|\u0440\u043e\u043b\u0438\u043a|\u0432\u0438\u0434\u0435\u043e\u043a\u043b\u0438\u043f|\u043a\u043b\u0438\u043f)/iu
 const command=/(?:\b(?:create|build|make|render|export|produce|deliver|generate|edit|fix)\b|\u0441\u0434\u0435\u043b\u0430[\u0439\u0442]|\u0441\u043e\u0437\u0434\u0430[\u0439\u0442]|\u0441\u043e\u0431\u0435\u0440|\u0441\u0433\u0435\u043d\u0435\u0440\u0438\u0440|\u043e\u0444\u043e\u0440\u043c|\u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442|\u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432|\u0441\u043c\u043e\u043d\u0442\u0438\u0440|\u0440\u0435\u043d\u0434\u0435\u0440|\u0432\u044b\u0432\u0435\u0434|\u044d\u043a\u0441\u043f\u043e\u0440\u0442|\u0438\u0441\u043f\u0440\u0430\u0432)/iu
 const primary=/(?:\b(?:primary result|deliverable|final output|instead|now)\b|\u043e\u0441\u043d\u043e\u0432\u043d(?:\u043e\u0439|\u044b\u043c|\u044b\u0439)\s+\u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442|\u0432\s+\u0438\u0442\u043e\u0433\u0435|\u0438\u0442\u043e\u0433\u043e\u0432(?:\u044b\u0439|\u044b\u043c|\u043e\u0435)|\u0432\u043c\u0435\u0441\u0442\u043e|\u0442\u0435\u043f\u0435\u0440\u044c|\u0444\u043e\u0440\u043c\u0430\u0442\s+\u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442)/iu
 const deliverables={
@@ -27,7 +27,7 @@ const criteria={
  game:'Test the main gameplay loop and controls.',
  code:'Report changed files and the checks actually run.',
  website:'Verify the local page and its main interactions.',
- video:'Verify the exported MP4 and playback.'
+ video:'Verify the exported MP4 or WebM and playback.'
 }
 function infer(text){
  const kinds=new Set()
@@ -64,8 +64,8 @@ function instruction(contract){
  if(Object.hasOwn(criteria,contract.expected)&&!KINDS.has(contract.expected)){
   return 'Requested output: '+contract.expected+'. '+criteria[contract.expected]+' State what could not be verified. This does not grant permissions.'
  }
- const expected=contract.expected==='website'?'local HTML website/gallery':contract.expected==='video'?'local MP4 video':'not yet determined'
- return 'Result contract: expected primary deliverable is '+expected+'. If you successfully create/edit the primary local HTML or MP4 artifact, end your final answer with one standalone line CHATIK_PRIMARY_RESULT: {"kind":"website","path":"index.html"} or CHATIK_PRIMARY_RESULT: {"kind":"video","path":"result.mp4"} (choose one, exact actual relative path, no URL). Follow an explicit later user change of deliverable. Otherwise omit the line. This does not grant permissions.'
+ const expected=contract.expected==='website'?'local HTML website/gallery':contract.expected==='video'?'local MP4 or WebM video':'not yet determined'
+ return 'Result contract: expected primary deliverable is '+expected+'. If you successfully create/edit the primary local HTML, MP4 or WebM artifact, end your final answer with one standalone line CHATIK_PRIMARY_RESULT: {"kind":"website","path":"index.html"} or CHATIK_PRIMARY_RESULT: {"kind":"video","path":"result.mp4"} (choose one, exact actual relative path, no URL). Follow an explicit later user change of deliverable. Otherwise omit the line. This does not grant permissions.'
 }
 function parseMarker(text){
  if(typeof text!=='string')return {present:false}
@@ -82,7 +82,7 @@ const forbidden=/^(?:\.|node_modules$|venv$|__pycache__$|\.chatik-artifacts$)/i
 const sensitive=/(?:^|[-_.\s])(?:secrets?|credentials?|auth|tokens?|passwords?|private(?:[-_ ]?keys?)?|api[-_ ]?keys?)(?:$|[-_.\s])/i
 function relativeKind(rel){
  if(typeof rel!=='string'||rel.length<1||rel.length>2048||rel!==rel.trim()||/[:\\%?#\x00-\x1f\x7f<>|*"]/.test(rel)||rel.startsWith('/')||rel.split('/').some(s=>!s||s==='.'||s==='..'||(forbidden.test(s)||sensitive.test(s))||/[. ]$/.test(s)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)))return null
- return /\.html?$/i.test(rel)?'website':/\.mp4$/i.test(rel)?'video':null
+ return /\.html?$/i.test(rel)?'website':/\.(?:mp4|webm)$/i.test(rel)?'video':null
 }
 const equal=(a,b)=>process.platform==='win32'?String(a).toLowerCase()===String(b).toLowerCase():a===b
 const sameFile=(a,b)=>a.isFile()&&b.isFile()&&a.nlink===1&&b.nlink===1&&a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeMs===b.mtimeMs
@@ -106,7 +106,8 @@ async function fingerprint(root,rel,{hashVideo=false}={}){
    hash=crypto.createHash('sha256').update(data).digest('hex')
   }else{
    const b=Buffer.alloc(32),n=await fd.read(b,0,Math.min(actual.size,32),0)
-   if(n.bytesRead<16||b.toString('ascii',4,8)!=='ftyp'||b.readUInt32BE(0)<16||b.readUInt32BE(0)>actual.size||!(/^[\x20-\x7e]{4}$/.test(b.toString('ascii',8,12))))return null
+   if(/\.webm$/i.test(rel)){if(n.bytesRead<16||b.readUInt32BE(0)!==0x1a45dfa3)return null}
+   else if(n.bytesRead<16||b.toString('ascii',4,8)!=='ftyp'||b.readUInt32BE(0)<16||b.readUInt32BE(0)>actual.size||!(/^[\x20-\x7e]{4}$/.test(b.toString('ascii',8,12))))return null
    if(hashVideo){
     // Selected output only. No full binary allocation or unbounded hashing.
     if(actual.size>MAX_AUTO_VIDEO_BYTES)return null
@@ -151,16 +152,21 @@ async function finish(contract,{scope,root,before,after,reply,terminal,allowed,t
  if(!contract||contract.status!=='expected'||!sameScope(contract.scope,scope))return null
  const end=(status,reason,result,evidence)=>({...contract,status,reason,...(result?{result,evidence,presentation:contract.expected==='undetermined'?'manual':'right-preview'}:{presentation:'manual'})})
  if(terminal!==true||reply?.error||reply?.cancelled||typeof allowed!=='function'||!allowed())return end('not-completed','terminal-unverified')
- if(!before||!after||before.partial||after.partial||!(before.files instanceof Map)||!(after.files instanceof Map))return end('unfulfilled','evidence-unavailable')
+ if(!before||!after||!(before.files instanceof Map)||!(after.files instanceof Map))return end('unfulfilled','evidence-unavailable')
  const changed=[...after.files].filter(([rel,m])=>!equivalent(before.files.get(rel),m))
  const marker=parseMarker(reply?.text)
  if(marker.invalid)return end('unfulfilled','invalid-marker')
  let choice
  if(marker.present){
   if(contract.expected!=='undetermined'&&marker.kind!==contract.expected)return end('unfulfilled','contract-mismatch')
+  // An explicit path can survive a bounded partial scan, but only when
+  // the before snapshot proves that it was known or did not exist.
+  if(before.partial&&!before.files.has(marker.rel))return end('unfulfilled','evidence-unavailable')
   choice=changed.find(([rel,m])=>rel===marker.rel&&m.kind===marker.kind)
+  if(!choice&&after.partial)try{const m=await fingerprint(rootOf(root),marker.rel);if(m&&!equivalent(before.files.get(marker.rel),m))choice=[marker.rel,m]}catch{}
   if(!choice)return end('unfulfilled','artifact-not-produced')
  }else{
+  if(before.partial||after.partial)return end('unfulfilled','evidence-unavailable')
   if(contract.expected==='undetermined')return end('unfulfilled','primary-unknown')
   const candidates=changed.filter(([_,m])=>m.kind===contract.expected)
   if(candidates.length!==1)return end('unfulfilled',candidates.length?'ambiguous':'artifact-not-produced')
@@ -181,7 +187,7 @@ async function revalidate(contract,{scope,root,target,allowed}={}){
   if(!now||now.kind==='video'&&!contract.evidence.hash||!equivalent(now,contract.evidence)||!allowed())return {ok:false}
   const actual=await resolveArtifact({raw:rel,root:base,target,allowed})
   if(!actual.ok||actual.kind!=='project'||actual.rel!==rel||actual.line!==0||actual.type!==(now.kind==='website'?'html':'video')||!allowed())return {ok:false}
-  return {ok:true,rel,kind:now.kind,...(now.kind==='website'?{hash:now.hash}:{})}
+  return {ok:true,rel,kind:now.kind,hash:now.hash}
  }catch{return {ok:false}}
 }
 module.exports={infer,start,steer,instruction,parseMarker,relativeKind,snapshot,finish,revalidate,sameScope}

@@ -5,25 +5,25 @@ export function projectMemoryUI({call,element,notify,error,confirm,getDB,getChat
  const input=(value='',multiline=false)=>{let e=el(multiline?'textarea':'input');e.value=value;e.maxLength=multiline?2000:80;return e}
  const label=(title,field)=>{let l=el('label','pm-field',title);l.append(field);return l}
  let dialog
- function open(title){dialog?.remove();dialog=el('dialog','pm-dialog');const head=el('div','pm-head');head.append(el('h2','',title),button('×',()=>dialog.close()));dialog.append(head);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return dialog}
+ function open(title){dialog?.remove();const d=dialog=el('dialog','pm-dialog');const head=el('div','pm-head');head.append(el('h2','',title),button('×',()=>d.close()));d.append(head);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null},{once:true});d.showModal();return d}
  const section=(d,title)=>{let s=el('section','pm-section');if(title)s.append(el('h3','',title));d.append(s);return s}
- const refresh=async()=>{const state=await call('state');onState(state);return state}
+ const refresh=async()=>{const state=await call('state'),current=getDB();if(state?.root===current?.root&&state?.workProfile?.id===current?.workProfile?.id)onState(state);return state}
  async function projectMenu(root){
   const projects=await call('projects:list'),p=projects.find(x=>x.root===root)
   if(!p)return
   const d=open('Проект'),s=section(d,'Настройки проекта'),name=input(p.name),description=input(p.description,true)
   s.append(label('Название',name),label('Описание',description),el('small','pm-path',p.root),el('small','pm-path',p.github?'GitHub: '+p.github:'GitHub не подключён'))
-  s.append(button('Сохранить',async()=>{await call('projects:edit',{id:p.id,name:name.value,description:description.value});await refresh();d.close();notify('Проект сохранён')}))
+  s.append(button('Сохранить',async()=>{await call('projects:edit',{id:p.id,expectedRoot:p.root,name:name.value,description:description.value});await refresh();d.close();notify('Проект сохранён')}))
   const actions=section(d,'Действия')
   if(p.root!==getDB().root&&p.status==='active')actions.append(button('Привязать другую папку',async()=>{
    if(!await confirm('Привязать другую папку?',p.name+' — файлы не перемещаются, история останется, но старые ссылки и сессии отключатся; GitHub потребуется подключить заново.','Выбрать папку','replace'))return
-   const result=await call('projects:bind',{id:p.id});if(result){await refresh();d.close();notify('Папка привязана')}
+   const result=await call('projects:bind',{id:p.id,expectedRoot:p.root});if(result){await refresh();d.close();notify('Папка привязана')}
   }))
 
   actions.append(button('Память проекта',async()=>{if(getDB().root!==p.root){d.close();if(!await onProject(p.root))return}await memory('project')}))
-  if(p.root!==getDB().root&&p.status==='active')for(const [status,title] of [['archived','Архивировать'],['removed','Убрать из приложения']])actions.append(button(title,async()=>{if(!await confirm(title+'?',p.name+'\nФайлы, история и репозиторий останутся на диске.',title,'replace'))return;await call('projects:status',{id:p.id,status});await refresh();d.close()}))
+  if(p.root!==getDB().root&&p.status==='active')for(const [status,title] of [['archived','Архивировать'],['removed','Убрать из приложения']])actions.append(button(title,async()=>{if(!await confirm(title+'?',p.name+'\nФайлы, история и репозиторий останутся на диске.',title,'replace'))return;await call('projects:status',{id:p.id,expectedRoot:p.root,status});await refresh();d.close()}))
   if(p.root===getDB().root)actions.append(el('small','','Для смены папки, архивации или удаления сначала откройте другой проект.'))
-  if(p.status!=='active')actions.append(button('Восстановить в список',async()=>{await call('projects:status',{id:p.id,status:'active'});await refresh();d.close()}))
+  if(p.status!=='active')actions.append(button('Восстановить в список',async()=>{await call('projects:status',{id:p.id,expectedRoot:p.root,status:'active'});await refresh();d.close()}))
  }
  async function allProjects(){
   const projects=await call('projects:list'),d=open('Проекты')

@@ -395,7 +395,7 @@ async function commitVisualFeedback({scope,rel,hash,bytes,draft}){
 }
 function quoteScope(){
  if(!current?.id||current.root!==db?.root||artifactScope?.chatId!==current.id||artifactScope.root!==db.root)return null
- return JSON.stringify([db.workProfile?.id||'primary',db.root,current.id,artifactScope.epoch])
+ return JSON.stringify([db.workProfile?.id||'primary',current.projectId,db.root,current.id,artifactScope.epoch])
 }
 const desk=createEditor({$,el,btn,icon,call,notify,view,treeOpen,root:()=>db.root,attach:addFiles,refresh,
  quote:{scope:quoteScope,listen:api.onPreviewSelection,available:()=>!working&&!opBusy&&!inFlight&&!queue.length&&!liveWorkLocked&&!db.room?.enabled},
@@ -679,9 +679,8 @@ async function openScopedResult(c,guard){
  if(!still()||!await artifactReady||!still())return false
  try{
   const verified=await call('result:resolve',captured)
-  if(!still()||verified?.ok!==true||verified.rel!==c.result.rel||verified.kind!==c.result.kind)return false
-  together=true;view('design')
-  return await desk.open(verified.rel,0,'preview',still,verified.kind==='website'?verified.hash:null)===true
+  if(!still()||verified?.ok!==true||verified.rel!==c.result.rel||verified.kind!==c.result.kind||!(/^[a-f0-9]{64}$/.test(verified.hash)))return false
+  return await desk.open(verified.rel,0,'preview',still,verified.hash,()=>{together=true})===true
  }catch{return false}
 }
 const resultPresenter=createResultPresenter({
@@ -691,7 +690,7 @@ const resultPresenter=createResultPresenter({
  open:(c,still)=>openScopedResult(c,still)
 })
 function makeResultCard(m,scope=resultScopeFor(m?.turnId)){
- return resultContractCard(m?.resultContract,{scope,open:async c=>{if(!await openScopedResult(c))notify('\u0424\u0430\u0439\u043b \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u0430 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u0441\u044f \u0438\u043b\u0438 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0432 \u0442\u0435\u043a\u0443\u0449\u0435\u043c \u0447\u0430\u0442\u0435.')}})
+ return resultContractCard(m?.resultContract,{scope,copy:async c=>{if(sameResultScope(c,resultScopeFor(c.scope.turnId))){await navigator.clipboard.writeText(c.result.rel);notify('Путь скопирован')}},open:async c=>{if(!await openScopedResult(c))notify('\u0424\u0430\u0439\u043b \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u0430 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u0441\u044f \u0438\u043b\u0438 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0432 \u0442\u0435\u043a\u0443\u0449\u0435\u043c \u0447\u0430\u0442\u0435.')}})
 }
 function updateLiveResult(t,contract){
  if(!t?.body||!contract)return
@@ -843,7 +842,7 @@ function message(m,existing){
   }
  }
  if(m.preview&&m.preview!==primaryRel&&!m.error&&!m.cancelled){
-  const show=el('button','lightSave',(/\.mp4$/i.test(m.preview)?'Открыть видео · ':'Открыть превью · ')+m.preview+' ↗')
+  const show=el('button','lightSave',(/\.(?:mp4|webm)$/i.test(m.preview)?'Открыть видео · ':'Открыть превью · ')+m.preview+' ↗')
   show.onclick=()=>openFromChat(m.preview)
   box.append(show)
  }
@@ -865,7 +864,7 @@ function message(m,existing){
    const set=el('div','fileSummary')
    for(const f of m.files){
     const jump=action(f.path,()=>f.type==='deleted'?review(m.key):openFromChat(f.path),'touched')
-    const site=f.type!=='deleted'&&/\.(?:html?|mp4)$/i.test(f.path)
+    const site=f.type!=='deleted'&&/\.(?:html?|mp4|webm)$/i.test(f.path)
     jump.title=site?'Открыть превью · '+f.path:f.path;jump.prepend(icon(site?'Monitor':'FileCode2'))
     jump.append(el('small',f.type,({deleted:'Удалён',new:'Создан',edit:'Изменён'})[f.type]))
     set.append(jump)
@@ -884,8 +883,8 @@ function message(m,existing){
   else if(m.provider==='codex')metrics.append(el('small','','Расход лимита недоступен: нет сопоставимых контрольных замеров'))
   box.append(metrics)
  }
- if(m.partial&&!m.key){
-  const detail=el('details','task-metrics');detail.append(el('summary','','Подробности изменений'),el('small','','Часть файлов вне контрольной точки: полный откат не гарантирован.'));box.append(detail)
+ if((m.checkpointStatus==='unavailable'||m.partial&&(m.writable===true||m.provider!=='codex'))&&!m.key){
+  const detail=el('details','task-metrics');detail.append(el('summary','','Подробности изменений'),el('small','',m.checkpointStatus==='unavailable'?'Контрольную точку не удалось подготовить. Проверьте изменения вручную.':'Часть файлов вне контрольной точки: полный откат не гарантирован.'));box.append(detail)
  }
  if(m.error)box.append(quotaCards.card(m,quotaContext(m,current))||el('div',m.cancelled?'turnMeta':'warning',m.error))
  $('messages').append(box);return body
@@ -1283,7 +1282,7 @@ const github=githubUI({$,call,notify,error,activate:toggleLocalMode,open:async r
   if(codexStatusPending)await codexStatusPending
   return db?.root===root&&state?.localTest
  },
- context:()=>({current:db?.github?.[db.root],local:state?.localTest,signed:codexInfo?.signed&&isCodex()&&!codexBusy,
+ context:()=>({scope:{profileId:db?.workProfile?.id||'primary',projectId:current?.projectId||db?.projectRegistry?.find(p=>p.root===db?.root)?.id,root:db?.root,chatId:current?.id||null},current:db?.github?.[db.root],local:state?.localTest,signed:codexInfo?.signed&&isCodex()&&!codexBusy,
  blocked:anyWorking()||queue.length||inFlight||connected||opBusy?'Сначала заверши задачи и закрой терминал':attached.length||desk.dirty()?'Сохрани файлы и убери вложения перед сменой проекта':''})})
 api.event(e=>{
  if(e.kind==='subagent:change'){
@@ -1540,15 +1539,26 @@ window.onbeforeunload=e=>{
  },0)
 }
 function discard(){return !dirty()||decide('Отменить правки?','Несохранённые изменения в редакторе будут потеряны.','Отменить правки','danger')}
+let projectChange=null
+const selectedProjectChats=new Map()
+const projectViewKey=(profile,root)=>JSON.stringify([profile,root])
 async function project(root,preserve=false){
  if(root&&root===db?.root)return true
+ if(projectChange)return false
  if(lightMode()&&anyWorking())return notify('В Light дождитесь окончания запроса перед сменой проекта')
- desk.remember()
- const data=await call('project',{root})
- if(!data)return
- captureChatView()
- $('filterFiles').value='';db=data;syncActiveProjects(db.activeProjects);setupStudio();desk.project();desk.reload();$('console').hidden=true
- $('prompt').value='';attachment('');showChat(null,false);refresh();await skillPanel?.refresh();return true
+ const here=db.root,profileId=db?.workProfile?.id||'primary',ticket=projectChange={}
+ try{
+  desk.remember()
+  const data=await call('project',{root})
+  if(!data||projectChange!==ticket||db?.root!==here||(db?.workProfile?.id||'primary')!==profileId||(data.workProfile?.id||'primary')!==profileId)return false
+  if(data.root===here)return true
+  selectedProjectChats.set(projectViewKey(profileId,here),current?.id||null)
+  captureChatView()
+  $('filterFiles').value='';db=data;syncActiveProjects(db.activeProjects);setupStudio();desk.project();desk.reload();$('console').hidden=true
+  const id=preserve?null:selectedProjectChats.get(projectViewKey(profileId,db.root)),next=db.chats.find(c=>c.id===id&&c.root===db.root)||null
+  $('prompt').value='';attachment('');showChat(next,false);refresh();await skillPanel?.refresh();return db.root===data.root
+ }catch(e){notify(error(e));return false}
+ finally{if(projectChange===ticket)projectChange=null}
 }
 $('project').onclick=$('folder').onclick=()=>project()
 async function tree(node,rel='',level=0,version=ver){

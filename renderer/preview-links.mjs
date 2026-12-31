@@ -32,6 +32,14 @@ export function preservePreviewLinks(doc){
   }
  }
 }
+// A selected fragment is quoted as evidence, never sent automatically.
+export function previewQuoteDraft(draft,entry,selection,maxLength=100000){
+ if(typeof draft!=='string'||typeof entry!=='string'||typeof selection!=='string'||selection.length>4000||!selection.trim()||!Number.isSafeInteger(maxLength)||maxLength<1)return null
+ if(!entry||entry.length>2048||entry.startsWith('/')||/[:\\\x00-\x1f\x7f]/.test(entry)||entry.split('/').some(x=>!x||x==='.'||x==='..'))return null
+ const path=entry.split('/').map(encodeURIComponent).join('/'),label=entry.replace(/[\[\]`]/g,''),text=selection.trim().replace(/\r\n?/g,'\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ')
+ const value=draft+(draft?'\n\n':'')+'Источник выделения: ['+label+'](./'+path+')\n> '+text.replace(/\n/g,'\n> ')+'\n\nВопрос: '
+ return value.length<=maxLength?value:null
+}
 export function navigationGuard(idPrefix=''){
  return `(()=>{
   const prefix=${JSON.stringify(idPrefix)};

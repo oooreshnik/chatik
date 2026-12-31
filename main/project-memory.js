@@ -2,6 +2,12 @@
 'use strict'
 const path=require('node:path'),{randomUUID}=require('node:crypto')
 const MAX_ENTRIES=300,MAX_TEXT=1600,MAX_CONTEXT=5500
+const rootKey=(root,platform=process.platform)=>{const impl=platform==='win32'?path.win32:path.posix,n=impl.normalize(root);const key=n===impl.parse(n).root?n:n.replace(/[\\/]$/,'');return platform==='win32'?key.toLowerCase():key}
+function byFolder(db,root){
+ const matches=db.projectRegistry.filter(p=>rootKey(p.root)===rootKey(root))
+ need(matches.length<2,'Папка уже связана с несколькими проектами. Проверьте настройки проектов.')
+ return matches[0]
+}
 function need(test,message){if(!test)throw Error(message)}
 function plain(s,max,allowEmpty=false){need(typeof s==='string'&&s.length<=max&&!s.includes('\0')&&(allowEmpty||s.trim()),'Проверьте текст');return s.trim()}
 function ensure(db){
@@ -27,9 +33,9 @@ function getProject(db,id){ensure(db);const p=db.projectRegistry.find(x=>x.id===
 function active(db,root=db.root){ensure(db);return db.projectRegistry.find(p=>p.root===root&&p.status==='active')}
 function view(db){ensure(db);return db.projectRegistry.map(p=>({...p,github:db.github?.[p.root]||null,chatCount:db.chats.filter(c=>c.projectId===p.id).length}))}
 function activate(db,root){
- ensure(db);let p=db.projectRegistry.find(p=>p.root===root)
+ ensure(db);let p=byFolder(db,root)
  if(!p){db.projects.unshift(root);ensure(db);p=active(db,root)}
- else {p.status='active';if(!db.projects.includes(root))db.projects.unshift(root)}
+ else {p.status='active';if(!db.projects.includes(p.root))db.projects.unshift(p.root)}
  return p
 }
 function clearThread(c){delete c.codexThread;delete c.session}
@@ -40,9 +46,9 @@ function suspendOnAccountChange(db){
 }
 function rebind(db,a){
  const p=getProject(db,a.id),next=a.root
- need(p.status==='active'&&p.root!==db.root,'Сначала переключитесь на другой проект')
+ need(p.status==='active'&&rootKey(p.root)!==rootKey(db.root),'Сначала переключитесь на другой проект')
  need(typeof next==='string'&&path.isAbsolute(next)&&!next.includes('\0'),'Папка недоступна')
- const key=r=>process.platform==='win32'?path.normalize(r).toLowerCase():path.normalize(r)
+ const key=rootKey
  const old=p.root
  if(key(old)===key(next))return p
  need(!db.projectRegistry.some(x=>key(x.root)===key(next)),'Эта папка уже относится к проекту')
@@ -64,14 +70,16 @@ function rebind(db,a){
 
 function editProject(db,a){
  const p=getProject(db,a.id)
- if(Object.hasOwn(a,'name'))p.name=plain(a.name,80)
+ if(a.expectedRoot!==undefined)need(p.root===a.expectedRoot,'Папка проекта изменилась')
+ if(Object.hasOwn(a,'name')){const name=plain(a.name,80);need(!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name),'Название должно быть одной строкой');p.name=name}
  if(Object.hasOwn(a,'description'))p.description=plain(a.description,2000,true)
  return p
 }
 function statusProject(db,a){
  const p=getProject(db,a.id),next=a.status
+ if(a.expectedRoot!==undefined)need(p.root===a.expectedRoot,'Папка проекта изменилась')
  need(['active','archived','removed'].includes(next),'Неверное состояние проекта')
- need(next==='active'||p.root!==db.root,'Сначала переключитесь на другой проект')
+ need(next==='active'||rootKey(p.root)!==rootKey(db.root),'Сначала переключитесь на другой проект')
  p.status=next;db.projects=db.projects.filter(r=>r!==p.root)
  if(next==='active')db.projects.unshift(p.root)
  return p
@@ -177,4 +185,4 @@ function localCommand(db,a){
  c.time=Date.now();c.messages.push({role:'user',text:a.prompt,prompt:a.draft||a.prompt,localMemory:true},{role:'assistant',provider:'local-memory',label:'Память',text:response,localMemory:true})
  return c
 }
-module.exports={ensure,getProject,active,view,activate,editProject,statusProject,moveChat,rebind,suspendOnAccountChange,memory,memoryContext,localCommand}
+module.exports={ensure,getProject,active,view,activate,rootKey,editProject,statusProject,moveChat,rebind,suspendOnAccountChange,memory,memoryContext,localCommand}

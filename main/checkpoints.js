@@ -14,7 +14,7 @@ function checked(root,rel){
  return p
 }
 async function scan(root){
- const files=new Map(),ignored=new Set()
+ const files=new Map(),ignored=new Set(),omitted=new Map()
  let bytes=0,count=0,partial=false
  async function walk(dir,base=''){
   for(const entry of await io.readdir(dir,{withFileTypes:true})){
@@ -30,11 +30,14 @@ async function scan(root){
     if(b.includes(0))throw Error()
     bytes+=b.length
     files.set(rel,{text:new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(b),mode:s.mode})
-   }catch{ignored.add(rel);if(entry.isDirectory())partial=true}
+   }catch{ignored.add(rel);if(entry.isDirectory())partial=true
+    // Metadata only; do not open excluded binary or inaccessible content.
+    try{const s=await io.lstat(path.join(root,rel));omitted.set(rel,[s.dev,s.ino,s.size,s.mtimeMs,s.mode].join(':'))}catch{omitted.set(rel,null)}
+   }
   }
  }
  await walk(root)
- return {files,ignored,partial}
+ return {files,ignored,omitted,partial}
 }
 function changes(before,after){
  const list=[]
@@ -43,7 +46,11 @@ function changes(before,after){
   if(before.ignored.has(rel)||after.ignored.has(rel)||(!a&&before.partial)||(!b&&after.partial))continue
   if(a?.text!==b?.text)list.push({rel,a,b})
  }
- return {list,partial:before.partial||after.partial||!!before.ignored.size||!!after.ignored.size}
+ const changedOmitted=[...new Set([...before.ignored,...after.ignored])].some(rel=>{
+  const a=before.omitted?.get(rel),b=after.omitted?.get(rel)
+  return !before.ignored.has(rel)||!after.ignored.has(rel)||a==null||b==null||a!==b
+ })
+ return {list,partial:before.partial||after.partial||changedOmitted}
 }
 function store(home,safe){
  const folder=path.join(home,'reviews-v1')

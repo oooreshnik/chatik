@@ -50,7 +50,7 @@ function createMediaPreview(){
   if(old){for(const stream of old.streams)stream.cancel();old.streams.clear();old.handle.close().catch(()=>{})}
   return true
  }
- async function open(root,rel,allowed){
+ async function open(root,rel,allowed,expectedHash=null){
   if(typeof allowed!=='function'||!allowed())throw denied()
   revoke();const stamp=epoch
   let handle
@@ -60,6 +60,17 @@ function createMediaPreview(){
    if(!sameFile(actual,checked.stat)||!equal(fs.realpathSync.native(checked.file),checked.file))throw denied()
    const webm=/\.webm$/i.test(rel)
    await magic(handle,actual.size,webm)
+   // Only a scoped verified result requests a digest; ordinary media remains streaming.
+   if(expectedHash!==null){
+    if(typeof expectedHash!=='string'||!(/^[a-f0-9]{64}$/.test(expectedHash))||actual.size>256*1024*1024)throw denied()
+    const digest=crypto.createHash('sha256'),buf=Buffer.alloc(1024*1024)
+    for(let offset=0;offset<actual.size;){
+     if(stamp!==epoch||!allowed())throw denied()
+     const n=Math.min(buf.length,actual.size-offset),r=await handle.read(buf,0,n,offset);if(r.bytesRead!==n)throw denied()
+     digest.update(buf.subarray(0,n));offset+=n
+    }
+    if(digest.digest('hex')!==expectedHash||!sameFile(actual,await handle.stat())||!sameFile(actual,fs.lstatSync(checked.file)))throw denied()
+   }
    if(stamp!==epoch||!allowed())throw denied()
    const token=crypto.randomBytes(32).toString('hex')
    current={token,handle,mime:webm?'video/webm':'video/mp4',size:actual.size,allowed,streams:new Set()}
@@ -118,7 +129,7 @@ async function snapshot(root){
    if(entry.isDirectory()&&!entry.isSymbolicLink()){
     const dir=path.join(here.dir,entry.name)
     try{if(equal(fs.realpathSync.native(dir),dir))stack.push({dir,rel:rel+'/',depth:here.depth+1})}catch{}
-   }else if(entry.isFile()&&/\.mp4$/i.test(entry.name))try{
+   }else if(entry.isFile()&&/\.(?:mp4|webm)$/i.test(entry.name))try{
     const x=localFile(base,rel);files.set(rel,{size:x.stat.size,mtime:x.stat.mtimeMs,ino:x.stat.ino,dev:x.stat.dev})
    }catch{}
   }
@@ -130,7 +141,7 @@ async function changedVideo(root,before){
  if(before.partial||after.partial)return null
  const changed=[...after.files].filter(([rel,m])=>{const was=before.files.get(rel);return !was||was.size!==m.size||was.mtime!==m.mtime||was.ino!==m.ino||was.dev!==m.dev}).sort((a,b)=>b[1].mtime-a[1].mtime)
  for(const [rel] of changed.slice(0,12)){
-  let handle;try{const x=localFile(root,rel);handle=await io.open(x.file,'r');const actual=await handle.stat();if(!sameFile(actual,x.stat))continue;await magic(handle,actual.size);return rel}catch{}finally{if(handle)await handle.close().catch(()=>{})}
+  let handle;try{const x=localFile(root,rel);handle=await io.open(x.file,'r');const actual=await handle.stat();if(!sameFile(actual,x.stat))continue;await magic(handle,actual.size,/\.webm$/i.test(rel));return rel}catch{}finally{if(handle)await handle.close().catch(()=>{})}
  }
  return null
 }

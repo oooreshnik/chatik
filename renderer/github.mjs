@@ -9,6 +9,7 @@ export function target(prompt){
 export function githubUI({$,call,context,activate,open,notify,error}){
  const panel=$('githubPanel'),input=$('githubUrl'),setup=$('githubSetup'),submit=$('githubSubmit'),status=$('githubStatus'),cancel=$('githubCancel')
  let pending=false,forward=false,stopped=false
+ const same=(a,b)=>a&&b&&['profileId','projectId','root','chatId'].every(k=>a[k]===b[k])
  function sync(){
   const {current}=context()
   $('githubLabel').textContent=current?.split('/')[1]||'GitHub'
@@ -51,21 +52,27 @@ export function githubUI({$,call,context,activate,open,notify,error}){
   e.preventDefault()
   if(pending)return
   stopped=false;busy(true)
-  const draft=$('prompt').value
+  const draft=$('prompt').value,origin=context().scope
   try{
    if(!context().local)await activate()
    if(!context().local||stopped){status.textContent='Нужен локальный режим Codex';return}
+   if(!same(origin,context().scope)){status.textContent='Проект или чат изменился. Повторите подключение.';return}
    status.textContent='Подключаю GitHub…'
    const result=await call('github:open',{repo:input.value.trim(),prepare:setup.checked})
    if(stopped)return
+   if(!same(origin,context().scope)){panel.close();return notify('Репозиторий сохранён. Откройте его из списка проектов вручную.') }
+   const transfer=forward&&$('prompt').value===draft&&normalized(target(draft))===normalized(result.id)
    if(!await open(result.root))return
-   sync()
-   panel.close()
-   $('prompt').value=draft;$('prompt').dispatchEvent(new Event('input'));$('prompt').focus()
+   sync();panel.close()
    if(stopped)return notify('Проект открыт. Отправка запроса отменена.')
+   // Manual import never copies a draft from another project. Explicit chat
+   // intent may move a draft only into an empty (or identical) composer.
+   if(transfer&&(!$('prompt').value||$('prompt').value===draft)){
+    $('prompt').value=draft;$('prompt').dispatchEvent(new Event('input',{bubbles:true}));$('prompt').focus()
+    if(!result.warning&&context().current===result.id&&context().signed){$('composer').requestSubmit();return}
+   }else if(forward)return notify('Репозиторий открыт. Исходный черновик оставлен в своём чате.')
    if(result.warning)return notify('Проект открыт. '+result.warning)
-   if(forward&&context().current===result.id&&normalized(target(draft))===normalized(result.id)&&context().signed)$('composer').requestSubmit()
-   else notify(forward?'Проект открыт. Проверь вход в Codex и отправь черновик.':setup.checked?'Нейроофис открыт · Motion Studio готова':'Репозиторий открыт')
+   notify(forward?'Проект открыт. Проверь вход в Codex и отправь черновик.':setup.checked?'Нейроофис открыт · Motion Studio готова':'Репозиторий открыт')
   }catch(e){status.textContent=stopped?'Подключение остановлено':error(e)}
   finally{busy(false)}
  }
