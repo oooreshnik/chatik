@@ -1,0 +1,416 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -96,4 +96,8 @@
+         "(p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))",
+         "NOT EXISTS (SELECT 1 FROM proxies q WHERE q.id!=p.id AND q.status='assigned' AND lower(rtrim(trim(q.host),'.'))=lower(rtrim(trim(p.host),'.')) AND q.port=p.port)"]
++    # Retired credentials/endpoints must never reappear under an alias in
++    # another allocation; an exact original pin may only be explicitly restored.
++    clauses.append("""NOT EXISTS (SELECT 1 FROM proxies q WHERE q.id!=p.id AND q.status='retired'
++        AND lower(rtrim(trim(q.host),'.'))=lower(rtrim(trim(p.host),'.')) AND q.port=p.port)""")
+     params=[country]
+     if _has_pro_routes(db):
+@@ -108,5 +112,8 @@
+         clauses.append("NOT (lower(rtrim(trim(p.host),'.'))=lower(rtrim(trim(?),'.')) AND p.port=?)")
+         params.extend([distinct_from["host"],distinct_from["port"]])
++    from . import route_service
+     for candidate in db.execute("SELECT p.* FROM proxies p WHERE "+" AND ".join(clauses)+" ORDER BY p.id",params):
++        if not route_service.eligible(db,candidate["id"]):
++            continue
+         if (flexible_connection_eligible(db,candidate["id"]) if region_policy=="flexible" else new_route_eligible(db,candidate["id"],country)):
+             return candidate
+@@ -175,4 +182,6 @@
+       UNIQUE(provider, provider_payment_id));
+     """)
++    from . import route_service
++    route_service.install(db)
+     db.commit()
+     return db
+--- a/app/main.py
++++ b/app/main.py
+@@ -10,8 +10,8 @@
+ from fastapi.responses import FileResponse, JSONResponse
+ from fastapi.staticfiles import StaticFiles
+-from pydantic import BaseModel, Field, StrictBool
++from pydantic import BaseModel, Field, StrictBool, ConfigDict
+ from typing import Literal
+
+-from . import db as dbmod, pro_routes, geoip_guard, geoip_admin, manual_routes
++from . import db as dbmod, pro_routes, geoip_guard, geoip_admin, manual_routes, route_maintenance, route_service
+
+ BASE = Path(__file__).resolve().parent
+@@ -263,5 +263,7 @@
+ def admin_verification_capabilities(x_admin_key: str = Header(default="")):
+     require_admin(x_admin_key)
+-    return {"version":1,"quarantined_import":True,"manual_catalog":True}
++    return {"version":1,"quarantined_import":True,"manual_catalog":True,
++            "route_maintenance":route_maintenance.enabled(),"route_health_probe":route_service.probe_enabled(),
++            "route_health_required":route_service.required()}
+
+ @app.get("/v1/admin/proxies")
+@@ -274,5 +276,62 @@
+         key=geoip_guard.key_from_env()
+         flexible=os.environ.get("NEST_FLEXIBLE_SECONDARY")=="1"
+-        return [dict(r,catalog=manual_routes.admin_view(db,r["id"],flexible),verification=geoip_guard.public_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms())) for r in rows]
++        return [dict(r,catalog=manual_routes.admin_view(db,r["id"],flexible),
++                     verification=geoip_guard.public_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms()),
++                     service_health=route_service.public_state(db,r["id"],key=key),
++                     maintenance=route_maintenance.admin_view(db,r["id"])) for r in rows]
++
++class DetachPreview(BaseModel):
++    model_config=ConfigDict(extra="forbid")
++    license_id: int = Field(ge=1,le=9007199254740991,strict=True)
++    profile_id: str = Field(min_length=36,max_length=36,strict=True)
++    route_id: str = Field(min_length=36,max_length=36,strict=True)
++
++class DetachCommit(DetachPreview):
++    release_id: str = Field(min_length=36,max_length=36,strict=True)
++    confirmation: str = Field(min_length=1,max_length=60,strict=True)
++    owner_confirmed: StrictBool
++    profile_closed: StrictBool
++    local_backup_confirmed: StrictBool
++
++class DetachRestore(BaseModel):
++    model_config=ConfigDict(extra="forbid")
++    release_id: str = Field(min_length=36,max_length=36,strict=True)
++    confirmation: str = Field(min_length=1,max_length=60,strict=True)
++    owner_confirmed: StrictBool
++
++def _maintenance(pid,req,action):
++    try:
++        with closing(dbmod.connect(DB_PATH)) as db,db:
++            db.execute("BEGIN IMMEDIATE")
++            return action(db,pid,**req.model_dump())
++    except route_maintenance.Fault as exc:
++        raise HTTPException(exc.status,exc.code)
++
++@app.post("/v1/admin/proxies/{pid}/detach-preview")
++def admin_detach_preview(pid:int,req:DetachPreview,x_admin_key:str=Header(default="")):
++    require_admin(x_admin_key)
++    return _maintenance(pid,req,route_maintenance.preview)
++
++@app.post("/v1/admin/proxies/{pid}/detach-commit")
++def admin_detach_commit(pid:int,req:DetachCommit,x_admin_key:str=Header(default="")):
++    require_admin(x_admin_key)
++    return _maintenance(pid,req,route_maintenance.release)
++
++@app.post("/v1/admin/proxies/{pid}/detach-restore")
++def admin_detach_restore(pid:int,req:DetachRestore,x_admin_key:str=Header(default="")):
++    require_admin(x_admin_key)
++    return _maintenance(pid,req,route_maintenance.restore)
++
++@app.post("/v1/admin/proxies/{pid}/verify-service")
++def admin_verify_service(pid:int,x_admin_key:str=Header(default="")):
++    require_admin(x_admin_key)
++    try:
++        return {"id":pid,"service_health":route_service.verify_one(DB_PATH,pid)}
++    except route_service.Busy:
++        raise HTTPException(429,"service verification busy; retry explicitly")
++    except route_service.NotFound:
++        raise HTTPException(404,"proxy not found")
++    except route_service.Unavailable:
++        raise HTTPException(503,"service verification unavailable")
+
+ @app.post("/v1/admin/proxies/{pid}/catalog")
+--- a/app/pro_routes.py
++++ b/app/pro_routes.py
+@@ -3,5 +3,5 @@
+ import hmac,time
+
+-from . import db as legacy, manual_routes
++from . import db as legacy, manual_routes, route_service, route_maintenance
+
+ _flexible_secondary_enabled=False
+@@ -54,4 +54,5 @@
+           PRIMARY KEY(route_id,profile_id)
+         )""")
++        route_maintenance.install(db)
+
+ def _save_flexible_offer(db,row,profile_id):
+@@ -227,5 +228,5 @@
+             eligible = (legacy.flexible_connection_eligible(db,second["proxy_id"]) if region_policy=="flexible"
+                         else legacy.new_route_eligible(db,second["proxy_id"],lic["country"]))
+-            if second["profile_id"] is None and not eligible:
++            if second["profile_id"] is None and (not eligible or not route_service.eligible(db,second["proxy_id"])):
+                 return {**_error("SECOND_UNVERIFIED","Проверка второго маршрута не подтверждена. Обратитесь в поддержку."),
+                         "routeHealth":legacy.route_health(db,second["proxy_id"],lic["country"])["health"],
+--- a/app/manual_routes.py
++++ b/app/manual_routes.py
+@@ -70,4 +70,11 @@
+         (row["id"], row["host"], row["port"], now_ms())).fetchone():
+         return "duplicate"
++    if db.execute("""SELECT 1 FROM proxies p WHERE p.id!=? AND p.status='retired'
++             AND lower(rtrim(trim(p.host),'.'))=lower(rtrim(trim(?),'.')) AND p.port=?""",
++             (row["id"],row["host"],row["port"])).fetchone():
++        return "duplicate"
++    from . import route_service
++    if not route_service.eligible(db,row["id"]):
++        return "service"
+     if not legacy.flexible_connection_eligible(db, row["id"]):
+         return "connection"
+--- a/app/geoip_admin.py
++++ b/app/geoip_admin.py
+@@ -80,5 +80,5 @@
+ def _cycle(path):
+     # HF3 keeps existing pins untouched. New manual allocation is opt-in; refresh
+-    # existing flexible manual bindings even when new offers are disabled.
++    # all existing flexible secondary bindings even when new offers are disabled.
+     while not _stop.wait(60):
+         try:
+@@ -88,10 +88,10 @@
+                     LEFT JOIN proxy_geoip_current g ON g.proxy_id=p.id
+                     LEFT JOIN pro_candidates c ON c.proxy_id=p.id
+-                    LEFT JOIN pro_manual_offers o ON o.candidate_id=c.candidate_id
+-                    WHERE ((o.bound IS NOT NULL AND o.policy='flexible') OR p.status IN ('free','quarantined') OR EXISTS
++                    LEFT JOIN pro_routes bound ON bound.proxy_id=p.id AND bound.slot=2 AND bound.profile_id IS NOT NULL AND bound.region_policy='flexible'
++                    WHERE (bound.proxy_id IS NOT NULL OR p.status IN ('free','quarantined') OR EXISTS
+                             (SELECT 1 FROM pro_routes r WHERE r.proxy_id=p.id AND r.slot=2 AND r.profile_id IS NULL))
+-                      AND p.status!='disabled'
++                      AND p.status IN ('assigned','free','quarantined')
+                       AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
+-                      AND ((((o.bound IS NOT NULL AND o.policy='flexible') OR (?=1 AND c.proxy_id IS NOT NULL)) AND g.connection_verified=1 AND g.checked_at<=?)
++                      AND (((bound.proxy_id IS NOT NULL OR (?=1 AND c.proxy_id IS NOT NULL)) AND g.connection_verified=1 AND g.checked_at<=?)
+                            OR g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
+                            OR (g.status!='verified' AND g.checked_at<=?))
+--- a/app/geoip_probe.py
++++ b/app/geoip_probe.py
+@@ -66,6 +66,7 @@
+     return config.encode("utf-8")
+
+-def _argv(endpoint, budget):
+-    if endpoint not in ENDPOINTS or not 0 < budget <= PER_SOURCE_TIMEOUT:
++def _argv(endpoint, budget, *, service=False):
++    allowed=("https://nd.start-don.ru/health",) if service is True else ENDPOINTS
++    if endpoint not in allowed or not 0 < budget <= PER_SOURCE_TIMEOUT:
+         raise ValueError("invalid probe target or budget")
+     # -q MUST be first: never load user .curlrc. Explicit proxy config, no
+@@ -79,5 +80,5 @@
+             "--url", endpoint]
+
+-def _run(config, endpoint, budget):
++def _run(config, endpoint, budget, *, service=False):
+     """Bounded subprocess stdout, no stderr or raw data retained or logged."""
+     if not os.path.isfile(CURL):
+@@ -87,5 +88,5 @@
+     try:
+         start = time.monotonic()
+-        p = subprocess.Popen(_argv(endpoint,budget), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
++        p = subprocess.Popen(_argv(endpoint,budget,service=service), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, env=env, shell=False)
+         buf=bytearray()
+--- a/app/static/admin.html
++++ b/app/static/admin.html
+@@ -21,4 +21,9 @@
+ .proxy-item :focus-visible,#manualForm :focus-visible{outline:2px solid #76e3c9;outline-offset:2px}
+ .proxy-item strong,.proxy-meta,.manual-edit{overflow-wrap:anywhere}
++dialog.maintenance{width:min(540px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;box-sizing:border-box;color:#e8eef4;background:#18212b;border:1px solid #405b72;border-radius:14px;padding:20px;box-shadow:0 12px 40px #0008}
++dialog.maintenance::backdrop{background:#050a10cc}.maintenance h3{margin:0 0 12px}.maintenance p,.maintenance li{overflow-wrap:anywhere;line-height:1.55}.maintenance ul{padding-left:22px}
++.maint-confirm{display:block;color:#cad7e4;font-size:13px;margin:12px 0}.maint-confirm[hidden]{display:none}.maint-confirm code{overflow-wrap:anywhere}.maint-confirm input[type=checkbox]{width:auto;vertical-align:middle;margin-right:8px}.maint-confirm input:not([type=checkbox]){margin-top:5px}
++.maint-danger{color:#ffb071}.maint-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.maint-actions{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;background:#18212b;padding:6px 0}
++dialog.maintenance :focus-visible{outline:2px solid #76e3c9;outline-offset:2px}dialog.maintenance button:disabled{opacity:.5}
+ </style></head><body>
+ <h1>🪺 NestDesk — Admin <span class="muted">ключи · пул прокси · статистика</span></h1>
+@@ -67,6 +72,19 @@
+ </div>
+ <div class="card"><h3>Последние ключи · до 100</h3><div id="licenses"><p class="muted">—</p></div></div>
+-<div class="card"><div class="proxy-head"><div><h3>Каталог прокси</h3><p class="muted">До 200 последних · связь и география отдельно</p></div></div><div class="proxy-notice" id="proxyCapability" role="status">Диагностика не меняет привязку. Работающий прокси может иметь отличающуюся или неопределённую страну; правила страны сохраняются на сервере.</div><div id="proxySummary" class="proxy-summary"></div><div id="proxiesTable" class="proxy-grid"><p class="muted">—</p></div></div>
+-</main><script>
++<div class="card"><div class="proxy-head"><div><h3>Каталог прокси</h3><p class="muted">До 200 последних · IP, география, сервис Чатик и занятость слота отдельно</p></div></div><div class="proxy-notice" id="proxyCapability" role="status">Диагностика не меняет привязку. Работающий прокси может иметь отличающуюся или неопределённую страну; правила страны сохраняются на сервере.</div><div id="proxySummary" class="proxy-summary"></div><div id="proxiesTable" class="proxy-grid"><p class="muted">—</p></div></div>
++</main>
++<dialog id="maintenanceDialog" class="maintenance" aria-labelledby="maintenanceTitle">
++ <form id="maintenanceForm" autocomplete="off">
++  <h3 id="maintenanceTitle">Освобождение второго слота</h3>
++  <div id="maintenanceOverview"></div>
++  <p class="muted" id="maintenanceExpiry" role="status"></p>
++  <label class="maint-confirm"><input id="maintenanceOwner" type="checkbox"> Владелец явно подтвердил действие для этого профиля.</label>
++  <label class="maint-confirm" id="maintenanceClosedRow"><input id="maintenanceClosed" type="checkbox"> Окно старого второго профиля закрыто, задачи остановлены.</label>
++  <label class="maint-confirm" id="maintenanceBackupRow"><input id="maintenanceBackup" type="checkbox"> Чаты и локальные файлы сохранены, копия проверена.</label>
++  <label class="maint-confirm">Введите точно: <code id="maintenancePhrase"></code><input id="maintenanceInput" spellcheck="false" maxlength="60" required></label>
++  <p id="maintenanceResult" role="status" aria-live="polite"></p>
++  <div class="maint-actions"><button type="button" class="ghost" id="maintenanceCancel">Отмена</button><button type="submit" id="maintenanceCommit" disabled>Подтвердить</button></div>
++ </form>
++</dialog><script>
+ const $=id=>document.getElementById(id);
+ try{localStorage.removeItem('nest_admin_key')}catch{}
+@@ -86,10 +104,15 @@
+  return '<span class="tile '+(empty?'empty':'')+'">'+esc(name)+'<b>'+esc(value)+'</b></span>'
+ }
+-let manualSupported=false,generation=0,proxyCapability=false,proxyRows=[],proxyBusy=false,verifyPending=new Set()
+-$('key').oninput=()=>{$('manualForm').reset();$('manualResult').textContent='';generation++; proxyCapability=false; proxyRows=[]; verifyPending=new Set(); updateCapability(); $('proxies').value=''; $('importResult').textContent=''; $('proxyImportButton').disabled=true; $('panel').hidden=true;$('stats').textContent='Нажмите «Войти»'}
++let manualSupported=false,maintenanceSupported=false,serviceSupported=false,serviceRequired=false
++let generation=0,proxyCapability=false,proxyRows=[],proxyBusy=false,verifyPending=new Set(),servicePending=new Set(),maintIntent=null,maintBusy=false
++const dialog=$('maintenanceDialog')
++function closeMaintenance(){if(dialog.open)dialog.close();maintIntent=null}
++function resetCapabilities(){manualSupported=false;maintenanceSupported=false;serviceSupported=false;serviceRequired=false;proxyCapability=false}
++
++$('key').oninput=()=>{$('manualForm').reset();$('manualResult').textContent='';generation++; resetCapabilities(); closeMaintenance(); proxyRows=[]; verifyPending=new Set(); servicePending=new Set(); updateCapability(); $('proxies').value=''; $('importResult').textContent=''; $('proxyImportButton').disabled=true; $('panel').hidden=true;$('stats').textContent='Нажмите «Войти»'}
+ async function loadAll(){
+- proxyCapability=false;updateCapability()
++ resetCapabilities();closeMaintenance();updateCapability()
+  const seq=++generation
+- verifyPending=new Set(); $('panel').hidden=true
++ verifyPending=new Set();servicePending=new Set(); $('panel').hidden=true
+  if(!KEY())return $('key').focus()
+  $('stats').textContent='Загрузка…'
+@@ -153,5 +176,5 @@
+ }
+ async function refreshProxyCapability(seq){
+- proxyCapability=false
++ resetCapabilities()
+  try{
+   const r=await fetch('/v1/admin/proxies/verification-capabilities',{headers:headers(),cache:'no-store',credentials:'omit',redirect:'error'})
+@@ -160,4 +183,7 @@
+   if(seq!==generation)return
+   manualSupported=d?.manual_catalog===true
++  maintenanceSupported=d?.route_maintenance===true
++  serviceSupported=d?.route_health_probe===true
++  serviceRequired=d?.route_health_required===true
+   $('manualAdd').title=manualSupported?'':'Требуется сервер с поддержкой каталога 2.5'
+   proxyCapability=d?.version===1&&d.quarantined_import===true
+@@ -171,5 +197,5 @@
+  bound:'Привязан',disabled:'Отключён',duplicate:'Адрес уже занят',assigned:'Назначен',
+  quarantined:'На проверке',connection:'Требуется свежая проверка связи',expired:'Срок прокси истёк',
+- unsupported:'Протокол недоступен для профиля',geography:'Нужна подтверждённая страна'
++ unsupported:'Протокол недоступен для профиля',geography:'Нужна подтверждённая страна',service:'Проверка сервиса не подтверждена; выдача остановлена'
+ }
+ async function catalogPost(path,body,seq){
+@@ -244,4 +270,126 @@
+  item.append(edit)
+ }
++const serviceStates={connected:'Сервис Чатик доступен',failed:'Сервис Чатик недоступен',stale:'Проверка сервиса устарела',unknown:'Сервис Чатик не проверен'}
++const serviceReasons={'timeout':'Время ожидания истекло','transport':'Соединение не установлено','proxy-auth':'Авторизация HTTP 407','tls':'Ошибка TLS','http':'Сервис вернул ошибку','rate-limit':'Лимит запросов','invalid-response':'Ответ сервиса не подтверждён','unsafe-address':'Адрес вне разрешённых','route-changed':'Реквизиты изменились','unavailable':'Проверка недоступна'}
++const opaqueId=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
++function serviceControls(x,meta,actions){
++ const h=x.service_health||{},fresh=h.status==='connected'&&time(h.expires_at)>Date.now()
++ const state=h.status==='connected'&&!fresh?'stale':Object.hasOwn(serviceStates,h.status)?h.status:'unknown'
++ const status=node('div',null,'maint-status')
++ const badge=node('span',serviceStates[state],'proxy-status')
++ badge.dataset.status=state==='connected'?'verified':state==='failed'?'error':state==='stale'?'stale':'unverified'
++ badge.dataset.serviceStatus=state
++ status.append(badge);meta.append(status)
++ if(h.checked_at)meta.append(node('div','Сервис проверен: '+new Date(h.checked_at).toLocaleString('ru')))
++ if(h.reason&&Object.hasOwn(serviceReasons,h.reason))meta.append(node('div',serviceReasons[h.reason]))
++ if(h.last_status==='failed'||state==='failed')meta.append(node('div','Новые назначения заблокированы до успешной повторной проверки.'))
++ else if(serviceRequired&&!fresh)meta.append(node('div','Для новых назначений нужна свежая проверка сервиса.'))
++ if(serviceSupported&&!['retired','disabled'].includes(x.status)){
++   const b=node('button',servicePending.has(x.id)?'Проверяем сервис…':'Проверить сервис','ghost')
++   b.setAttribute('aria-label','Проверить сервис прокси №'+x.id);b.disabled=proxyBusy||servicePending.has(x.id)
++   b.onclick=()=>verifyService(x.id,generation);actions.append(b)
++ }
++}
++async function verifyService(id,seq){
++ if(!serviceSupported||!proxyId(id)||servicePending.has(id)||seq!==generation)return
++ const pending=servicePending;pending.add(id);renderProxyRows()
++ try{
++  const r=await fetch('/v1/admin/proxies/'+id+'/verify-service',{method:'POST',headers:headers(),body:'{}',cache:'no-store',credentials:'omit',redirect:'error'})
++  if(seq!==generation)return
++  if(!r.ok)throw Error('Проверка сервиса не завершена ('+r.status+').')
++  const d=await r.json();if(!d?.service_health||d.id!==id)throw Error('Ответ проверки не подтверждён.')
++  proxyRows=proxyRows.map(x=>x.id===id?{...x,service_health:d.service_health}:x)
++  $('proxyCapability').textContent='Проверена доступность самого сервиса через выбранный прокси. Привязка не менялась.'
++ }catch(err){if(seq===generation)$('proxyCapability').textContent=err.message||'Проверка сервиса не подтверждена.'}
++ finally{pending.delete(id);if(seq===generation)renderProxyRows()}
++}
++function maintenanceControls(x,meta,actions){
++ const m=x.maintenance
++ if(!m)return
++ if(m.capacity==='occupied')meta.append(node('div','Второй слот занят. Свободный прокси не означает свободный профиль.'))
++ else if(m.capacity==='reserved')meta.append(node('div','Второй слот зарезервирован, требуется подтверждение.'))
++ else if(m.capacity==='free')meta.append(node('div','Второй слот свободен для выбора.'))
++ if(!maintenanceSupported||m.enabled!==true)return
++ if(m.bound&&x.status==='assigned'&&m.capacity==='occupied'){
++   const b=node('button','Освободить слот для выбора','ghost')
++   b.disabled=proxyBusy||maintBusy
++   b.onclick=()=>openMaintenance(x,false)
++   actions.append(b)
++ }else if(m.rollback&&x.status==='retired'&&time(m.rollback.until)>Date.now()){
++   const b=node('button','Вернуть прежнюю привязку','ghost')
++   b.disabled=proxyBusy||maintBusy
++   b.onclick=()=>openMaintenance(x,true)
++   actions.append(b)
++ }
++}
++async function maintenanceRequest(pid,op,body,seq){
++ const r=await fetch('/v1/admin/proxies/'+pid+'/'+op,{method:'POST',headers:headers(),body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'})
++ if(seq!==generation)throw Error('Состояние каталога изменилось.')
++ const d=await r.json().catch(()=>({}))
++ if(!r.ok)throw Error(({NO_READY_REPLACEMENT:'Нет проверенных кандидатов для замены. Проверьте сервис и GeoIP.',PIN_CHANGED:'Привязка изменилась. Обновите каталог.',PREVIEW_EXPIRED:'Предпросмотр истёк. Начните заново.',ROLLBACK_DENIED:'Возврат больше недоступен: уже выдано новое предложение или истёк срок.',OWNER_CONFIRMATION_REQUIRED:'Подтвердите действие точно.',MAINTENANCE_DISABLED:'Обслуживание отключено на сервере.'})[d.detail]||'Операция не подтверждена ('+r.status+'). Обновите каталог перед повтором.')
++ return d
++}
++async function openMaintenance(x,restore){
++ if(!maintenanceSupported||proxyBusy||maintBusy||dialog.open)return
++ const m=x.maintenance,seq=generation
++ maintBusy=true
++ try{
++  let d,pin
++  if(restore){
++   d=m.rollback
++   if(!opaqueId(d?.release_id)||!opaqueId(d?.profile_id)||!(time(d.until)>Date.now()))throw Error('Срок возврата истёк.')
++  }else{
++   pin={license_id:m.bound?.license_id,profile_id:m.bound?.profile_id,route_id:m.bound?.route_id}
++   if(!proxyId(pin.license_id)||!opaqueId(pin.profile_id)||!opaqueId(pin.route_id))throw Error('Сервер не подтвердил точную привязку.')
++   d=await maintenanceRequest(x.id,'detach-preview',pin,seq)
++   if(d.state!=='preview'||!opaqueId(d.release_id)||d.proxy_id!==x.id||d.license_id!==pin.license_id||d.route_id!==pin.route_id||d.profile_id!==pin.profile_id||!(time(d.preview_expires)>Date.now())||!Array.isArray(d.eligible_choices)||!d.eligible_choices.length)throw Error('Предпросмотр не подтверждён.')
++  }
++  if(seq!==generation)return
++  maintIntent={pid:x.id,seq,restore,pin,release_id:d.release_id,profile:d.profile_id,until:restore?d.until:d.preview_expires,
++    phrase:(restore?'RESTORE ':'DETACH ')+d.profile_id}
++  $('maintenanceForm').reset()
++  $('maintenanceTitle').textContent=restore?'Вернуть прежний второй маршрут':'Освободить второй слот для выбора'
++  $('maintenanceOverview').replaceChildren(node('p','Прокси №'+x.id+' · профиль '+d.profile_id),node('p',restore?'Возвращается только исходная привязка. После любой новой выдачи возврат запрещён.':'Старый профиль перестанет входить по прежнему маршруту. Файлы и чаты остаются. Основной профиль не изменится; старый прокси выводится из пула.'))
++  if(!restore){
++   $('maintenanceOverview').append(node('p','После освобождения владелец сам выберет новый маршрут. Сейчас доступны:'))
++   const list=node('ul')
++   for(const c of d.eligible_choices)list.append(node('li',String(c.name||'Маршрут')+' · '+String(c.country||'—')+' · '+String(c.protocol||'').toUpperCase()))
++   $('maintenanceOverview').append(list)
++  }
++  $('maintenanceClosedRow').hidden=restore;$('maintenanceBackupRow').hidden=restore
++  $('maintenancePhrase').textContent=maintIntent.phrase
++  $('maintenanceResult').textContent=''
++  $('maintenanceCommit').textContent=restore?'Вернуть прежний маршрут':'Освободить второй слот'
++  dialog.showModal();updateMaintenance()
++ }catch(err){if(seq===generation)$('proxyCapability').textContent=err.message||'Предпросмотр недоступен.'}
++ finally{maintBusy=false;updateMaintenance()}
++}
++function updateMaintenance(){
++ const d=maintIntent,remaining=d?Math.max(0,Math.ceil((time(d.until)-Date.now())/1000)):0
++ $('maintenanceExpiry').textContent=remaining>0?'Предпросмотр действителен ещё '+remaining+' сек.':'Срок подтверждения истёк.'
++ $('maintenanceCommit').disabled=!d||maintBusy||d.seq!==generation||!remaining||!$('maintenanceOwner').checked||(!d.restore&&(!$('maintenanceClosed').checked||!$('maintenanceBackup').checked))||$('maintenanceInput').value!==d.phrase
++ $('maintenanceCancel').disabled=maintBusy
++}
++$('maintenanceForm').oninput=updateMaintenance
++$('maintenanceCancel').onclick=()=>{if(!maintBusy)closeMaintenance()}
++dialog.addEventListener('cancel',e=>{if(maintBusy)e.preventDefault()})
++dialog.addEventListener('close',()=>{maintIntent=null;updateMaintenance()})
++$('maintenanceForm').onsubmit=async e=>{
++ e.preventDefault();updateMaintenance()
++ if($('maintenanceCommit').disabled||!maintIntent)return
++ const d=maintIntent
++ maintBusy=true;updateMaintenance()
++ try{
++  const body={release_id:d.release_id,confirmation:d.phrase,owner_confirmed:true}
++  if(!d.restore)Object.assign(body,d.pin,{profile_closed:true,local_backup_confirmed:true})
++  const result=await maintenanceRequest(d.pid,d.restore?'detach-restore':'detach-commit',body,d.seq)
++  if(result.release_id!==d.release_id||result.state!==(d.restore?'restored':'released'))throw Error('Изменение не подтверждено. Обновите каталог.')
++  closeMaintenance()
++  await loadAll()
++  $('proxyCapability').textContent=d.restore?'Прежний маршрут восстановлен.':'Второй слот освобождён. Старый маршрут выведен из пула; владелец может явно выбрать новый. Основной профиль не менялся.'
++ }catch(err){if(d.seq===generation)$('maintenanceResult').textContent=err.message||'Ответ не получен; не повторяйте автоматически. Проверьте каталог.'}
++ finally{maintBusy=false;updateMaintenance()}
++}
++setInterval(()=>{if(dialog.open)updateMaintenance()},500)
+ function renderProxyRows(){
+  const host=$('proxiesTable'),summary=$('proxySummary')
+@@ -285,5 +433,5 @@
+    actions.append(replace)
+   }
+-  item.append(head,geoLine,countries,meta,actions);catalogControls(item,x,meta,actions,verify);host.append(item)
++  item.append(head,geoLine,countries,meta,actions);catalogControls(item,x,meta,actions,verify);serviceControls(x,meta,actions);maintenanceControls(x,meta,actions);host.append(item)
+  }
+  filterRows()
+@@ -328,5 +476,5 @@
+  finally{arr=null;proxyBusy=false;updateCapability();if(seq===generation)renderProxyRows()}
+ }
+-setInterval(()=>{if(!$('panel').hidden&&!proxyBusy&&!verifyPending.size&&!document.activeElement?.closest('.proxy-item')&&!document.querySelector('.manual-edit[open]'))renderProxyRows()},30000)
++setInterval(()=>{if(!$('panel').hidden&&!proxyBusy&&!verifyPending.size&&!servicePending.size&&!dialog.open&&!document.activeElement?.closest('.proxy-item')&&!document.querySelector('.manual-edit[open]'))renderProxyRows()},30000)
+ $('key').onkeydown=e=>{if(e.key==='Enter')loadAll()}
+ </script></body></html>
