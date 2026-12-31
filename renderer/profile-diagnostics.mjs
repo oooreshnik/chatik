@@ -22,8 +22,9 @@ export function regionClock(region,now){
 const unavailable=()=>({status:'unknown',checkedAt:null,result:null})
 export function routeResult(response,checkedAt){
  // Main process must validate 2xx status and IP (net.isIP) before ok:true.
- if(response?.ok===false&&response.reason==='region-unconfirmed')return {status:'region-unconfirmed',checkedAt,result:null,...(response.regionAdvisory?{regionAdvisory:true}:{})}
- if(response?.ok===false&&response.reason==='region-mismatch'&&[response.expectedCountry,response.observedCountry].every(x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x)))
+ const warning=response?.ok===true&&response.regionAdvisory===true&&typeof response.data?.ip==='string'&&!!clean(response.data.ip,45)
+ if((response?.ok===false||warning)&&response.reason==='region-unconfirmed')return {status:'region-unconfirmed',checkedAt,result:null,...(response.regionAdvisory?{regionAdvisory:true}:{})}
+ if((response?.ok===false||warning)&&response.reason==='region-mismatch'&&[response.expectedCountry,response.observedCountry].every(x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x)))
   return {status:'region-mismatch',...(response.regionAdvisory?{regionAdvisory:true}:{}),expectedCountry:response.expectedCountry,observedCountry:response.observedCountry,checkedAt,result:null}
  if(response?.ok!==true||typeof response.data?.ip!=='string'||!clean(response.data.ip,45))return {status:'failed',checkedAt,result:null}
  return {status:'verified',checkedAt,result:{ip:clean(response.data.ip,45),country:/^[A-Z]{2}$/.test(response.data.country||'')?response.data.country:null,city:clean(response.data.city)||null}}

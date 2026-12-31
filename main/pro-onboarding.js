@@ -38,20 +38,21 @@ function createProOnboarding({profileId,secondary=false,regionAdvisory=false,loa
   try{
    const expected=country(s.route?.country??s.license.country)
    let result
-   try{result=await verify(s.proxy)}catch{result=null}
+   try{result=await verify(s.proxy,{flexible:flexible()||regionAdvisory===true})}catch{result=null}
    requireThat(g===generation&&session===s&&required(),'Профиль или подписка изменились.')
    const observed=country(result?.country)
    const advisory=flexible()||regionAdvisory===true
-   if(result?.ok!==true||(!observed&&!(advisory&&require('node:net').isIP(result.address)))){lastResult={...failure(result?.reason||(!observed&&result?.ok===true?'region-unconfirmed':'transport-error'),result?.httpStatus),status:'unavailable',expectedCountry:expected,observedCountry:observed};return {...lastResult}}
+   if(result?.ok!==true||(advisory&&!require('node:net').isIP(result.address))||(!observed&&!advisory)){lastResult={...failure(result?.reason||(!observed&&result?.ok===true?'region-unconfirmed':'transport-error'),result?.httpStatus),status:'unavailable',expectedCountry:expected,observedCountry:observed};return {...lastResult}}
    if(!expected){lastResult={...failure('region-unconfirmed'),status:'unavailable',expectedCountry:null,observedCountry:observed};return {...lastResult}}
    if(expected!==observed&&!advisory){lastResult={ok:false,status:'region-mismatch',reason:'region-mismatch',observedCountry:observed,expectedCountry:expected,message:'Регион проверки не совпадает с назначенным регионом. Проверьте подключение или обратитесь в поддержку.'};return {...lastResult}}
-   const providerProblem=providerFailure(flexible()&&s.route?.connection_verified===true&&s.route.health==='region_mismatch'?null:s.route?.health)
+   const geoOnly=s.route?.health==='region_mismatch'&&((flexible()&&s.route?.connection_verified===true)||regionAdvisory===true)
+   const providerProblem=providerFailure(geoOnly?null:s.route?.health)
    if(flexible()&&s.route?.connection_verified!==true){lastResult={...failure('comparison-failed'),status:'unavailable',expectedCountry:expected,observedCountry:observed};return {...lastResult}}
    if(providerProblem){lastResult={...failure(providerProblem),status:'unavailable',expectedCountry:expected,observedCountry:observed,geoipConfirmed:true};return {...lastResult}}
-   const warning=flexible()&&(expected!==observed||s.route?.geo_status!=='verified'||!!result.primaryRegion)
+   const warning=advisory&&(expected!==observed||geoOnly||flexible()&&s.route?.geo_status!=='verified'||!!result.primaryRegion)
    const at=now();proof={id:id(),country:observed,verifiedAt:at,until:Math.min(at+120000,s.route?.candidate_id&&!s.route.bound?Date.parse(s.route.expires_at):Infinity)}
-   lastResult={ok:true,status:warning?'connected-region-unconfirmed':'verified',regionPolicy:flexible()?'flexible':'strict',observedCountry:observed,expectedCountry:expected}
-   if(advisory&&(expected!==observed||result.primaryRegion)){
+   lastResult={ok:true,status:warning?'connected-region-unconfirmed':'verified',regionPolicy:flexible()?'flexible':'strict',observedCountry:observed,expectedCountry:expected,...(regionAdvisory===true?{regionAdvisory:true}:{})}
+   if(warning){
     lastResult.regionWarning=true
     if(result.primaryRegion)lastResult.primaryRegion={expected:country(result.primaryRegion.expected),observed:country(result.primaryRegion.observed)}
    }
@@ -70,7 +71,7 @@ function createProOnboarding({profileId,secondary=false,regionAdvisory=false,loa
   const title=nameOf(name)
   requireThat(required()&&slotId===SLOT&&confirmed===true&&title,'Подтвердите название и назначенный регион.')
   requireThat(!checking&&proof&&proof.id===proofId&&proof.until>now(),'Проверка подключения устарела. Повторите её.')
-  requireThat(!flexible()||acceptRegionWarning===true,'Подтвердите предупреждение о регионе.')
+  requireThat((!flexible()&&!lastResult?.regionWarning)||acceptRegionWarning===true,'Подтвердите предупреждение о регионе.')
   const wanted=desiredProvider(provider)
   const appearance=identity===undefined?undefined:require('./profile-identity-contract').identity(identity)
   const s=session,g=generation

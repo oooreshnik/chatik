@@ -40,7 +40,7 @@ export function connectionPresentation(result){
   const notes=[]
   if(result.expectedCountry!==result.observedCountry)notes.push('Прокси профиля — '+describe(result.expectedCountry,result.observedCountry)+'.')
   if(result.primaryRegion)notes.push('Основной профиль — '+describe(result.primaryRegion.expected,result.primaryRegion.observed)+'.')
-  return {tone:'warning',symbol:'!',title:'Связь есть. Можно продолжить',info:notes.join(' ')}
+  return {tone:'warning',symbol:'!',title:'Связь есть. Можно продолжить',info:notes.join(' ')||'\u041f\u0440\u043e\u043a\u0441\u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d; \u0434\u0430\u043d\u043d\u044b\u0435 \u043e \u0440\u0435\u0433\u0438\u043e\u043d\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u0434\u0430\u044e\u0442.'}
  }
  if(status==='verified'&&result?.ok===true&&country(result.observedCountry)&&country(result.expectedCountry)===result.observedCountry)return {tone:'verified',symbol:'✓',title:'Связь подтверждена',info:'Маршрут отвечает. Регион проверки: '+countryPresentation(result.observedCountry).name+'.'}
  if(result?.reason==='provider-auth-required')return {tone:'error',symbol:'!',title:'Провайдер сообщил о проблеме авторизации',info:'Локальный GeoIP не заменяет проверку провайдера. Вернитесь к назначению маршрута, повторите проверку или обратитесь к администратору.'}
@@ -55,7 +55,7 @@ export function connectionPresentation(result){
 }
 export function canCompleteConnection(result,assignedCountry,now=Date.now()){
  const expected=country(assignedCountry),observed=country(result?.observedCountry)
- const flex=result?.regionPolicy==='flexible'&&result.status==='connected-region-unconfirmed'
+ const flex=(result?.regionPolicy==='flexible'||result?.regionAdvisory===true)&&result.status==='connected-region-unconfirmed'
  return !!expected&&(flex||observed===expected||result?.regionWarning===true)&&country(result?.expectedCountry)===expected&&result?.ok===true&&(flex||result.status==='verified')&&typeof result.proofId==='string'&&!!result.proofId&&Number.isFinite(result.expiresAt)&&result.expiresAt>now&&result.httpStatus!==407&&result.reason!=='proxy-auth-required'
 }
 export function providerHealthPresentation(value){
@@ -67,10 +67,11 @@ export function providerHealthPresentation(value){
 }
 export function routeFacts({health,assigned,observation}={}){
  const provider=providerHealthPresentation(health),assignedCode=country(assigned?.country),observedCode=country(observation?.observedCountry)
+ const localAdvisory=observation?.regionAdvisory===true&&observation?.ok===true
  return [
-  {label:'Статус провайдера',value:assigned?.regionPolicy==='flexible'&&assigned.connectionVerified===true&&provider.status==='region_mismatch'?'Соединение подтверждено сервером · регион расходится (информационно)':provider.name,tone:provider.status==='auth_required'||provider.status==='region_mismatch'&&assigned?.regionPolicy!=='flexible'?'error':provider.status==='stale'?'warning':'unknown'},
+  {label:'Статус провайдера',value:assigned?.regionPolicy==='flexible'&&assigned.connectionVerified===true&&provider.status==='region_mismatch'?'Соединение подтверждено сервером · регион расходится (информационно)':provider.name,tone:provider.status==='auth_required'||provider.status==='region_mismatch'&&assigned?.regionPolicy!=='flexible'&&!localAdvisory?'error':provider.status==='stale'||provider.status==='region_mismatch'&&localAdvisory?'warning':'unknown'},
   {label:'Серверное назначение',value:assignedCode?countryPresentation(assignedCode).name+' · маршрут '+(assigned.number===2?'2':'1'):'Регион не подтверждён',tone:assignedCode?'unknown':'warning'},
-  {label:'Наблюдаемый GeoIP',value:observedCode?countryPresentation(observedCode).name:observation?.status==='checking'?'Проверяем…':'Страна не подтверждена',tone:observedCode&&assignedCode===observedCode&&(observation?.ok===true&&observation.status==='verified'||observation?.geoipConfirmed===true)?'verified':observation?.httpStatus===407?'error':assigned?.regionPolicy==='flexible'&&observation?.ok===true&&observation.status==='connected-region-unconfirmed'?'warning':observedCode&&assignedCode!==observedCode?'error':'unknown'}
+  {label:'Наблюдаемый GeoIP',value:observedCode?countryPresentation(observedCode).name:observation?.status==='checking'?'Проверяем…':'Страна не подтверждена',tone:observedCode&&assignedCode===observedCode&&(observation?.ok===true&&observation.status==='verified'||observation?.geoipConfirmed===true)?'verified':observation?.httpStatus===407?'error':(assigned?.regionPolicy==='flexible'||localAdvisory)&&observation?.ok===true&&observation.status==='connected-region-unconfirmed'?'warning':observedCode&&assignedCode!==observedCode?'error':'unknown'}
  ]
 }
 export function paintRouteFacts(container,input){

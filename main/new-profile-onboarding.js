@@ -85,7 +85,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  // Validate both actual exits again after binding, not merely the offer's
  // endpoint. A changed credential/region or shared exit must not create a profile.
  async function verifyPair(d,proxy,country){
-  const [first,second]=await Promise.all([verify(d.license.proxy,{flexible:policy(d.candidate?.route?.region_policy)==='flexible'}),verify(proxy,{flexible:policy(d.candidate?.route?.region_policy)==='flexible'})])
+  const dual=policy(d.candidate?.route?.region_policy)==='flexible'||regionAdvisory&&!d.manual
+  const [first,second]=await Promise.all([verify(d.license.proxy,{flexible:dual}),verify(proxy,{flexible:dual})])
   if(!valid(d))throw Error('Настройка профиля устарела.')
   if(!second?.ok)return second
   const advisory=d.regionPolicy==='flexible'||regionAdvisory&&!d.manual
@@ -221,7 +222,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
    let boundProof
    try{boundProof=await verifyPair(d,assigned.proxy,assigned.route.country)}
    catch{d.wizard.invalidateProof();throw Error('Не удалось повторно подтвердить маршрут. Начните проверку заново.')}
-   const providerProblem=providerFailure(d.regionPolicy==='flexible'&&assigned.route?.connection_verified===true&&assigned.route.health==='region_mismatch'?null:assigned.route?.health)
+   const geoOnly=assigned.route?.health==='region_mismatch'&&(d.regionPolicy==='flexible'&&assigned.route.connection_verified===true||regionAdvisory&&!d.manual&&boundProof?.ok===true)
+   const providerProblem=providerFailure(geoOnly?null:assigned.route?.health)
    if(!valid(d)||!canCreate(d.profileId)||boundProof?.ok!==true||(d.regionPolicy!=='flexible'&&(d.manual||!regionAdvisory)&&boundProof.country!==assigned.route.country)||providerProblem){
     if(providerProblem)d.health=providerHealth(assigned.route?.health,assigned.route?.healthCheckedAt,now())
     d.wizard.invalidateProof(providerProblem&&boundProof?.ok===true?{...boundProof,reason:providerProblem,geoipConfirmed:true}:boundProof)
