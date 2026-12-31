@@ -158,6 +158,7 @@
       "main/mode-catalog.js",
       "main/workshops.js",
       "main/codex-runtime.js",
+      "main/turn-usage.js",
       "renderer/workshops.css",
       "renderer/fflate-license.txt",
       "main/voice-auto-confirm.js",

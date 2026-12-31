@@ -45,7 +45,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  const child=launch(bin,args,{cwd,env,windowsHide:true,shell:false})
  require('./resources').track(child,'Codex')
  const pending=new Map(),asks=new Map(),streamed=new Set(),details=new Map()
- let previousTotal,tokenIn=0,tokenOut=0,cached=0
+ const turnUsage=require('./turn-usage').createTurnUsage(),diagnostics=require('./turn-usage')
  let sequence=0,threadId,turnId,ended=false,resolveDone,length=0,toolCount=0,previousId
  const done=new Promise(r=>resolveDone=r)
  const liveEvents=createCodexLiveEvents({emit})
@@ -55,8 +55,10 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   return new Promise((resolve,reject)=>{
    if(ended||!child.stdin.writable)return reject(Error('Сеанс Codex закрыт'))
    const id=++sequence
-   const timeout=setTimeout(()=>{pending.delete(id);reject(Error('Codex не ответил на '+method))},45000)
-   pending.set(id,{resolve,reject,timeout,method})
+   const at=Date.now(),report=(status)=>{const d=diagnostics.diagnostic({stage:method,status,at:Date.now(),durationMs:Math.max(0,Date.now()-at)});if(d)try{emit({kind:'provider-timing',...d})}catch{}}
+   report('waiting')
+   const timeout=setTimeout(()=>{pending.delete(id);report('timeout');reject(Error('Codex не ответил на '+method))},45000)
+   pending.set(id,{resolve,reject,timeout,method,report})
    send({id,method,params})
   })
  }
@@ -91,7 +93,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   if(!m.method){
    const req=pending.get(m.id)
    if(!req)return
-   clearTimeout(req.timeout);pending.delete(m.id)
+   clearTimeout(req.timeout);pending.delete(m.id);req.report(m.error?'failed':'completed')
    if(m.error){if(req.method==='turn/start'){const q=providerQuota.classifyCodexFailure(m.error,{snapshot:quotaSnapshot});if(q)emit({kind:'provider-limit',limitStop:q})}req.reject(Error('Codex · '+req.method+' · '+safe(m.error.message)))}
    else req.resolve(m.result)
    return
@@ -134,15 +136,9 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   }else if(method==='turn/plan/updated'&&Array.isArray(p.plan)){
    emit({kind:'plan',steps:p.plan.slice(0,40).map((x,i)=>({step:'Этап '+(i+1),status:['completed','inProgress','pending'].includes(x?.status)?x.status:'pending'}))})
   }else if(method==='thread/tokenUsage/updated'){
-   const u=p.tokenUsage
-   const {inputTokens:i,outputTokens:o,cachedInputTokens:c=0}=u?.last||{}
-   const total=u?.total?.totalTokens
-   if(p.turnId===turnId&&turnId&&[i,o,c,total].every(n=>Number.isSafeInteger(n)&&n>=0)&&total!==previousTotal){
-    previousTotal=total
-    tokenIn+=i;tokenOut+=o;cached+=c
-    emit({kind:'tokens',input:tokenIn,output:tokenOut,cached})
-   }
-   if(u?.modelContextWindow>0&&Number.isFinite(u.last?.totalTokens))emit({kind:'context',tokens:u.last.totalTokens,max:u.modelContextWindow})
+   const u=p.tokenUsage,report=turnUsage.observe(p,threadId,turnId)
+   if(report)emit(report)
+   if(p.turnId===turnId&&turnId&&Number.isSafeInteger(u?.modelContextWindow)&&u.modelContextWindow>0&&Number.isSafeInteger(u.last?.totalTokens)&&u.last.totalTokens>=0)emit({kind:'context',tokens:u.last.totalTokens,max:u.modelContextWindow})
   }else if(method==='turn/completed'&&p.turn?.id===turnId){
    emit({kind:'provider-terminal',threadId,turnId,status:p.turn.status==='interrupted'?'cancelled':p.turn.status,terminal:true})
    if(p.turn.status==='failed'){const q=providerQuota.classifyCodexFailure(p.turn.error,{snapshot:quotaSnapshot})||terminalQuota;if(q)emit({kind:'provider-limit',limitStop:q})}

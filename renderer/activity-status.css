@@ -61,3 +61,8 @@ body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd
 @container(max-width:510px){
  #messages .speaker.mode-speaker:has(>.chatikActor){--nd-active-mascot-size:72px}
 }
+
+.nd-task-signals{display:flex;flex-wrap:wrap;gap:6px 12px;margin:5px 0 2px;color:var(--muted);font-size:11px;line-height:1.35}
+.nd-task-signals[hidden]{display:none!important}.nd-task-signals span:empty{display:none}
+.nd-task-usage{font-variant-numeric:tabular-nums;color:var(--ink)}.nd-task-waiting{overflow-wrap:anywhere;min-width:0}
+.nd-task-limits .nd-task-quota{max-width:100%;white-space:normal;overflow-wrap:anywhere}

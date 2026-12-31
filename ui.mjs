@@ -59,7 +59,7 @@ import './renderer/command-center.css'
 import './renderer/notification-center.css'
 import './renderer/command-dispatcher.css'
 import './renderer/command-timeline.css'
-import {taskQuotaRow} from './renderer/task-quota-view.mjs'
+import {taskUsage,taskMetricsCard,taskIssueCard,taskDiagnostic} from './renderer/task-quota-view.mjs'
 import './renderer/task-quota-view.css'
 import './renderer/scheduled.css'
 import './renderer/assistant-live.css'
@@ -139,7 +139,7 @@ const geminiTTS=mountGeminiMessageTTS({container:$('settingsVoicePane'),call,not
 
 const scheduledPanel=mountScheduled({call,api,notify,decide,
  available:()=>!!state&&!lightMode(),
- canCreate:()=>!!state?.localTest&&isCodex()&&!!codexInfo?.signed&&!working&&!codexBusy&& !opBusy&&!inFlight&&!connected,
+ canCreate:trigger=>!!state?.localTest&&isCodex()&&!!codexInfo?.signed&&!opBusy&&!connected&&(trigger!=='quota'||!working&&!codexBusy&&!inFlight),
  context:()=>({profile:db?.workProfile?.id||'',root:db?.root||'',projectId:db?.projectRegistry?.find(p=>p.root===db.root)?.id||'',projectName:db?.projectRegistry?.find(p=>p.root===db.root)?.name||'',chatId:current?.id||'',chatTitle:current?.title||'',model:$('codexModel').value,effort:$('effort').value,agent:$('agent').value,access:canWrite()?'write':'read',economy:$('eco').checked,skipWorkspaceContext:skillPanel?.withoutContext()===true,draft:$('prompt').value}),
  onResult:e=>{if(!e.chat||!db||e.root!==db.root)return;db.chats=db.chats.filter(c=>c.id!==e.chat.id);db.chats.unshift(e.chat);if(current?.id===e.chat.id&&!working&&!hasDraft())showChat(e.chat);else sidebar();refresh()}
 })
@@ -809,7 +809,7 @@ function message(m,existing){
   if(m.elapsed!=null){
    const n=m.activitySummary?.events
    const count=Number.isSafeInteger(n)?' · '+n+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(n)]||'событий'):''
-   const meta=el('small','turnMeta',duration(m.elapsed)+count+(m.tokens?' · '+number(m.tokens.input+m.tokens.output)+' ток.':'')+(m.economy?' · Эко':''))
+   const usage=taskUsage(m.tokens),meta=el('small','turnMeta',duration(m.elapsed)+count+(usage?' · '+(usage.observed?'получено ':'')+number(usage.total)+' ток.':'')+(m.economy?' · Эко':''))
    cap.append(meta)
   }
  }
@@ -873,20 +873,11 @@ function message(m,existing){
   }
   row.append(compare,check);box.append(row)
  }
- if(m.role==='assistant'&&m.elapsed!=null&&!lightMode()){
-  const metrics=el('details','task-metrics')
-  metrics.append(el('summary','','Расход задачи'))
-  if(m.tokens)metrics.append(el('small','','Токены: вход '+number(m.tokens.input||0)+' · выход '+number(m.tokens.output||0)+' · кэш '+number(m.tokens.cached||0)))
-  else metrics.append(el('small','','Точный расход токенов не получен'))
-  const quotaRow=taskQuotaRow(m.quota)
-  if(quotaRow)metrics.append(quotaRow)
-  else if(m.provider==='codex')metrics.append(el('small','','Расход лимита недоступен: нет сопоставимых контрольных замеров'))
-  box.append(metrics)
- }
+ if(m.role==='assistant'&&!lightMode()){const metrics=taskMetricsCard(m,{active:!!m.turnId&&!!chatViews.byTurn(m.turnId),formatElapsed:duration});if(metrics)box.append(metrics)}
  if((m.checkpointStatus==='unavailable'||m.partial&&(m.writable===true||m.provider!=='codex'))&&!m.key){
   const detail=el('details','task-metrics');detail.append(el('summary','','Подробности изменений'),el('small','',m.checkpointStatus==='unavailable'?'Контрольную точку не удалось подготовить. Проверьте изменения вручную.':'Часть файлов вне контрольной точки: полный откат не гарантирован.'));box.append(detail)
  }
- if(m.error)box.append(quotaCards.card(m,quotaContext(m,current))||el('div',m.cancelled?'turnMeta':'warning',m.error))
+ if(m.error)box.append(quotaCards.card(m,quotaContext(m,current))||taskIssueCard(m)||el('div',m.cancelled?'turnMeta':'warning',m.error))
  $('messages').append(box);return body
 }
 function scroll(){if(!$('welcome').hidden||(!$('gameStudioHost').hidden||!$('workshop22').hidden)&&!$('messages').childElementCount){$('talk').scrollTop=0;return}flow.jump()}
@@ -916,7 +907,7 @@ function peekChat(c){
    const body=el('div','prose')
    item.append(el('strong','speaker',m.label||'Чатик'),body)
    renderTurn(body,m.text||'','done',{archive:true,notify,link:()=>false,steers:m.steers})
-   if(m.error)item.append(quotaCards.card(m,quotaContext(m,c))||el('small','warning',m.error))
+   if(m.error)item.append(quotaCards.card(m,quotaContext(m,c))||taskIssueCard(m)||el('small','warning',m.error))
   }else item.textContent=m.text
   list.append(item)
  }
@@ -1314,7 +1305,7 @@ api.event(e=>{
  if(e.kind==='chat-turn-created'){
   saveChat(e.chat)
   if(!chatViews.byTurn(e.turnId)){
-   const t=chatViews.register({id:e.turnId,chatId:e.chatId,root:e.root,provider:e.provider,label:e.label,started:Date.now(),external:true,chat:e.chat,messageIndex:(e.chat?.messages?.length||1)-1,text:'',steers:e.chat?.messages?.at(-1)?.steers||[]})
+   const t=chatViews.register({id:e.turnId,chatId:e.chatId,root:e.root,provider:e.provider,label:e.label,started:Number.isSafeInteger(e.startedAt)&&e.startedAt>0?e.startedAt:Date.now(),external:true,chat:e.chat,messageIndex:(e.chat?.messages?.length||1)-1,text:'',steers:e.chat?.messages?.at(-1)?.steers||[]})
    if(current?.id===e.chatId){showChat(e.chat);t.opts=dialogOptions({})}
   }
   const t=chatViews.byTurn(e.turnId),m=e.chat?.messages?.find(x=>x.role==='assistant'&&x.turnId===e.turnId)
@@ -1371,7 +1362,10 @@ api.event(e=>{
  if(e.kind==='rate'){rate(e.info);return}
  if(e.kind==='usage'){meters(e.report);return}
  const t=e.turnId?chatViews.byTurn(e.turnId):live
- if(!t||t.stopping)return
+ if(!t||t.stopping||e.chatId&&e.chatId!==t.chatId||e.root&&e.root!==t.root)return
+ if(['session','provider-turn','provider-terminal','text','tool','plan','tokens','ask','steered','provider-timing'].includes(e.kind))t.lastObservedAt=Date.now()
+ if(e.kind==='tokens'){const u=taskUsage(e);if(u)t.tokens=e}
+ if(e.kind==='provider-timing'){const d=taskDiagnostic(e);if(d){t.diagnostic=e;if(live===t&&current?.id===t.chatId)activityStatus.sync(t,chatViews.status(t.chatId)?.status)}}
  if(e.kind==='text')t.text+=e.value
  if(e.kind==='steered'&&e.steer){try{t.steers=steerHistory.addAcceptedSteer(t.steers,e.steer).steers}catch{return}}
  if(t.external&&t.chat?.messages?.length){const m=t.chat.messages.at(-1);if(e.kind==='text')m.text=t.text;if(e.kind==='plan')m.plan=e.steps;if(e.kind==='tool'){(m.tools??=[]).push(e.value);(m.toolIds??=[]).push(e.toolId||null)}if(e.kind==='steered')m.steers=t.steers}

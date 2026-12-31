@@ -380,7 +380,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(db){const prev={theme:db.theme,themeVariant:db.themeVariant,profileIdentityTheme:db.profileIdentityTheme};if(applyProfileTheme())try{save()}catch{Object.assign(db,prev)}inform({kind:'profile-identity',profile:{...workProfile},theme:db.theme,themeVariant:db.themeVariant})}
  }
  const activeProjects=()=>activeProjectModule.snapshot(db,chatWork.items(),lightSession()?job:null)
- const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:chatWork.items().map(({chatId,turnId,root,provider,label,status,started})=>({chatId,turnId,root,provider,label,status,started})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
+ const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:chatWork.items().map(({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})=>({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
  function record(provider,tokens,review=false){
   const day=Math.floor(Date.now()/86400000)
   db.stats=(db.stats||[]).filter(x=>x.day>=day-29&&x.day<=day)
@@ -889,7 +889,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(workflow.active()||scheduleEligibility(r,false).ok!==true)throw Error('Контекст изменился')
    const turnId=crypto.randomUUID(),scope=db
    const result=await dispatch(null,'send',{id:r.chatId,root:r.root,turnId,prompt:r.prompt,draft:r.prompt,files:[],write:r.access==='write',effort:r.effort,codexModel:r.model,agent:r.agent,economy:r.economy,skipWorkspaceContext:r.skipWorkspaceContext,scheduledId:r.id},true)
-   if(!r.strictReceipt)return result
+   if(!r.strictReceipt&&!r.receiptRequired)return result
    const record=db===scope&&db.root===r.root&&db.recoveryJournal?.find(x=>x.profile===scheduleProfile&&x.projectId===r.projectId&&x.chatId===r.chatId&&x.turnId===turnId&&x.scheduledId===r.id)
    const reply=result?.messages?.at(-1)
    const verified=!!(record?.status==='completed'&&result?.id===r.chatId&&reply?.role==='assistant'&&!reply.error&&!reply.cancelled)
@@ -1928,8 +1928,8 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(plannerRef&&(overlap||plannerRef.turnId!==turnId||plannerRef.chatId!==a.id||plannerRef.profile!==scheduleProfile))throw Error('Контекст поручения изменился')
     const captureQuota=async()=>{try{if(!codex||parallel||stopped||!isAuthorized()||!localTest()||db.root!==origin||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY)return null;return await codexCtl.handle('codex:limits',{taskMeter:true})}catch{return null}}
     let quotaBefore=null
-    const reply={economy,role:'assistant',provider:agent.provider,writable,label:agent.name||label,text:'',tools:[],turnId}
-    let before,beforeMedia,beforeResult,bridge,subagentBridge,recoveryId,providerEnd,providerTurn,providerThread,quotaEvidence,lastRecoverySave=0,plannerStarted=false,lastLiveSave=0,liveSequence=0
+    const reply={economy,role:'assistant',provider:agent.provider,writable,label:agent.name||label,text:'',tools:[],turnId,startedAt:started}
+    let before,beforeMedia,beforeResult,bridge,subagentBridge,recoveryId,providerEnd,providerTurn,providerThread,quotaEvidence,lastRecoverySave=0,plannerStarted=false,lastLiveSave=0,liveSequence=0,lastTelemetrySave=0
     function liveDetail(data){
      if(!codex||!localTest()||session||db!==sendDB||db.room?.enabled||!isAuthorized()||stopped||providerEnd||!activity||chatWork.get(chat.id,turnId)!==activity||activity.ended||chat.root!==folder||!db.chats.includes(chat))return
      const ev=liveWork.normalize(data.event);let thumbnailValue=null
@@ -2014,7 +2014,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
       }
       chat.messages.push({role:'user',text:a.prompt,prompt:a.draft||a.prompt,files:a.files},reply)
      try{save()}catch(err){chat.messages.splice(-2);if(!chat.messages.length)db.chats=db.chats.filter(c=>c!==chat);throw err}
-     inform({kind:'chat-turn-created',chatId:chat.id,turnId,root:folder,provider:agent.provider,label:agent.name||label,chat})
+     inform({kind:'chat-turn-created',chatId:chat.id,turnId,root:folder,provider:agent.provider,label:agent.name||label,startedAt:started,chat})
      try{
       if(!codex||writable)try{before=await history.scan(cwd)}catch{reply.checkpointStatus='unavailable'}
       if(reply.resultContract)try{beforeResult=await resultContractModule.snapshot(cwd)}catch{}
@@ -2029,6 +2029,8 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
        if(!resumed&&localTest()&&!db.room?.enabled){
         const p=pm.view(db).find(x=>x.root===folder&&x.status==='active')
         const snap=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true}).catch(()=>null)
+         const scheduledClaim=internal&&a.scheduledId?db.scheduledMessages?.find(r=>r.id===a.scheduledId&&r.profile===scheduleProfile&&r.status==='starting'&&r.projectId===p?.id&&r.chatId===chat.id&&r.root===folder&&r.agent===(a.agent||'codex')&&r.model===selected.model&&r.effort===selected.effort&&r.access===(writable?'write':'read')):null
+         if(internal&&a.scheduledId&&(!scheduledClaim||require('./scheduled').checkScheduleQuota(scheduledClaim,snap)!=='ready'))throw Error('Аккаунт или квота запланированной задачи больше не подтверждены. Запрос не отправлен.')
          if(brokerRef&&(!snap?.identity||snap.blocked!==false||!commandReceiver?.matchesProof(snap.identity,brokerRef.identity)))throw Error('Аккаунт или лимиты принимающего профиля изменились.')
          if(plannerRef&&(!snap?.identity||snap.identity!==plannerRef.identity||snap.blocked===true))throw Error('Исходный аккаунт или доступная квота изменились')
         if(p&&snap?.identity&&(recovery.list().length<100||recovery.list().some(x=>['completed','cancelled','error','abandoned'].includes(x.status)))){
@@ -2037,7 +2039,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
          const row=recovery.prepare({profile:scheduleProfile,projectId:p.id,root:folder,chatId:chat.id,workMode:workMode||'code',provider:'codex',agent:a.agent||'codex',model:selected.model,effort:selected.effort,access:writable?'write':'read',economy,skipWorkspaceContext:a.skipWorkspaceContext===true,turnId,messageIndex:chat.messages.length-2,promptHash:digestRecovery(a.prompt),accountIdentity:snap.identity,threadId:thread,checkpointBefore,scheduledId:internal?a.scheduledId:null,label:chat.title,scopeStamp:digestRecovery(JSON.stringify([fs.realpathSync.native(folder),fs.statSync(folder).ino,cfg.agents.find(x=>x.id===a.agent)||null,db.github?.[origin]||null]))})
          recoveryId=row.id;recovery.beforeDispatch(recoveryId)
         }
-         if(plannerRef&&!recoveryId)throw Error('Не удалось сохранить поручение в журнале восстановления')
+         if((plannerRef||scheduledClaim?.strictReceipt||scheduledClaim?.receiptRequired)&&!recoveryId)throw Error('Не удалось сохранить поручение в журнале восстановления')
        }
        if(stopped||!isAuthorized()||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY)throw Error('Остановлено')
       }
@@ -2109,8 +2111,13 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
        else if(data.kind==='text')reply.text+=data.value
        else if(data.kind==='context')reply.context=data
        else if(data.kind==='tokens')reply.tokens=data
+       else if(data.kind==='provider-timing'&&codex)reply.diagnostics=require('./turn-usage').recordDiagnostic(reply.diagnostics,data)
        else if(data.kind==='provider-limit'&&require('./provider-quota').validMeta(data.limitStop)&&data.limitStop.provider===agent.provider)reply.limitStop=data.limitStop
        else if(data.kind==='tool'){reply.tools.push(data.value);(reply.toolIds??=[]).push(data.toolId||null)}
+        if(['session','provider-turn','provider-terminal','text','tool','plan','tokens','ask','steered','provider-timing'].includes(data.kind)){
+         reply.lastObservedAt=Date.now()
+         if(data.kind==='provider-terminal'||data.kind==='provider-timing'&&['failed','timeout'].includes(data.status)||reply.lastObservedAt-lastTelemetrySave>=1500){lastTelemetrySave=reply.lastObservedAt;try{save()}catch{}}
+        }
         const actualProgress=chatWork.progress(activity,data)
         if(plannerRef&&!plannerStarted&&actualProgress){plannerStarted=true;try{plannerRef.onStarted()}catch{}}
        inform({...data,folder:parallel?folder:null,turnId,chatId:chat.id,root:folder})
@@ -2119,7 +2126,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
       if(stopped){reply.cancelled=true;reply.error='Остановлено'}
       if(reply.error===reply.text)reply.text=''
      }catch(err){reply.error=err.message;if(stopped)reply.cancelled=true}finally{subagentBridge?.close();bridge?.close();chatWork.finishProvider(activity,reply.cancelled||stopped?'cancelled':reply.error||!task?'error':'completed')}
-     reply.elapsed=Date.now()-started
+     reply.finishedAt=Date.now();reply.elapsed=Math.max(0,reply.finishedAt-started)
       if(codex&&activity&&task)reply.activitySummary=chatWork.detailSummary(activity)
      if(task)record(agent.provider,reply.tokens)
      if(stopped||reply.cancelled||!reply.error)delete reply.limitStop

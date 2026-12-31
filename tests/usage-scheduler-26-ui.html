@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatik 2.6 synthetic telemetry and scheduler</title>
+<link rel="stylesheet" href="/renderer/activity-status.css">
+<link rel="stylesheet" href="/renderer/scheduled.css">
+<link rel="stylesheet" href="/renderer/task-quota-view.css">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:10px;font:14px/1.5 system-ui;--accent:#2dcdb5;--line:#47535c;--card:#18232c;--ink:#f2f6f7;--muted:#a9b5b9;background:#0d141b;color:var(--ink)}body[data-theme=light]{--accent:#167d72;--line:#adb3b5;--card:#f5f5f5;--ink:#182329;--muted:#526569;background:#fff}button,select,input,textarea,dialog{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}#workbench{max-width:100%}#inputArea{container-type:inline-size}#composer,#deck{width:100%;height:44px;border:1px solid var(--line)}dialog{max-width:100vw}button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+</style>
+<body data-theme="dark"><div id="workbench"><div id="taskHead"><button id="taskTitle">Fixture</button><small id="taskState"></small></div><div id="inputArea"><button id="quotaAlert" hidden></button><div id="activity">В работе</div><form id="composer"><textarea id="prompt"></textarea></form><div id="deck">Проект · Чтение · Один агент</div></div></div><button id="voiceButton">Микрофон</button><div id="cards"></div><pre id="result">PENDING</pre>
+<script type="module">
+import {mountScheduled} from '/renderer/scheduled.mjs'
+import {mountActivityStatus} from '/renderer/activity-status.mjs'
+import {taskMetricsCard,taskIssueCard} from '/renderer/task-quota-view.mjs'
+const checks=[],assert=(v,label)=>{if(!v)throw Error(label);checks.push(label)},q=s=>document.querySelector(s)
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+try{
+ const at=Date.UTC(2026,1,1,12),turn={id:'a',provider:'codex',started:at-75000,lastObservedAt:at-1000,tokens:{input:100,output:20,cached:40,coverage:'observed',reports:2},diagnostic:{stage:'thread/resume',status:'waiting',at:at-1000}}
+ let clock=at
+ const status=mountActivityStatus({now:()=>clock,getSummary:()=>({events:3,active:1,current:{type:'command'}}),getQuota:()=>({checked:at,source:'provider-event',rows:[{label:'5 часов',item:{remaining:40,until:at+75000},stale:false}]})})
+ status.sync(turn,'preparing')
+ assert(q('.nd-task-usage').textContent.includes('120')&&q('.nd-task-waiting').textContent.includes('Восстановление контекста'),'actual live usage and startup timing')
+ const focused=q('.nd-task-quota'),first=focused.textContent;focused.focus();clock+=1000;status.refresh()
+ assert(first!==q('.nd-task-quota').textContent&&q('.nd-task-quota').textContent.includes('до сброса')&&document.activeElement===focused,'actual reset countdown retains focused control')
+ turn.diagnostic={stage:'thread/resume',status:'completed',at:at,durationMs:1000};clock=at+31000;status.refresh()
+ assert(q('.nd-task-waiting').textContent.includes('не подтверждает зависание'),'silence does not invent stuck status')
+ assert(q('.nd-activity-strip').scrollWidth<=q('.nd-activity-strip').clientWidth+1,'activity strip fits viewport')
+ const m={role:'assistant',provider:'codex',startedAt:at-10000,lastObservedAt:at-1000,tokens:turn.tokens,diagnostics:[{stage:'turn/start',status:'timeout',at,durationMs:45000}],error:'Codex failed token=secret-test-value'}
+ q('#cards').append(taskMetricsCard(m),taskIssueCard(m))
+ assert(q('.task-metrics summary').textContent.includes('Последнее зафиксированное время')&&q('.task-metrics summary').textContent.includes('120'),'interrupted time only observed')
+ assert(!q('.task-issue details').open&&!q('.task-issue').textContent.includes('secret-test-value'),'technical details collapsed and sensitive data masked')
+ q('.task-issue details summary').click();assert(q('.task-issue details').open,'technical details user-expandable')
+ document.body.dataset.theme='light';assert(q('.task-issue').getBoundingClientRect().width>0,'light theme issue remains visible')
+ document.body.dataset.theme='dark'
+ const ctx={profile:'primary',root:'/fixture',projectId:'project',chatId:'chat',agent:'codex',model:'fixture',effort:'high',access:'read'}
+ const payloads=[];let calls=0
+ const panel=mountScheduled({call:async(op,payload)=>{if(op==='scheduled:list')return [];if(op==='scheduled:create'){payloads.push({...payload});if(++calls===1)throw Error('synthetic lost receipt');return {id:'saved'}}},api:{event:()=>{}},context:()=>ctx,available:()=>true,canCreate:()=>true,notify:()=>{},decide:async()=>false})
+ panel.sync();q('#scheduledButton').click();await wait(30)
+ q('.scheduled-form textarea').value='Synthetic task';q('select[aria-label="Условие запуска"]').value='quota';q('select[aria-label="Условие запуска"]').dispatchEvent(new Event('change'))
+ q('input[aria-label="Минут после сброса"]').value='7';q('select[aria-label="Если приложение было закрыто"]').value='pause';q('.scheduled-form input[type=checkbox]').checked=true
+ q('.scheduled-form').requestSubmit();await wait(50)
+ assert(payloads.length===1&&payloads[0].trigger==='quota'&&payloads[0].offsetMinutes===7&&payloads[0].missedPolicy==='pause'&&payloads[0].consent===true&&payloads[0].receiptRequired===true,'actual schedule form submits explicit quota offset and recovery policy')
+ q('.scheduled-dialog').close();q('#scheduledButton').click();await wait(30)
+ q('.scheduled-form textarea').value='Synthetic task';q('select[aria-label="Условие запуска"]').value='quota';q('select[aria-label="Условие запуска"]').dispatchEvent(new Event('change'));q('input[aria-label="Минут после сброса"]').value='7';q('select[aria-label="Если приложение было закрыто"]').value='pause';q('.scheduled-form input[type=checkbox]').checked=true
+ q('.scheduled-form').requestSubmit();await wait(50)
+ assert(payloads.length===2&&payloads[0].requestId===payloads[1].requestId,'lost receipt retry after close and reopen keeps idempotency key')
+ q('.scheduled-form textarea').value='Another task';q('.scheduled-form input[type=checkbox]').checked=true;ctx.chatId='foreign'
+ q('.scheduled-form').requestSubmit();await wait(50)
+ assert(payloads.length===2&&q('.scheduled-form [role=status]').textContent.includes('контекст изменился'),'changed chat cannot reuse prior consent')
+ assert(q('.scheduled-dialog').scrollWidth<=q('.scheduled-dialog').clientWidth+1,'schedule dialog fits viewport')
+ q('#result').textContent='PASS '+checks.length+' '+JSON.stringify(checks);status.dispose();q('.scheduled-dialog').close()
+}catch(e){q('#result').textContent='FAIL '+e.message+' '+JSON.stringify(checks)}
+</script>
