@@ -36,7 +36,7 @@ function requestConfig(goal,config){
  if(n>config.count)throw Error('В запросе больше агентов, чем разрешено в настройках команды.')
  return {...config,auto:false,count:n,slots:config.slots.slice(0,n)}
 }
-export function mountWindsurf({call,api,icon,decide,notify,context,prepare,models,openResult,canRecord}){
+export function mountWindsurf({call,api,icon,decide,notify,context,prepare,models,openResult,canRecord,stateTimeoutMs=8000}){
  const page=el('dialog','wind')
  page.setAttribute('aria-label','Windsurf · команда Codex')
  page.innerHTML=`
@@ -58,12 +58,30 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
  let archive=[]
  const captain=el('span','mc-card-icon')
  q('.wind-main-art').append(captain)
- let scope=null,run=null,config=null,pending=false,sequence=0,drawerMode='',timer,signature='',selectedId='',blocked=false,limit=2
+ let scope=null,scopeRoot=null,run=null,config=null,pending=false,sequence=0,drawerMode='',timer,signature='',selectedId='',blocked=false,limit=2
+ let stateReady=false,refreshing=false,refreshAgain=false,opening=false,openGeneration=0
+ const bounded=async(operation,reason)=>{
+  let timeout
+  try{return await Promise.race([Promise.resolve().then(operation),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error(reason)),stateTimeoutMs)})])}
+  finally{clearTimeout(timeout)}
+ }
  const msg=s=>{tip.textContent=s}
  const error=e=>msg(String(e.message||e).split('Error: ').pop())
- const same=()=>scope&&['profileId','projectId','chatId'].every(k=>context()?.[k]===scope[k])
+ function stateFailure(e){
+  stateReady=false
+  const reason=String(e?.message||e).split('Error: ').pop().slice(0,320)
+  q('.wind-captain h2').textContent=run?'Не удалось обновить команду':'Не удалось открыть команду'
+  q('.wind-captain p').textContent=reason
+  q('.wind-limits').textContent='Работа команды не изменена. Повторите проверку или вернитесь к чату.'
+  q('.wind-send').disabled=q('.wind-settings').disabled=q('.wind-log').disabled=true
+  const retry=()=>button('Повторить подключение',()=>void refresh(true),'wind-primary')
+  tools.replaceChildren(retry())
+  if(!drawer.hidden){panel.querySelector('.wind-state-failure')?.remove();const notice=el('div','wind-state-failure');notice.append(el('p','wind-error',reason),retry());panel.prepend(notice)}
+  msg(reason);mic.sync()
+ }
+ const same=()=>{const c=context();return !!scope&&!!c&&c.root===scopeRoot&&['profileId','projectId','chatId'].every(k=>c[k]===scope[k])}
  const voiceNodes={voiceButton:q('.wind-mic'),voiceNotice:q('.wind-voice'),voiceStatus:q('.wind-voice span'),voiceProgress:q('progress'),voiceCancel:q('.wind-voice button'),prompt:entry}
- const mic=mountVoice({$:id=>voiceNodes[id],call,api,icon,decide,notify:msg,context:()=>scope,allowed:()=>page.open&&same()&&canRecord()})
+ const mic=mountVoice({$:id=>voiceNodes[id],call,api,icon,decide,notify:msg,context:()=>scope,allowed:()=>page.open&&same()&&stateReady&&canRecord()})
  function field(title,node){const n=el('label','',title);n.append(node);return n}
  function select(choices,value){
   const n=el('select')
@@ -187,7 +205,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
     b.dataset.state=t.status;b.dataset.task=t.taskId
     const info=el('span','wind-info'),title=el('strong','',t.name),clock=el('time')
     clock.dataset.id=t.taskId
-    const waiting=t.status==='queued'&&t.dependsOn.some(id=>!tasks.some(x=>x.taskId===id&&x.status==='succeeded'))
+    const waiting=t.status==='queued'&&Array.isArray(t.dependsOn)&&t.dependsOn.some(id=>!tasks.some(x=>x.taskId===id&&x.status==='succeeded'))
     const slotBusy=t.status==='queued'&&tasks.some(x=>x!==t&&x.actorId===t.actorId&&occupied(x))
     info.append(title,el('small','','Слот '+t.actorId+' · '+(t.name===roles[t.role]?'':roles[t.role]+' · ')+model(t)),el('span','wind-task',t.goal),el('b','',waiting?'Ждёт зависимости':slotBusy?'Ждёт освобождения слота':labels[t.status]),clock)
     if(t.reason&&['failed','blocked','cancelled','unknown'].includes(t.status))info.append(el('small','',t.reason))
@@ -205,31 +223,45 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
     if(tasks.length<taskLimit(cfg)&&run.plan.status==='succeeded')tools.append(button('+ Шаг',()=>add('')))
    }
    if(run.status!=='stopping')tools.append(button('Остановить всех',()=>act('stop'),'wind-stop'))
-   if(run.status==='integrating')tools.append(button('К чату и подтверждениям',()=>page.close()))
+   if(run.status==='integrating')tools.append(button('К чату и подтверждениям',closePage))
   }
   if(run?.status==='succeeded')tools.append(button('Открыть результат',result))
   q('.wind-send').textContent=live?'Передать':'Запустить'
-  q('.wind-send').disabled=blocked||pending
+  q('.wind-send').disabled=blocked||pending||!stateReady
   q('.wind-limits').textContent=(blocked?'В другом чате действует команда. ':'')+(cfg.auto?'До ':'')+cfg.count+' слотов · до '+taskLimit(cfg)+' шагов · до '+limit+' одновременно · '+((live?run.write:context()?.write)?'запись только главным':'только чтение')+' · расход квоты Codex'
   entry.placeholder=live?'Команда или уточнение…':'Цель команды, например «Создай лендинг с тремя субагентами»'
  }
- async function refresh(){
-  if(!page.open||!same())return
-  const id=++sequence
+ async function refresh(rebind=false){
+  if(!page.open||!same()){if(page.open)stateFailure(Error('Выбранный чат изменился. Вернитесь к чату и откройте Windsurf снова.'));return}
+  if(refreshing){refreshAgain=true;return}
+  refreshing=true
+  const id=++sequence,captured=scope
+  const still=()=>sequence===id&&captured===scope&&same()&&page.open
   try{
-   const data=await call('windsurf:state',scope)
-   if(sequence!==id||!same()||!page.open)return
+   if(rebind){
+    stateReady=false;q('.wind-send').disabled=q('.wind-settings').disabled=q('.wind-log').disabled=true
+    q('.wind-captain h2').textContent='Проверяем подключение…';q('.wind-captain p').textContent=''
+    tools.replaceChildren();msg('')
+    if(!await bounded(()=>prepare(),'Выбранный чат не подтвердился вовремя. Повторите подключение.'))throw Error('Не удалось подтвердить выбранный чат. Проверьте авторизацию Codex.')
+    if(!still()){if(sequence===id&&page.open)stateFailure(Error('Выбранный чат изменился. Вернитесь к чату и откройте Windsurf снова.'));return}
+   }
+   const data=await bounded(()=>call('windsurf:state',captured),'Команда не ответила вовремя. Повторите подключение.')
+   if(!still()){if(sequence===id&&page.open)stateFailure(Error('Выбранный чат изменился. Вернитесь к чату и откройте Windsurf снова.'));return}
+   if(!data||typeof data!=='object'||!Array.isArray(data.archive)||!Number.isInteger(data.limit))throw Error('Не удалось прочитать состояние команды. Повторите подключение.')
    const previous=run
-   run=data.run;archive=data.archive;blocked=data.busy;limit=data.limit
-   config=data.config||{auto:true,count:3,maxTasks:3,lead:models().lead,slots:Object.keys(roles).map(role=>({role,minutes:5,...models().lead}))}
-   paint()
-   if(drawerMode==='history'&&!panel.querySelector('textarea'))history(selectedId)
-   if(previous?.status!==run?.status)msg(run?.events.at(-1)?.note||'')
+   const nextConfig=data.config||{auto:true,count:3,maxTasks:3,lead:models().lead,slots:Object.keys(roles).map(role=>({role,minutes:5,...models().lead}))}
+   if(!nextConfig.lead||!Array.isArray(nextConfig.slots)||data.run&&(!data.run.plan||!data.run.lead||!data.run.config?.lead||!Array.isArray(data.run.tasks)||!Array.isArray(data.run.events)||data.run.tasks.some(t=>!t||isLive(data.run)&&!Array.isArray(t.dependsOn))))throw Error('Состояние сохранённой команды не распознано. Данные не изменены.')
+   run=data.run;archive=data.archive;blocked=data.busy;limit=data.limit;config=nextConfig
+   stateReady=true;panel.querySelector('.wind-state-failure')?.remove();q('.wind-settings').disabled=q('.wind-log').disabled=false
+   paint();mic.sync();msg(run?.events.at(-1)?.note||'')
    if(isLive(previous)&&run?.status==='succeeded'&&!drawerMode&&!entry.value&&!mic.active())await result(true)
-  }catch(e){if(id===sequence)error(e)}
+  }catch(e){if(sequence===id&&page.open)stateFailure(e)}
+  finally{
+   if(sequence===id){refreshing=false;const again=refreshAgain;refreshAgain=false;if(again&&stateReady&&still())void refresh()}
+  }
  }
  async function act(op,data={}){
-  if(pending||!same()||!page.open)return
+  if(pending||!stateReady||!same()||!page.open)return
   const captured=scope,runId=run?.id
   pending=true;q('.wind-send').disabled=true
   try{
@@ -242,7 +274,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
     ]:op==='assign'&&data.actorId?['Слот '+data.actorId,'Модель: '+model(data.slot||{})]:[]
     if(!await decide('Подтвердите действие',[(t?.name||'Команда'),data.text||'',...extra,op==='stop'?'Остановить выполнение?':'Изменения относятся к текущему запуску.'].filter(Boolean).join('\n'),'Подтвердить',op==='stop'?'danger':'access'))return
    }
-   if(!same()||captured!==scope||!page.open)return
+   if(!stateReady||!same()||captured!==scope||!page.open)return
    const x=await call('windsurf:'+op,{...captured,runId,...data})
    if(captured!==scope||!page.open)return
    if(op==='start'&&x.run?.id===runId){msg('Запуск отменён');return}
@@ -254,7 +286,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
    if(captured!==scope)return
    if(!drawer.hidden){panel.querySelector('.wind-error')?.remove();panel.prepend(el('p','wind-error',e.message));panel.scrollTop=0}
    else error(e)
-  }finally{pending=false;q('.wind-send').disabled=blocked}
+  }finally{if(captured===scope){pending=false;q('.wind-send').disabled=blocked||!stateReady}}
  }
  function add(text){
   if(!run||run.tasks.length>=taskLimit(run.config)||run.plan.status!=='succeeded'||['integrating','stopping'].includes(run.status))return msg('Новый шаг сейчас недоступен.')
@@ -270,13 +302,13 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
  }
  async function result(auto=false){
   if(!run||!same())return
-  const id=run.id
-  if(await openResult(id,()=>page.close()))return
-  if(auto!==true)msg('Подтверждённое превью недоступно. Итог и файлы смотрите в чате.')
+  const id=run.id,captured=scope
+  if(await openResult(id,()=>{if(captured===scope)closePage()}))return
+  if(auto!==true&&captured===scope)msg('Подтверждённое превью недоступно. Итог и файлы смотрите в чате.')
  }
  async function send(){
   const text=entry.value.trim()
-  if(!config||pending)return
+  if(!config||!stateReady||pending)return
   if(!text)return msg('Введите цель или команду.')
   const action=intent(text,items().filter(x=>x.actorId))
   if(action){
@@ -300,34 +332,49 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
  }
  q('.wind-send').onclick=send
  entry.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
- q('.wind-settings').onclick=()=>config&&edit()
- q('.wind-log').onclick=()=>history()
+ q('.wind-settings').onclick=()=>stateReady&&config&&edit()
+ q('.wind-log').onclick=()=>stateReady&&history()
  q('aside button').append(icon('X'));q('aside button').onclick=hideDrawer
- q('.wind-exit').append(icon('X'));q('.wind-exit').onclick=()=>page.close()
- page.oncancel=e=>{if(!drawer.hidden){e.preventDefault();hideDrawer()}}
- page.onclose=()=>{
-  sequence++;clearInterval(timer);heroes.reset();signature='';mic.cancel()
-  hideDrawer();scope=run=config=null;archive=[];entry.value='';msg('')
+ q('.wind-exit').append(icon('X'));q('.wind-exit').onclick=closePage
+ // Dialog close events are queued by Chromium. Reset synchronously and never
+ // let a late event from the previous modal invalidate a newly opened scope.
+ function resetView(){
+  sequence++;openGeneration++;opening=false;pending=false;stateReady=false;refreshing=false;refreshAgain=false
+  clearInterval(timer);heroes.reset();signature='';mic.cancel()
+  hideDrawer();scope=scopeRoot=run=config=null;archive=[];entry.value='';msg('')
   grid.replaceChildren();tools.replaceChildren();captain.replaceChildren()
  }
+ function closePage(){
+  if(page.open)page.close()
+  if(scope||opening||refreshing)resetView()
+ }
+ page.oncancel=e=>{e.preventDefault();if(!drawer.hidden)hideDrawer();else closePage()}
+ page.onclose=()=>{if(!page.open&&scope)resetView()}
  async function open(){
-  if(page.open)return
+  if(page.open||opening)return
+  if(scope)resetView()
+  opening=true
+  const attempt=++openGeneration
   try{
-   if(!await prepare())return
+   const prepared=await bounded(()=>prepare(),'Выбранный чат не подтвердился вовремя. Повторите открытие.')
+   if(attempt!==openGeneration)return
+   if(!prepared)return notify('Не удалось подтвердить выбранный чат для Windsurf.')
    const c=context()
    if(!c?.chatId)return notify('Выберите чат Codex в локальном проекте.')
-   scope={profileId:c.profileId,chatId:c.chatId,projectId:c.projectId}
+   scope={profileId:c.profileId,chatId:c.chatId,projectId:c.projectId};scopeRoot=c.root
    q('.wind-project').textContent=c.project
    q('.wind-captain h2').textContent='Открываем команду…'
    q('.wind-captain p').textContent=q('.wind-limits').textContent=''
    q('.wind-send').textContent='Запустить'
-   page.showModal();entry.focus();q('.wind-send').disabled=true;mic.sync()
+   stateReady=false;q('.wind-settings').disabled=q('.wind-log').disabled=true
+   page.showModal();opening=false;entry.focus();q('.wind-send').disabled=true;mic.sync()
    timer=setInterval(updateClock,1000);await refresh()
-  }catch(e){notify(e.message)}
+  }catch(e){if(attempt===openGeneration){if(page.open)stateFailure(e);else notify(e.message)}}
+  finally{if(attempt===openGeneration)opening=false}
  }
  api.event(e=>{
   if(!page.open)return
-  if(e.kind==='windsurf:change'&&same()&&e.profileId===scope.profileId&&e.chatId===scope.chatId&&e.projectId===scope.projectId)void refresh()
+  if(e.kind==='windsurf:change'&&stateReady&&same()&&e.profileId===scope.profileId&&e.chatId===scope.chatId&&e.projectId===scope.projectId)void refresh()
  })
- return {open,sync(){if(page.open&&!same())page.close()},close(){if(page.open)page.close()},recording:mic.active}
+ return {open,sync(){if(page.open&&!same())closePage()},close:closePage,recording:mic.active}
 }

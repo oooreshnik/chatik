@@ -37,7 +37,11 @@ async function scenario(){
  await call('windsurf:pause',{...scope,runId})
  runs[0].finish({tasks:[{taskId:'a',slot:1,goal:'Inspect',output:'report',dependsOn:[]}]})
  await until(async()=>{const r=(await state()).run;return r.plan.status==='succeeded'&&r.status==='paused'})
- await call('codex:logout',{});assert.equal(loginCalls,1);await select()
+ await call('codex:logout',{});assert.equal(loginCalls,1)
+ // The UI's cached artifact selection is stale after logout; opening state must
+ // reject until the actual same chat is rebound, then expose its existing run.
+ await assert.rejects(state(),/Исходный чат/)
+ await select()
  const after=(await state()).run
  await assert.rejects(call('windsurf:resume',{...scope,runId}),'Old run must not resume in new account')
  assert.equal(after.status,'cancelled');assert.equal(runs.length,1)

@@ -86,7 +86,7 @@ server.listen(0,'127.0.0.1',async()=>{
   for(const width of [360,1280]){
    x=fixture()
    const result=await browser('http://127.0.0.1:'+server.address().port+'/',width)
-   assert.match(result,/^PASS 18 /,width+'px '+result)
+   assert.match(result,/^PASS 30 /,width+'px '+result)
    console.log(width+'px '+result);x.wind.shutdown()
   }
  }catch(e){console.error(e.message);process.exitCode=1}

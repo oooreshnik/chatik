@@ -201,7 +201,9 @@ const wind=mountWindsurf({call,api,icon,decide,notify,
   if(!liveWorkAllowed()||!isCodex()||!codexInfo?.signed){notify('Для Windsurf выберите подключённый локальный Codex.');return false}
   if(voicePanel.active()||assistantPanel.active()||$('assistantLiveDialog')?.open){notify('Завершите голосовой разговор или диктовку.');return false}
   if(!current?.id&&!await createChatForMode('code'))return false
-  return await artifactReady
+  // Cached artifactReady can outlive a main-process view revoked by auth/login.
+  // Rebind the actual selected chat before opening Windsurf, never a foreign one.
+  return await prepareVoiceScope({root:db.root,chat:current?.id||''})
  },
  openResult:async(id,close)=>{
   const m=current?.messages?.find(x=>x.role==='assistant'&&x.turnId===id)

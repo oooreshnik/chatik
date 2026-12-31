@@ -1,4 +1,4 @@
-# Чатик 2.7.0-preview.1 · кандидат оркестрации и восстановления
+# Чатик 2.7.0-preview.3 · кандидат оркестрации и восстановления
 
 Локальная ветка разработки на точном дереве Preview 2.6 + серверный хотфикс PR #8. Это **не финальный релиз всей дорожной карты 2.7**. Клиентский кандидат сохраняет AppData/installer lineage 2.5/2.6, отдельные профили, лицензии, авторизацию, прокси и pin. Перед проверкой установщика завершите все окна предыдущей версии. Не устанавливать поверх рабочей версии без решения владельца.
 
@@ -8,7 +8,7 @@
 - Нативные Goal/Persistence только наблюдаются read-only через подтверждённый текущий Codex Runtime; нативное исполнение не подключено.
 - GitHub не требуется для обычного чата: только отдельная кнопка подключения репозитория; для Нейроофиса установка окружения отдельная и выключена по умолчанию.
 
-[Приёмка и границы 2.7](qa/HANDOFF-2.7.md) · [Goal/Парашют](qa/GOAL-PARACHUTE-2.7.md) · [Windsurf](qa/WINDSURF-2.7.md) · [Runtime capability](docs/RUNTIME-CAPABILITIES-2.7.md). Сборка Windows отдельно: `npm run dist:win -- --publish never`; ожидаемый файл `release-270-preview1/Chatik-Preview-2.7.0-1.exe`. Не публиковать автоматически и не создавать stable update manifest.
+[Приёмка и границы 2.7](qa/HANDOFF-2.7.md) · [Goal/Парашют](qa/GOAL-PARACHUTE-2.7.md) · [Windsurf](qa/WINDSURF-2.7.md) · [Runtime capability](docs/RUNTIME-CAPABILITIES-2.7.md). Сборка Windows отдельно: `npm run dist:win -- --publish never`; ожидаемый файл `release-270-preview3/Chatik-Preview-2.7.0-3.exe`. Не публиковать автоматически и не создавать stable update manifest.
 
 ## Предыдущая линия (2.6 Preview1)
 
