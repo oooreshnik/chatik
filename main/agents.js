@@ -178,9 +178,11 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
    const expected=turnId,result=await rpc('account/rateLimits/read',{})
    if(ended||turnId!==expected)throw Error('Сеанс Codex изменился')
    return providerQuota.codexSnapshot(result?.rateLimits)?.rows||[]
-  },async steer(message){
+  },async steer(message,images=[]){
   if(!turnId||ended)throw Error('Сейчас нельзя уточнить задачу. Добавьте сообщение в очередь.')
-  await rpc('turn/steer',{threadId,expectedTurnId:turnId,input:input(message)})
+  const expectedTurnId=turnId
+  const receipt=await rpc('turn/steer',{threadId,expectedTurnId,input:[...input(message),...images.map(path=>({type:'localImage',path}))]})
+  if(ended||turnId!==expectedTurnId||receipt?.turnId&&receipt.turnId!==expectedTurnId)throw Error('Получение уточнения не подтверждено для этой задачи')
   emit({kind:'steered',value:message})
  },stop(){
   if(ended)return

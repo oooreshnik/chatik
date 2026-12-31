@@ -160,4 +160,27 @@ function previewImage(file,full,nativeImage){
  if(png.length>MAX_IMAGE)throw Error('Предпросмотр изображения слишком большой')
  return {data:'data:image/png;base64,'+png.toString('base64'),width,height}
 }
-module.exports={FOLDER,MAX_IMAGE,MAX_FILE,MAX_TOTAL,MAX_PIXELS,MAX_DIMENSION,safeName,sourceInfo,importSelected,pasteImage,previewImage,imageType,imageDimensions,validateDimensions,imageBytes}
+// Recheck the selection in main immediately before handing it to the active CLI.
+function steerInput(root,files,text,reference,nativeImage){
+ if(!Array.isArray(files)||!files.length||files.length>8)throw Error('Выберите от одного до восьми файлов')
+ const names=new Set(),images=[]
+ let total=0
+ for(const name of files){
+  if(typeof name!=='string'||/[\x00-\x1f]/.test(name)||path.isAbsolute(name)||reference(root,name)!==name||names.has(name))throw Error('Проверьте файлы текущего проекта')
+  if(!/\.(png|jpe?g|webp|txt|md|csv|json|xml|ya?ml|html?|css|[cm]?js|jsx|tsx?|py|go|rs|java|cpp|h|pdf|docx|xlsx|pptx)$/i.test(name))throw Error('Формат файла не поддерживается для уточнения')
+  const {file,stat}=sourceInfo(path.join(root,name))
+  total+=stat.size
+  if(total>MAX_TOTAL)throw Error('Вложения уточнения превышают 50 МБ')
+  if(imageExt.test(name)){
+   const bytes=fs.readFileSync(file)
+   if(imageType(bytes)!==path.extname(name).slice(1).toLowerCase().replace('jpeg','jpg'))throw Error('Формат изображения не соответствует расширению')
+   decodeImage(bytes,nativeImage)
+   images.push(file)
+  }
+  names.add(name)
+ }
+ const message=text+'\n\nФайлы проекта:\n'+[...names].map(n=>'- '+n).join('\n')
+ if(message.length>12000)throw Error('Сократите уточнение с учётом имён файлов до 12 000 знаков')
+ return {message,images}
+}
+module.exports={FOLDER,MAX_IMAGE,MAX_FILE,MAX_TOTAL,MAX_PIXELS,MAX_DIMENSION,safeName,sourceInfo,importSelected,pasteImage,previewImage,imageType,imageDimensions,validateDimensions,imageBytes,steerInput}

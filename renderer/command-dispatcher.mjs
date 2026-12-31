@@ -1,5 +1,6 @@
 
 import {mountCommandTimeline} from './command-timeline.mjs'
+import leaseErrors from '../main/lease-errors.js'
 /* Command Center 2.0 — only real roster, receiver descriptors and receipts. */
 const e=(tag,cls='',value='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=='')n.textContent=String(value);return n}
 const btn=(value,action,cls='')=>{const b=e('button',cls,value);b.type='button';b.onclick=action;return b}
@@ -37,7 +38,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,permissionKey='',queue=[],scheduleRequest=null
  const section=e('section','ccd'),intro=e('div','ccd-intro'),copy=e('div')
  copy.append(e('p','ccd-kicker','РАБОЧИЕ ПРОФИЛИ'),e('h3','','Диспетчер задач'),e('p','ccd-sub','Назначайте поручения текущему окну или разрешённым рабочим профилям. До вашего подтверждения задачи не запускаются.'))
- const introActions=e('div','ccd-inline'),live=e('span','ccd-fresh','Данные не получены'),refreshButton=btn('Обновить',()=>refresh(true),'ccd-action'),voice=btn('◉  Голосовой Чатик',()=>openVoice?.(),'ccd-primary')
+ const introActions=e('div','ccd-inline'),live=e('span','ccd-fresh','Данные не получены'),refreshButton=btn('Обновить',()=>refresh(true),'ccd-action'),voice=btn('◉  Windsurf',()=>openVoice?.(),'ccd-primary')
  const voiceStatus=e('small','ccd-voice-status','Доступность голосового окна проверяется');voiceStatus.setAttribute('role','status');const createProfileBtn=btn('＋ Создать профиль',async()=>{if(!canCreateProfile||!profileCapacity||profileCreating||!allowed()||!opened||!createProfile)return;profileCreating=true;createProfileBtn.disabled=true;try{const ok=await createProfile();if(ok){say('Рабочий профиль создан.');await refresh(true)}}catch(err){say(describe(err))}finally{profileCreating=false;createProfileBtn.disabled=!canCreateProfile||!profileCapacity}},'ccd-primary');createProfileBtn.hidden=true;introActions.append(live,refreshButton,createProfileBtn,voice,voiceStatus);intro.append(copy,introActions)
  const counts=e('nav','ccd-filters');counts.setAttribute('aria-label','Фильтры профилей')
  const notice=e('p','ccd-notice');notice.setAttribute('role','status');notice.hidden=true
@@ -146,7 +147,12 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    const row=e('article','ccd-queue-row');row.dataset.state=q.state;row.dataset.commandId=q.commandId||''
    const a=e('div','ccd-queue-meta');a.append(e('strong','',q.profileName+' · '+actions[q.kind]),e('small','',q.projectName+' / '+q.chatName+' · '+(q.access==='write'?'Правки':'Только чтение')),e('small','',q.voice?'Голосовое предложение · '+q.provider+' / '+q.model:q.provider+' / '+q.model))
    const state=e('div','ccd-queue-state');state.append(e('span','ccd-receipt',receipts[q.state]||U))
-   if(q.code)state.append(e('small','ccd-help',q.code==='chat-created'?'Чат создан':q.code==='chat-created-start-rejected'?'Чат создан, запуск отклонён':q.code))
+   if(q.code){
+    const reason=Object.hasOwn(leaseErrors.reasons,q.code)?leaseErrors.reasons[q.code]:null
+    const text=reason?(q.kind==='create-chat'&&q.chatId?'Чат создан. ':'')+reason
+     :q.code==='chat-created'?'Чат создан':q.code==='chat-created-start-rejected'?'Чат создан, запуск отклонён':q.code
+    state.append(e('small','ccd-help',text))
+   }
    if(q.createdChatId)state.append(e('small','ccd-help','ID нового чата: '+q.createdChatId))
    if(q.state==='draft')state.append(btn('Убрать',async()=>{if(sending)return;if(q.voice)return resolveVoice(q.proposalId,false);queue=queue.filter(x=>x!==q);review=false;renderQueue()},'ccd-action'))
    else if(q.commandId&&['unknown','queued','accepted','started'].includes(q.state))state.append(btn('Сверить',()=>checkReceipt(q),'ccd-action'))
@@ -229,7 +235,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    now=Date.now();live.textContent='Обновлено '+new Date(now).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
    if(t.status==='rejected')say('Канал межпрофильных команд недоступен. Статистика и ручное открытие профиля остаются доступны.');else if(manual)say('')
    if(!roster.some(p=>id(p)===selected))selected=id(roster.find(p=>p.current))||id(roster[0])||''
-   voice.disabled=!voiceAvailable();voice.title=voice.disabled?'Голосовой помощник недоступен в текущем режиме':'Открыть существующего голосового Чатика';voiceStatus.textContent=voice.disabled?'Голосовое окно сейчас недоступно в этом режиме.':'Голосовое окно доступно; нажмите, чтобы открыть.'
+   voice.disabled=!voiceAvailable();voice.title=voice.disabled?'Windsurf недоступен в текущем режиме':'Открыть Windsurf';voiceStatus.textContent=voice.disabled?'Голосовое окно сейчас недоступно в этом режиме.':'Голосовое окно доступно; нажмите, чтобы открыть.'
    renderProfiles();updateDraft();drawPermission();renderQueue();timeline.update({roster,targets});timeline.refresh()
    for(const q of queue.filter(q=>q.commandId&&['queued','accepted','started','unknown'].includes(q.state)))checkReceipt(q)
   }finally{refreshing=false;refreshButton.disabled=false}

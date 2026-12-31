@@ -16,7 +16,10 @@ function nativeOp(op,value){
  const exe=path.join(system,'System32','WindowsPowerShell','v1.0','powershell.exe')
  req(fs.existsSync(exe),'Windows DPAPI runtime unavailable')
  const input=op==='protect'||op==='unprotect'?{op,bytes:Buffer.from(value).toString('base64')}:{op,path:value}
- try{return execFileSync(exe,['-NoLogo','-NoProfile','-NonInteractive','-Command',PS],{input:JSON.stringify(input),encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:16384,env:{SystemRoot:system,WINDIR:system,PATH:path.join(system,'System32'),TEMP:process.env.TEMP||path.join(system,'Temp')}}).trim()}catch{throw Error('Windows shared transport key unavailable')}
+ // Windows PowerShell reads redirected stdin in the console code page.
+ // Escape UTF-16 code units (including both halves of a surrogate pair).
+ const json=JSON.stringify(input).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))
+ try{return execFileSync(exe,['-NoLogo','-NoProfile','-NonInteractive','-Command',PS],{input:json,encoding:'utf8',stdio:'pipe',windowsHide:true,timeout:15000,maxBuffer:16384,env:{SystemRoot:system,WINDIR:system,PATH:path.join(system,'System32'),TEMP:process.env.TEMP||path.join(system,'Temp')}}).trim()}catch{throw Error('Windows shared transport key unavailable')}
 }
 const defaultNative={
  protect:b=>Buffer.from(nativeOp('protect',b),'base64'),

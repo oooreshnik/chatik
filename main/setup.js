@@ -8,7 +8,7 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
   const onboarding=proModule?.createProOnboarding({...proOnboarding,secondary:secondaryProfile,load:loadSettings,save:saveSettings,current:s=>license===s&&!locked()})
   const profileDraft=proOnboarding?.createProfile&&!secondaryProfile?require('./new-profile-onboarding').createProfileOnboarding({
     session:()=>license,authorized:()=>!locked()&&(local||!!token)&&license?.license?.plan==='pro',
-    create:proOnboarding.createProfile,verify:proOnboarding.verify,inspectEnvironment:proOnboarding.inspectEnvironment,
+    create:proOnboarding.createProfile,verify:proOnboarding.verify,inspectEnvironment:proOnboarding.inspectEnvironment,regionAdvisory:proOnboarding.regionAdvisory===true,
     load:loadSettings,save:saveSettings,routeRequest:proOnboarding.routeRequest,canCreate:proOnboarding.canCreate
   }):null
   function locked(){return !license || !(Date.now()<Date.parse(license.license.expires_at)) || (secondaryProfile&&(!profileActive()||license.license.plan!=='pro'))}
@@ -65,14 +65,24 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
       const observed=await proOnboarding.verify(res.proxy,{flexible})
       if(seq!==generation||!profileActive()||!(Date.now()<Date.parse(res.license.expires_at)))return {ok:false,message:'Профиль или подписка изменились.'}
       const actual=require('./proxy-connection-check').country(observed?.country)
-      if((!actual&&!flexible)||observed?.ok!==true||(flexible&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
-      if(!flexible&&actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
+      const advisory=flexible||proOnboarding.regionAdvisory===true
+      if((!actual&&!advisory)||observed?.ok!==true||((flexible||advisory&&!actual)&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
+      if(!advisory&&actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
     }
     const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior,key:key.trim()})
     if(res.license.plan==='light'&&(!res.light?.token||!/^[a-f0-9]{24}$/.test(res.light.account)))throw Error('Обновите сервер Light')
     const next={...loadSettings(),...res[require('./route').pendingSettings],licenseKey:key.trim(),...(proModule?{lastVerifiedPlan:res.license.plan}:{}),...(marker===undefined?{}:{proOnboarding:marker})}
     saveSettings(next)
-    license=res.license.plan==='pro'?{...res,profile:res.route?.region_policy==='flexible'?{routePolicy:'flexible',declaredRouteCountry:res.route.country,country_name:'Заявлено: '+res.route.country+' · регион информационный'}:{...res.profile,routeCountry:require('./proxy-connection-check').country(res.license.country)}}:res
+    license=res
+    if(res.license.plan==='pro'){
+      const routeCountry=require('./proxy-connection-check').country(res.route?.country||res.license.country)
+      // A manually selected route is not permission to change browser locale.
+      const profile=res.route?.region_policy==='flexible'
+        ?{routePolicy:'flexible',declaredRouteCountry:routeCountry,country_name:'Заявлено: '+routeCountry+' · регион информационный'}
+        :res.route?.candidate_id?{manualRoute:true,routeCountry,country_name:'Заявлено: '+routeCountry}
+        :{...res.profile,routeCountry}
+      license={...res,profile}
+    }
     onboarding?.bind(license,marker)
     armExpiry()
     return {ok:true,plan:res.license.plan,...(onboarding?{onboardingRequired:onboarding.required()}: {})}

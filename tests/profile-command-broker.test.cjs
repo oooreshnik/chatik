@@ -82,15 +82,15 @@ async function run(){
  const leaseA=createRootLease({base,safe,profileId:profileA,authorized:()=>authA}),leaseB=createRootLease({base,safe,profileId:profileB,authorized:()=>authB})
  const ac=(acquire,profileId,canonicalRoot,readonly)=>acquire({profileId,canonicalRoot,kind:'task',readonly})
  const releaseA=ac(leaseA,profileA,project,false)
- assert.throws(()=>ac(leaseB,profileB,nested,true),e=>e.code==='ROOT_OVERLAP')
+ assert.throws(()=>ac(leaseB,profileB,nested,true),e=>e.code==='ROOT_OVERLAP'&&e.reason==='root-overlap')
  const releaseB=ac(leaseB,profileB,other,false);releaseB();releaseA();releaseA()
  const readA=ac(leaseA,profileA,project,true),readB=ac(leaseB,profileB,nested,true)
  assert.throws(()=>ac(leaseA,profileA,nested,false),e=>e.code==='ROOT_OVERLAP')
  readA();readB()
  // A busy or crash-stale mutex must never permit a local bypass.
  const mutex=path.join(base,'profile-root-lease-v1','mutex')
- fs.mkdirSync(mutex);assert.throws(()=>ac(leaseA,profileA,project,false),e=>e.code==='ROOT_OVERLAP');fs.rmdirSync(mutex)
- authB=false;assert.throws(()=>ac(leaseB,profileB,other,true),e=>e.code==='LEASE_UNAVAILABLE')
+ fs.mkdirSync(mutex);assert.throws(()=>ac(leaseA,profileA,project,false),e=>e.code==='ROOT_OVERLAP'&&e.reason==='lease-lock');fs.rmdirSync(mutex)
+ authB=false;assert.throws(()=>ac(leaseB,profileB,other,true),e=>e.code==='LEASE_UNAVAILABLE'&&e.reason==='lease-authorization')
  a.close();b.close()
  console.log('profile-command-broker: signed/encrypted, consent, exact scope, replay/restart, expiry, turn IDs and root lease checks passed')
 }

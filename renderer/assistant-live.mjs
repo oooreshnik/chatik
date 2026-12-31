@@ -5,8 +5,8 @@ import {pcm16} from './assistant-pcm.mjs'
 export {pcm16}
 export function mountAssistant({call,api,notify,allowed,context,profileId=()=>'',prepareScope=async()=>true,lite=()=>false,beforeStart=()=>{},openMemory,openSource}){
  const make=(tag,attrs={},text='')=>{const el=document.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);el.textContent=text;return el}
- const button=make('button',{type:'button',id:'assistantLiveButton',title:'Живой голосовой разговор',ariaLabel:'Живой голосовой разговор'},'◉')
- button.setAttribute('aria-label','Живой голосовой разговор')
+ const title='Живой голосовой разговор'
+ const button=make('button',{type:'button',id:'assistantLiveButton',title,'aria-label':title},'◉')
  const mic=document.getElementById('voiceButton');if(!mic)return {sync(){}}
  ;(document.getElementById('attach')||mic).after(button)
  const view=assistantView(button)
@@ -54,11 +54,23 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  }
  const busyState=()=>view.setBusy(loading||stopping||starting&&phase==='idle')
  function setPhase(v){phase=v;view.setPhase(v,muted);busyState()}
+ // The provider may finish sending long before the queued audio finishes playing.
+ let receivingAudio=false,skipAudio=false
  function showTurn(){
-  if(phase==='ready')view.setState(players.size?'speak':thinking?'think':muted?'off':'listen')
+  if(phase!=='ready')return
+  view.interrupt.disabled=!players.size
+  view.setState(players.size?'speak':thinking?'think':muted?'off':'listen','',skipAudio?'Озвучка этой реплики отключена':'')
+ }
+ view.interrupt.onclick=()=>{
+  if(!id||phase!=='ready'||!players.size)return
+  skipAudio=receivingAudio
+  clearOutput()
+  mute.focus({preventScroll:true})
+  showTurn()
  }
  function clearOutput(){for(const src of players){try{src.stop()}catch{}}players.clear();next=0}
  function release(){
+  receivingAudio=skipAudio=false
   fallbackPanel?.release();clearOutput();if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch{}}
   try{source?.disconnect()}catch{};processor=null;source=null
   for(const t of stream?.getTracks()||[])t.stop();stream=null
@@ -181,15 +193,19 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   if(event.kind==='context'){const snap=event.snapshot,current=context?.()||{};if(!snap?.bound||snap.profileId===profileId()&&snap.chatId===current.chat)view.setTaskSnapshot(snap)}
   if(event.kind==='greeting'){/* actual provider speech follows; no duplicated transcript */}
   if(event.kind==='ended'){stats(event.usage);finish(event.reason,true);return}
-  if(event.kind==='audio')try{play(event.data)}catch{fail('Не удалось воспроизвести ответ.')}
-  if(event.kind==='interrupted'){clearOutput();view.split();thinking=false;showTurn()}
+  if(event.kind==='audio'&&phase==='ready'){
+   if(skipAudio)return
+   receivingAudio=true
+   try{play(event.data)}catch{fail('Не удалось воспроизвести ответ.')}
+  }
+  if(event.kind==='interrupted'){receivingAudio=skipAudio=false;clearOutput();view.split();thinking=false;showTurn()}
   if(event.kind==='transcript'){
    line(event.role,event.text,event.finished)
    if(event.role==='user'){thinking=!!event.finished;showTurn()}
   }
   if(event.kind==='usage'||event.kind==='turn-complete'){
    stats(event.usage)
-   if(event.kind==='turn-complete'){view.split();thinking=false;showTurn()}
+   if(event.kind==='turn-complete'){receivingAudio=skipAudio=false;view.split();thinking=false;showTurn()}
   }
   if(event.kind==='completion'){line('assistant',event.success?'Задача завершена.':'Задача остановлена или не выполнена.',true)}
   if(event.kind==='sources')for(const s of event.sources){const b=make('button',{type:'button',title:s.url},s.title);b.onclick=()=>{if(openSource)openSource(s.url);else navigator.clipboard.writeText(s.url).then(()=>notify('Ссылка скопирована')).catch(()=>notify('Не удалось скопировать ссылку'))};refs.append(b);while(refs.children.length>30)refs.firstElementChild.remove();view.stick()}

@@ -1,6 +1,6 @@
 {
   "name": "nestdesk-desktop",
-  "version": "2.3.0-preview.2.3",
+  "version": "2.5.0-preview.1",
   "description": "Чатик — рабочее пространство для Claude Code и Codex.",
   "main": "main/main.js",
   "author": "NestDesk",
@@ -46,10 +46,10 @@
     "resedit": "^3.1.1"
   },
   "build": {
-    "appId": "com.nestdesk.desktop.preview23",
-    "productName": "Чатик Preview 2.3",
+    "appId": "com.nestdesk.desktop.preview25",
+    "productName": "Чатик Preview 2.5",
     "extraMetadata": {
-      "productName": "Чатик Preview 2.3"
+      "productName": "Чатик Preview 2.5"
     },
     "files": [
       "main/dolphin.js",
@@ -97,6 +97,10 @@
       "main/artifacts.js",
       "main/workflow-engine.js",
       "main/worktree-service.js",
+      "main/terminal-registry.js",
+      "main/turn-admission.js",
+      "main/site-preview.js",
+      "main/geo-country.js",
       "main/steer-history.js",
       "main/integrations-catalog.js",
       "main/ego-diagnostics.js",
@@ -127,6 +131,9 @@
       "main/command-center.js",
       "main/planner.js",
       "main/profile-command-broker.js",
+      "main/lease-errors.js",
+      "main/office-store.js",
+      "renderer/sheets.mjs",
       "main/profile-command-receiver.js",
       "main/voice-dispatcher.js",
       "main/ego-mcp-client.js",
@@ -163,6 +170,7 @@
       "main/portable-events.js",
       "main/subagent-broker.js",
       "main/subagent-harness.js",
+      "main/windsurf.js",
       "main/theme-palettes.js",
       "main/update-manifest.js",
       "main/visual-feedback.js",
@@ -170,7 +178,6 @@
       "renderer/command-timeline.css",
       "main/recovery-explanation.js",
       "main/proxy-connection-check.js",
-      "main/geo-country.js",
       "main/lite-voice.js",
       "main/onboarding-environment.js",
       "main/live-work-public.js",
@@ -209,11 +216,11 @@
       "renderer/mode-heroes/mode-writing-hero-preview.png"
     ],
     "directories": {
-      "output": "release-230-preview2-flexible-hotfix"
+      "output": "release-250-preview1"
     },
     "win": {
       "target": "nsis",
-      "artifactName": "Chatik-Preview-2.3.0-2-Hotfix-3.${ext}",
+      "artifactName": "Chatik-Preview-2.5.0-1.${ext}",
       "signAndEditExecutable": false,
       "icon": "build/nestdesk.ico"
     },
@@ -259,9 +266,9 @@
         "to": "subagent-mcp.cjs"
       }
     ],
-    "buildVersion": "2.3.0.5",
+    "buildVersion": "2.5.0.1",
     "afterPack": "./brand.cjs",
-    "artifactName": "Chatik-Preview-2.3.0-2-Hotfix-3.${ext}",
+    "artifactName": "Chatik-Preview-2.5.0-1.${ext}",
     "npmRebuild": false,
     "asarUnpack": [
       "main/voice-worker.js"

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const {createProfileCommandReceiver}=require('../main/profile-command-receiver')
 const next=()=>new Promise(r=>setImmediate(r))
-function fixture({failTask=false,receipt=true}={}){
+function fixture({failTask=false,receipt=true,leaseFailure}={}){
  let records=[],launches=[],account='proof-a',available=true,created=0
  const pid='p1',profileId='receiver',root='fixture-private'
  const base={projectId:pid,root,provider:'codex',busy:false}
@@ -13,7 +13,8 @@ function fixture({failTask=false,receipt=true}={}){
  },createChat:async(cmd,t)=>{
   const c={chatId:'created-'+(++created),projectId:pid,root,access:cmd.access,title:cmd.title};records.push(c);return c
  },launch:async(cmd,t,id)=>{
-  launches.push({cmd,t,id});if(failTask)throw Error('mock launch refused')
+  launches.push({cmd,t,id});if(leaseFailure)throw leaseFailure
+  if(failTask)throw Error('mock launch refused')
   r.event({kind:'agent-work',phase:'start',chatId:t.chatId,turnId:id});return {state:'finished',code:'completed'}
  },control:async()=>({state:'finished'})})
  const logs=[];const report=v=>{logs.push(v);return receipt}
@@ -36,6 +37,17 @@ test('failed or unverified optional task retains created chat and does not retry
  assert.equal((await f.r.execute(cmd,f.report)).state,'rejected');assert.equal(f.records.length,1)
  const g=fixture({receipt:false}),gid=await g.r.refresh(),bad=await g.r.execute(g.cmd(gid,{prompt:'Mock'}),g.report)
  assert.equal(bad.code,'chat-created-start-rejected');assert.equal(g.records.length,1);assert.equal(g.launches.length,0)
+})
+test('lease refusal preserves the saved chat and only returns the public reason',async()=>{
+ const error=require('../main/lease-errors').leaseError('lease-bootstrap')
+ error.message='private-debug-detail'
+ const f=fixture({leaseFailure:error}),id=await f.r.refresh(),cmd=f.cmd(id,{prompt:'Привет'})
+ const {chatId}=await f.r.execute(cmd,f.report);await next()
+ assert.equal(f.logs.at(-1).code,'lease-bootstrap')
+ assert.equal(f.logs.at(-1).chatId,chatId)
+ assert.equal(f.logs.at(-1).state,'rejected')
+ assert(!JSON.stringify(f.logs).includes(error.message))
+ assert.equal(f.launches.length,1)
 })
 test('scope, invalid title and fresh account changes reject before creation',async()=>{
  const f=fixture(),id=await f.r.refresh()

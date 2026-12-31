@@ -1,7 +1,7 @@
 'use strict'
 // Use the license profile. Never set the host's clock or change Windows settings.
 function region(profile){
- if(profile?.routePolicy==='flexible')return null // no geographic emulation
+ if(profile?.routePolicy==='flexible'||profile?.manualRoute===true)return null // no geographic emulation
  try{
   const locale=Intl.getCanonicalLocales(String(profile.locale).replaceAll('_','-'))[0]
   if(!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(locale)||typeof profile.timezone!=='string'||!profile.timezone)throw Error()

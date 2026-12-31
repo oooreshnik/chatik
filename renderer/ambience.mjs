@@ -7,6 +7,15 @@ const coarseStep=4
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 const lerp=(a,b,t)=>a+(b-a)*t
 const smooth=x=>x*x*(3-2*x)
+export const motionMode=value=>['still','winter'].includes(value)?value:'live'
+// Frequencies in radians per second. Interpolate the actual wave amplitudes
+// so that changing a tool mid-frame cannot jump the phase of a crest.
+export function rasterWave(x,y,t,read,write,reply){
+ const crest=n=>{const s=clamp(1-Math.abs(n));return s*s}
+ return read*crest(Math.sin(y*.011-t*.86+x*.0016))
+  +write*crest(Math.sin(x*.008-t*.91+y*.005))
+  +reply*crest(Math.sin(y*.008+t*1.04+Math.sin(x*.009)))
+}
 function hash(x,y,seed){
  let h=Math.imul(x,0x27d4eb2d)^Math.imul(y,0x165667b1)^seed
  h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b)
@@ -43,10 +52,11 @@ export const ambienceStatus=status=>Object.hasOwn(palettes,status)&&status!=='id
 const palette=status=>palettes[status]||palettes.idle
 // Pure interpolation in seconds. No second animation loop or timer.
 export function createAmbienceTransition(){
- let from=[...palette('idle')],to=[...from],started=0,duration=.6,target='idle'
+ const vector=status=>[...palette(status),Number(['reading','checking'].includes(status)),Number(['editing','tool','running'].includes(status)),Number(status==='responding')]
+ let from=vector('idle'),to=[...from],started=0,duration=.6,target='idle'
  const sample=t=>{const f=duration===0?1:smooth(clamp((t-started)/duration));return from.map((v,i)=>lerp(v,to[i],f))}
  return {set(status,t,snap=false){status=Object.hasOwn(palettes,status)?status:'idle';if(status===target&&!snap)return
-   from=sample(t);to=[...palette(status)];started=t;duration=snap?0:.6;target=status},
+   from=sample(t);to=vector(status);started=t;duration=snap?0:.6;target=status},
   sample,get target(){return target}}
 }
 
@@ -111,6 +121,11 @@ export function mountAmbience({api}={}){
  const hosts=['startup','gate','code','rail'].map(id=>document.getElementById(id)).filter(Boolean)
  if(!hosts.length)return null
  const media=matchMedia('(prefers-reduced-motion: reduce)'),root=document.documentElement
+ const preference='chatik.pixelMotion.v1'
+ let mode='live',pulse=null
+ try{mode=motionMode(localStorage.getItem(preference))}catch{}
+ root.dataset.pixelMotion=mode
+ const still=()=>media.matches||mode==='still'
  const layout=document.querySelector('.layout')
  const glow=document.createElement('div')
  glow.className='ambienceGlow';glow.setAttribute('aria-hidden','true')
@@ -122,7 +137,9 @@ export function mountAmbience({api}={}){
   glow.dataset.active=String(n>0);glow.dataset.waiting=String(waiting)
   glow.dataset.activeCount=String(n);glow.dataset.state=status
   glow.dataset.scoped=String(v.scoped);visualScoped=v.scoped
-  visualTarget=status;visualChanged()
+  visualTarget=status
+  if(status==='completed'&&!still())pulse={x:innerWidth*.5,y:innerHeight*.72,start:time}
+  visualChanged()
  })
  signal=tracker
  api?.event?.(e=>tracker.event(e))
@@ -179,9 +196,20 @@ export function mountAmbience({api}={}){
    if(!s.pattern)s.pattern=ctx.createPattern(dot,'repeat')
   }
  }
- function updateField(t){
+ function updateField(t,read,write,reply){
   const step=pitch/scale*coarseStep
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)values[y*nx+x]=sampleRasterAlpha(x*step,y*step,t)
+  const age=pulse?t-pulse.start:2
+  if(age>1.45)pulse=null
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+   const px=x*step,py=y*step
+   let light=sampleRasterAlpha(px,py,t)
+   if(read||write||reply)light+=.62*rasterWave(px,py,t,read,write,reply)
+   if(pulse){
+    const distance=Math.hypot(px-pulse.x,py-pulse.y)
+    light+=clamp(1-Math.abs(distance-age*255)/64)*(1-age/1.45)
+   }
+   values[y*nx+x]=clamp(light)
+  }
   const out=pixels.data
   for(let y=0;y<rows;y++){
    const j=Math.floor(y/coarseStep),fy=y/coarseStep-j
@@ -196,10 +224,11 @@ export function mountAmbience({api}={}){
   if(disposed)return
   if(dirty)measure()
   tracker.refresh()
-  visual.set(visualScoped&&!(media.matches&&terminalStates.has(visualTarget))?visualTarget:'idle',time,media.matches)
-  const [r,g,b,mix,dim,wave]=visual.sample(time),tint=[r,g,b]
+  const quiet=still()
+  visual.set(visualScoped&&!(quiet&&terminalStates.has(visualTarget))?visualTarget:'idle',time,quiet)
+  const [r,g,b,mix,dim,wave,read,write,reply]=visual.sample(time),tint=[r,g,b]
   glow.style.setProperty('--ambience-accent',tint.map(Math.round).join(','))
-  updateField(time)
+  updateField(time,quiet?0:read,quiet?0:write,quiet?0:reply)
   for(const s of surfaces){
    if(!s.visible||!s.pattern)continue
    const {ctx,rect,host}=s,{left,top,width,height}=rect
@@ -213,39 +242,57 @@ export function mountAmbience({api}={}){
     const base=light?[60,87,110]:[195,238,237]
     // Gentle breathing only reduces the original raster alpha. With
     // reduced-motion, hue is a static low-contrast hint; no pulse remains.
-    const breath=media.matches?0:wave*(.5+.5*Math.sin(time*1.6))
+    const breath=quiet?0:wave*(.5+.5*Math.sin(time*1.6))
     const colour=base.map((v,i)=>Math.round(lerp(v,tint[i],mix)))
     ctx.fillStyle='rgba('+colour.join(',')+','+clamp(1-dim-breath).toFixed(3)+')'
    }else ctx.fillStyle=host.id==='startup'||host.id==='gate'?'#d7fefa':light?'#3c576e':'#c3eeed'
    ctx.fillRect(0,0,width,height);ctx.globalCompositeOperation='source-over'
+   if(host.id==='code'&&!quiet){
+    // Sparse highlights follow fixed grid nodes. Snow shares this clock.
+    const winter=mode==='winter',count=Math.min(96,Math.ceil(width*height/(scale*scale*14000)))
+    const centre=Math.floor(pitch/2)+.5
+    for(let i=0;i<count;i++){
+     const a=hash(i,1,71),b=hash(i,2,47),speed=hash(i,3,33)
+     const x=Math.floor((left+a*width)/pitch)*pitch+centre-left
+     const y=winter?(height*b+time*scale*(9+speed*15))%height:Math.floor((top+b*height)/pitch)*pitch+centre-top
+     const energy=.5+.5*Math.sin(time*(.8+speed*.6)+a*47)
+     const size=scale*(winter?2.8:1.2+1.6*energy)
+     ctx.globalAlpha=(winter?.62:.17+.74*energy*energy)*(1-.48*Math.sin(a*Math.PI))
+     ctx.fillStyle=light?'#00786e':winter?'#f0fcff':'#55f9d5'
+     ctx.fillRect(x-size/2,y-size/2,size,size)
+    }
+    ctx.globalAlpha=1
+   }
   }
   frames++
  }
  function tick(now){
   raf=0
-  if(disposed||document.hidden||media.matches){last=null;return}
+  if(disposed||document.hidden||still()){last=null;return}
   if(last===null)last=now
   // Exclude background time, cap stalled frame delta; no phase jump on resume.
   time+=Math.min(.075,Math.max(0,(now-last)/1000));last=now
-  if(dirty||now-lastDraw>=1000/25){draw();lastDraw=now}
+  const fps=visualTarget==='idle'&&!pulse&&mode!=='winter'?12:24
+  if(dirty||now-lastDraw>=1000/fps){draw();lastDraw=now}
   if(!raf)raf=requestAnimationFrame(tick)
  }
  function reflow(){
   dirty=true
   if(disposed||document.hidden)return
-  if(media.matches){if(raf)cancelAnimationFrame(raf);raf=0;last=null;draw()}
+  if(still()){if(raf)cancelAnimationFrame(raf);raf=0;last=null;draw()}
   else if(!raf)raf=requestAnimationFrame(tick)
  }
  function sync(){
+  pulse=null
   glow.dataset.documentHidden=String(document.hidden)
   if(raf)cancelAnimationFrame(raf);raf=0;last=null;lastDraw=0
   if(disposed||document.hidden)return
   dirty=true;draw()
-  if(!media.matches&&!raf)raf=requestAnimationFrame(tick)
+  if(!still()&&!raf)raf=requestAnimationFrame(tick)
  }
  // A state change is visible even in a static reduced-motion frame,
  // and no new rendering work is scheduled while hidden.
- visualChanged=()=>{if(media.matches){if(!document.hidden&&!disposed)queueMicrotask(()=>{if(!document.hidden&&!disposed)draw()})}else if(!disposed&&!document.hidden&&!raf)raf=requestAnimationFrame(tick)}
+ visualChanged=()=>{if(still()){if(!document.hidden&&!disposed)queueMicrotask(()=>{if(!document.hidden&&!disposed)draw()})}else if(!disposed&&!document.hidden&&!raf)raf=requestAnimationFrame(tick)}
  const resize=new ResizeObserver(reflow)
  for(const h of hosts)resize.observe(h)
  // The outgoing screen and incoming screen share a phase. Draw the new
@@ -255,14 +302,29 @@ export function mountAmbience({api}={}){
   dirty=true
   if(disposed||document.hidden)return
   draw()
-  if(!media.matches&&!raf)raf=requestAnimationFrame(tick)
+  if(!still()&&!raf)raf=requestAnimationFrame(tick)
  })
  for(const h of [...hosts,layout,document.body].filter(Boolean))changes.observe(h,{attributes:true,attributeFilter:['hidden','class','data-theme']})
  const onScroll=e=>{if(targets.has(e.target))reflow()}
  window.addEventListener('resize',reflow,{passive:true});document.addEventListener('scroll',onScroll,{passive:true,capture:true})
  document.addEventListener('visibilitychange',sync);media.addEventListener('change',sync)
+ function changeMode(e){
+  if(e.target.id!=='pixelMotion')return
+  mode=motionMode(e.target.value);root.dataset.pixelMotion=mode
+  try{localStorage.setItem(preference,mode)}catch{}
+  sync()
+ }
+ function ripple(e){
+  if(!still()&&e.button===0&&e.target.closest?.('#code,#brandVoiceOpen,#helloRobot')){
+   pulse={x:e.clientX,y:e.clientY,start:time}
+  }
+ }
+ document.addEventListener('change',changeMode)
+ document.addEventListener('pointerdown',ripple,{passive:true})
  function dispose(){
   disposed=true;if(raf)cancelAnimationFrame(raf);raf=0
+  document.removeEventListener('change',changeMode)
+  document.removeEventListener('pointerdown',ripple)
   resize.disconnect();changes.disconnect();window.removeEventListener('resize',reflow);document.removeEventListener('scroll',onScroll,true);document.removeEventListener('visibilitychange',sync);media.removeEventListener('change',sync)
   tracker.clear();glow.remove();for(const s of surfaces)s.canvas.remove();root.classList.remove('ambienceReady')
   if(signal===tracker)signal=null

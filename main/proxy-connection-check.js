@@ -43,7 +43,7 @@ async function boundedBody(r){
  if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>MAX)throw Error('invalid')
  return raw
 }
-async function probeProxy(p,{request=route.via,timeoutMs=12000,signal=AbortSignal.timeout(timeoutMs),includeAddress=false,allowUnknownCountry=false,endpoint=ENDPOINT}={}){
+async function probeProxy(p,{request=route.via,timeoutMs=12000,signal=AbortSignal.timeout(timeoutMs),includeAddress=false,regionAdvisory=false,allowUnknownCountry=false,endpoint=ENDPOINT}={}){
  try{route.check(p)}catch{return failure('not-configured')}
  let r
  try{r=await request(p,endpoint,{signal})}catch(e){return failure(signal.aborted?'timeout':e?.code==='PROXY_AUTH_REQUIRED'?'proxy-auth-required':'transport-error',!signal.aborted&&e?.code==='PROXY_AUTH_REQUIRED'?407:undefined)}
@@ -55,6 +55,7 @@ async function probeProxy(p,{request=route.via,timeoutMs=12000,signal=AbortSigna
  if(signal.aborted)return failure('timeout')
  if(!data||(endpoint!==ENDPOINT&&data.success!==true)||typeof data.ip!=='string'||!net.isIP(data.ip))return failure('invalid-response')
  const observed=geoCountry(endpoint===ENDPOINT?data.country:data.country_code)
+ if(!observed&&regionAdvisory===true&&includeAddress)return {ok:true,reason:'connected',country:null,address:data.ip}
  if(!observed&&!allowUnknownCountry)return failure('region-unconfirmed')
  return {ok:true,reason:observed?'verified':'region-unconfirmed',country:observed,...(includeAddress?{address:data.ip}:{})}
 }

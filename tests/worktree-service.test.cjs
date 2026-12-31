@@ -79,3 +79,23 @@ test('revocation after consumed token blocks creation; partial clone is refused'
  git(src,'config','remote.fixture.promisor','true')
  await assert.rejects(s.prepare(src,S))
 })
+
+test('two writers from one base retain divergent edits and report same-path review',async t=>{
+ const {src,home,head}=fixture(t),s=createWorktreeService({home})
+ const fork=async chatId=>{
+  const scope={...S,chatId},p=await s.prepare(src,scope)
+  return s.create({scope,token:p.token,confirmed:true,acceptDirty:true})
+ }
+ fs.writeFileSync(path.join(src,'main.txt'),'unsaved owner data')
+ const one=await fork('one'),two=await fork('two')
+ for(const record of [one,two]){
+  assert.equal(record.baseHead,head)
+  fs.writeFileSync(path.join(record.root,'main.txt'),record.scope.chatId)
+  const report=await s.mergePreview(record,record.scope)
+  assert.equal(report.canMerge,false);assert.deepEqual(report.conflicts,['main.txt'])
+  assert.match(report.diff,/main\.txt/)
+ }
+ assert.equal(fs.readFileSync(path.join(src,'main.txt'),'utf8'),'unsaved owner data')
+ assert.equal(fs.readFileSync(path.join(one.root,'main.txt'),'utf8'),'one')
+ assert.equal(fs.readFileSync(path.join(two.root,'main.txt'),'utf8'),'two')
+})

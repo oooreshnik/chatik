@@ -147,6 +147,17 @@ function createWorktreeService({home,now=()=>Date.now(),ttl=120000,isBusy=()=>fa
   const r=await verify(record,scope)
   const {source,copy}=r
   const view={source:publicRepo(source),copy:publicRepo(copy),baseHead:record.baseHead,canMerge:false}
+  // Compare both sides against the pinned base, including uncommitted
+  // tracked files and untracked paths. Same paths are candidates for review.
+  const paths=async root=>{
+   const tracked=await git(root,['diff','--no-ext-diff','--no-textconv','--no-renames','--name-only','-z',record.baseHead,'--'])
+   const added=await git(root,['ls-files','--others','--exclude-standard','-z'])
+   return new Set([...tracked.text.split('\0'),...added.text.split('\0')].filter(Boolean))
+  }
+  const left=await paths(source.root),right=await paths(copy.root)
+  view.conflicts=[...right].filter(f=>left.has(f)).slice(0,40)
+  view.diff=(await git(copy.root,['diff','--no-ext-diff','--no-textconv','--stat',record.baseHead,'--'])).text.slice(0,6000)
+  view.files=[...right].slice(0,100)
   if(allowMerge()!==true)return {...view,reason:'Слияние через Чатик отключено: невозможно подтвердить отсутствие работы с исходной папкой в других профилях. Сохрани коммиты в отдельной ветке и проверь их вручную.'}
   if(await busy(r,scope))return {...view,reason:'Сначала завершите задачи в исходной и изолированной папках.'}
   if(source.dirty||copy.dirty)return {...view,reason:'Сначала сохраните/проверьте изменения вручную; автокоммит, stash и перезапись запрещены.'}

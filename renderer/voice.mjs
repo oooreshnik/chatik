@@ -103,5 +103,5 @@ export function mountVoice({$,call,api,notify,decide,allowed,context,icon}){
  api.event(e=>{if(e?.kind==='voice'&&phase==='installing'&&Number.isFinite(e.percent))render(e.percent===100?'Проверяю SHA-256…':'Скачиваю TinyASR · '+e.percent+'%',e.percent)})
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='recording')cancelAll('Запись отменена: окно скрыто')})
  window.addEventListener('pagehide',()=>{stopTracks();stopTimer();call('voice:cancel').catch(()=>{})})
- return {active:()=>phase!=='idle',sync(){if(phase!=='idle'&&(!allowed()||key()!==ctxKey))cancelAll('Черновик изменился');else if(phase==='idle')render(notice.hidden?'':status.textContent)}}
+ return {cancel:cancelAll,active:()=>phase!=='idle',sync(){if(phase!=='idle'&&(!allowed()||key()!==ctxKey))cancelAll('Черновик изменился');else if(phase==='idle')render(notice.hidden?'':status.textContent)}}
 }

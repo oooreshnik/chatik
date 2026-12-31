@@ -1,0 +1,394 @@
+--- a/app/db.py
++++ b/app/db.py
+@@ -99,4 +99,8 @@
+     if _has_pro_routes(db):
+         clauses.append("NOT EXISTS (SELECT 1 FROM pro_routes r WHERE r.proxy_id=p.id)")
++    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pro_candidates'").fetchone():
++        # Keep explicitly granted candidates and endpoint aliases out of automatic allocation.
++        clauses.append("""NOT EXISTS (SELECT 1 FROM pro_candidates c JOIN proxies m ON m.id=c.proxy_id
++            WHERE m.port=p.port AND lower(rtrim(trim(m.host),'.'))=lower(rtrim(trim(p.host),'.')))""")
+     if http_only:
+         clauses.append("p.type IN ('http','https')")
+@@ -206,5 +210,5 @@
+     return dict(r) if r else None
+
+-def import_proxies(db, rows: list[dict], *, return_ids=False):
++def import_proxies(db, rows: list[dict], *, return_ids=False, commit=True):
+     """rows: [{country,host,port,login,password,type?,provider?}] — массовый импорт из админки/CSV."""
+     ids = []
+@@ -218,5 +222,6 @@
+                     r.get("type", "socks5"), r.get("provider", "manual"), "quarantined", iso(now())))
+         ids.append(cur.lastrowid)
+-    db.commit()
++    if commit:
++        db.commit()
+     return ids if return_ids else len(ids)
+
+--- a/app/main.py
++++ b/app/main.py
+@@ -13,5 +13,5 @@
+ from typing import Literal
+
+-from . import db as dbmod, pro_routes, geoip_guard, geoip_admin
++from . import db as dbmod, pro_routes, geoip_guard, geoip_admin, manual_routes
+
+ BASE = Path(__file__).resolve().parent
+@@ -64,4 +64,6 @@
+     region_policy: Literal["strict","flexible"] = "strict"
+     accept_region_warning: StrictBool = False
++    candidate_id: str | None = Field(default=None, max_length=36)
++    offer_id: str | None = Field(default=None, max_length=36)
+     profile_id: str = Field(default="primary", max_length=36)
+     route_id: str | None = Field(default=None, max_length=36)
+@@ -87,7 +89,14 @@
+     provider: str = "manual"
+
++class CatalogChange(BaseModel):
++    action: Literal["publish", "disable", "enable", "retire"]
++    name: str | None = Field(default=None, max_length=40)
++    license_id: int | None = Field(default=None, ge=1, le=9007199254740991, strict=True)
++
++
+ class ImportReq(BaseModel):
+     proxies: list[ProxyIn] = Field(min_length=1, max_length=50)
+     verification_required: bool = True
++    catalog: CatalogChange | None = None
+
+ class RenewReq(BaseModel):
+@@ -118,6 +127,6 @@
+     with closing(dbmod.connect(DB_PATH)) as db:
+         if req.route_protocol == 2:
+-            return pro_routes.validate(db, req.key, req.hwid, profile_id=req.profile_id, action=req.route_action, route_id=req.route_id, primary_id=req.primary_id, region_policy=req.region_policy, accept_region_warning=req.accept_region_warning)
+-        if req.profile_id != "primary" or req.route_action != "validate" or req.route_id is not None or req.primary_id is not None or req.region_policy!="strict" or req.accept_region_warning:
++            return pro_routes.validate(db, req.key, req.hwid, profile_id=req.profile_id, action=req.route_action, route_id=req.route_id, primary_id=req.primary_id, region_policy=req.region_policy, accept_region_warning=req.accept_region_warning, candidate_id=req.candidate_id, offer_id=req.offer_id)
++        if req.profile_id != "primary" or req.route_action != "validate" or req.route_id is not None or req.primary_id is not None or req.region_policy!="strict" or req.accept_region_warning or req.candidate_id is not None or req.offer_id is not None:
+             return {"ok":False,"error":"UNSUPPORTED_ROUTE_PROTOCOL"}
+         return dbmod.validate_license(db, req.key, req.hwid)
+@@ -229,5 +238,14 @@
+         raise HTTPException(422, "Invalid proxy country, host, port or protocol")
+     with closing(dbmod.connect(DB_PATH)) as db:
+-        ids = dbmod.import_proxies(db, [p.model_dump() for p in req.proxies], return_ids=True)
++        if req.catalog and (len(req.proxies) != 1 or req.catalog.action != "publish"):
++            raise HTTPException(422, "invalid grant")
++        db.execute("BEGIN IMMEDIATE")
++        ids = dbmod.import_proxies(db, [p.model_dump() for p in req.proxies], return_ids=True, commit=False)
++        if req.catalog:
++            try:
++                manual_routes.configure(db, ids[0], **req.catalog.model_dump())
++            except ValueError:
++                raise HTTPException(422, "invalid grant")
++        db.commit()
+     background.add_task(geoip_admin.verify_batch, DB_PATH, ids)
+     return {"imported": len(ids), "skipped": len(req.proxies)-len(ids), "proxy_ids": ids,
+@@ -245,5 +263,5 @@
+ def admin_verification_capabilities(x_admin_key: str = Header(default="")):
+     require_admin(x_admin_key)
+-    return {"version":1,"quarantined_import":True}
++    return {"version":1,"quarantined_import":True,"manual_catalog":True}
+
+ @app.get("/v1/admin/proxies")
+@@ -251,8 +269,22 @@
+     require_admin(x_admin_key)
+     with closing(dbmod.connect(DB_PATH)) as db:
++        db.execute("BEGIN")
+         rows=db.execute("SELECT id,country,type,provider,status,assigned_license_id FROM proxies ORDER BY id DESC LIMIT ?",
+                         (max(1,min(200,limit)),)).fetchall()
+         key=geoip_guard.key_from_env()
+-        return [dict(r,verification=geoip_guard.public_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms())) for r in rows]
++        flexible=os.environ.get("NEST_FLEXIBLE_SECONDARY")=="1"
++        return [dict(r,catalog=manual_routes.admin_view(db,r["id"],flexible),verification=geoip_guard.public_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms())) for r in rows]
++
++@app.post("/v1/admin/proxies/{pid}/catalog")
++def admin_catalog(pid: int, req: CatalogChange, x_admin_key: str = Header(default="")):
++    require_admin(x_admin_key)
++    with closing(dbmod.connect(DB_PATH)) as db:
++        try:
++            manual_routes.configure(db, pid, **req.model_dump())
++        except ValueError as exc:
++            code = str(exc)
++            raise HTTPException({"not_found":404, "busy":409}.get(code, 422), code)
++    return {"ok": True}
++
+
+ @app.post("/v1/admin/proxies/{pid}/verify")
+--- a/app/pro_routes.py
++++ b/app/pro_routes.py
+@@ -3,5 +3,5 @@
+ import hmac,time
+
+-from . import db as legacy
++from . import db as legacy, manual_routes
+
+ _flexible_secondary_enabled=False
+@@ -43,4 +43,5 @@
+     with db:
+         db.execute("BEGIN IMMEDIATE")
++        manual_routes.install(db)
+         if "region_policy" not in {row["name"] for row in db.execute("PRAGMA table_info(pro_routes)")}:
+             db.execute("ALTER TABLE pro_routes ADD COLUMN region_policy TEXT NOT NULL DEFAULT 'strict' CHECK(region_policy IN ('strict','flexible'))")
+@@ -119,6 +120,12 @@
+
+
+-def validate(db, key, hwid, *, profile_id, action, route_id=None, primary_id=None, region_policy="strict", accept_region_warning=False):
++def validate(db, key, hwid, *, profile_id, action, route_id=None, primary_id=None, region_policy="strict", accept_region_warning=False, candidate_id=None, offer_id=None):
+     """Call from the existing rate-limited validate handler with protocol 2."""
++    if ((candidate_id is not None and (not _uuid(candidate_id) or action not in ("offer", "bind", "cancel")))
++            or (offer_id is not None and (not _uuid(offer_id) or action not in ("bind", "cancel")))
++            or (action in ("list", "offer") and route_id is not None and (action == "list" or candidate_id))
++            or (action == "cancel" and not candidate_id)
++            or (action in ("bind", "cancel") and bool(candidate_id) != bool(offer_id))):
++        return _error("BAD_PROFILE", "Некорректный запрос маршрута.")
+     # Validate explicit policy even for direct callers not using Pydantic.
+     if (region_policy not in ("strict","flexible") or type(accept_region_warning) is not bool
+@@ -143,5 +150,5 @@
+         primary = profile_id == "primary"
+         if ((primary and action != "validate") or (not primary and not _uuid(profile_id))
+-                or action not in ("validate", "offer", "bind")):
++                or action not in ("validate", "list", "offer", "bind", "cancel")):
+             return _error("BAD_PROFILE", "Некорректный запрос профиля.")
+         first = _slot(db, lid, 1)
+@@ -156,5 +163,5 @@
+             if not first or (action != "validate" and first["route_id"] != primary_id):
+                 return _error("ACCOUNT_CHANGED", "Проверьте ключ Pro и основной профиль.")
+-            if action != "offer" and not _uuid(route_id):
++            if action not in ("list", "offer") and not _uuid(route_id):
+                 return _error("NO_BINDING", "Нет назначения за этим профилем. Обратитесь в поддержку.")
+             if not db.execute(
+@@ -183,4 +190,12 @@
+         # Don't register devices on a missing or incorrect secondary binding.
+         second = _slot(db, lid, 2)
++        if not primary:
++            reply = manual_routes.handle(db, lic, hwid, first, second, action=action, profile_id=profile_id,
++                                         policy=region_policy, route_id=route_id, candidate_id=candidate_id,
++                                         offer_id=offer_id, flexible=_flexible_secondary_enabled)
++            if reply is not None:
++                if not reply["ok"]:
++                    legacy.log(db, lid, "pro_manual_denied", reply["error"])
++                return reply
+         if not primary and action != "offer" and (
+                 not second or route_id != second["route_id"] or
+@@ -242,4 +257,5 @@
+         else:
+             result["route"]["flexible_secondary_available"]=_flexible_secondary_enabled
++            result["route"]["manual_secondary_available"]=manual_routes.enabled()
+         result["license"].pop("key", None)
+         return result
+--- a/app/geoip_admin.py
++++ b/app/geoip_admin.py
+@@ -26,5 +26,5 @@
+         row=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
+         if row is None: raise NotFound()
+-        if row["status"]=="disabled": raise Unavailable()
++        if row["status"] in ("disabled","retired"): raise Unavailable()
+         snapshot=dict(row)
+         prev=geoip_guard.public_state(db,pid,key=key,now_ms=now_ms())
+@@ -79,6 +79,6 @@
+ _worker=None
+ def _cycle(path):
+-    # Recheck only pool entries and reservations with no bound profile.
+-    # Never checks/rotates existing active route automatically.
++    # HF3 keeps existing pins untouched. Manual opt-in includes fresh proof for
++    # its flexible bound routes (the client requires it on cold start); no rotation.
+     while not _stop.wait(60):
+         try:
+@@ -87,11 +87,15 @@
+                 rows=db.execute("""SELECT p.id FROM proxies p
+                     LEFT JOIN proxy_geoip_current g ON g.proxy_id=p.id
+-                    WHERE (p.status IN ('free','quarantined') OR EXISTS
++                    LEFT JOIN pro_candidates c ON c.proxy_id=p.id AND ?=1
++                    LEFT JOIN pro_manual_offers o ON o.candidate_id=c.candidate_id
++                    WHERE ((o.bound IS NOT NULL AND o.policy='flexible') OR p.status IN ('free','quarantined') OR EXISTS
+                             (SELECT 1 FROM pro_routes r WHERE r.proxy_id=p.id AND r.slot=2 AND r.profile_id IS NULL))
+                       AND p.status!='disabled'
+                       AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
+-                      AND (g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
++                      AND ((c.proxy_id IS NOT NULL AND g.connection_verified=1 AND g.checked_at<=?)
++                           OR g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
+                            OR (g.status!='verified' AND g.checked_at<=?))
+-                    ORDER BY COALESCE(g.checked_at,0),p.id LIMIT 2""",(t+60_000,t-15*60_000)).fetchall()
++                    ORDER BY COALESCE(g.checked_at,0),p.id LIMIT 5""",
++                    (int(os.environ.get("NEST_MANUAL_SECONDARY")=="1"),t-180_000,t+60_000,t-15*60_000)).fetchall()
+                 ids=[r[0] for r in rows]
+             verify_batch(path,ids)
+--- a/app/static/admin.html
++++ b/app/static/admin.html
+@@ -14,4 +14,11 @@
+ .proxy-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.proxy-head h3{margin:0}.proxy-notice{margin:10px 0;padding:12px;border:1px solid #35495c;border-radius:9px;color:#c5d5e5;background:#0f1923;font-size:13px}.proxy-summary{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.proxy-summary span{font-size:12px;border:1px solid #395164;border-radius:8px;background:#0e1925;padding:6px 9px}.proxy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}.proxy-item{min-width:0;border:1px solid #314459;border-radius:11px;padding:12px;background:#111b26}.proxy-item header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.proxy-item header strong{font-size:15px}.proxy-item .provider{color:#92a8bd;font-size:12px;overflow-wrap:anywhere}.proxy-status{display:inline-flex;font-size:12px;line-height:1.35;font-weight:650;border:1px solid currentColor;border-radius:8px;padding:4px 7px}.proxy-status[data-status=verified]{color:#79e3bc}.proxy-status[data-status=mismatch]{color:#ffb071}.proxy-status[data-status=auth_required],.proxy-status[data-status=error]{color:#ff9b9b}.proxy-status[data-status=stale],.proxy-status[data-status=unverified]{color:#a7b9cc}.proxy-countries{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}.proxy-countries div{padding:9px;border-radius:8px;background:#1a2938;min-width:0}.proxy-countries small,.proxy-meta small{display:block;color:#9eb3c7;font-size:11px}.proxy-countries b{font-size:16px;display:block;margin-top:3px}.proxy-meta{font-size:12px;line-height:1.5;overflow-wrap:anywhere}.proxy-meta div{margin:6px 0}.proxy-actions{display:flex;gap:7px;flex-wrap:wrap}.proxy-actions button{margin-top:7px;min-height:36px;font-size:13px}.proxy-actions button:focus-visible,#proxyImportButton:focus-visible{outline:2px solid #82bfff;outline-offset:3px}.proxy-noresult{color:#a7b9cc;font-size:13px}.proxy-item[hidden]{display:none}
+ .proxy-geo-line{margin-top:9px}.proxy-status[data-status=ip_conflict]{color:#ff9b9b}.proxy-geo{font-weight:550}.proxy-countries b{overflow-wrap:anywhere}
++.manual-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px}
++.manual-fields label,.manual-edit label{display:block;color:#b5cbe4;font-size:13px;overflow-wrap:anywhere}
++.manual-fields input,.manual-fields select,.manual-edit input{margin-top:5px}
++.manual-edit{border-top:1px solid #35495c;margin-top:12px;padding-top:12px}
++.manual-edit label{margin-top:8px}.manual-edit summary{cursor:pointer;color:#aecfff}
++.proxy-item :focus-visible,#manualForm :focus-visible{outline:2px solid #76e3c9;outline-offset:2px}
++.proxy-item strong,.proxy-meta,.manual-edit{overflow-wrap:anywhere}
+ </style></head><body>
+ <h1>🪺 NestDesk — Admin <span class="muted">ключи · пул прокси · статистика</span></h1>
+@@ -37,4 +44,21 @@
+  <pre id="newKey"></pre>
+ </div>
++<div class="card"><h3>Добавить прокси для второго профиля</h3>
++ <p class="muted">Укажите номер лицензии Pro из таблицы. Владелец увидит название, страну и протокол после проверки связи. Для каждого прокси укажите отдельный адрес.</p>
++ <form id="manualForm" autocomplete="off">
++  <div class="manual-fields">
++   <label>Публичное название<input name="label" placeholder="Амстердам 1" maxlength="40" required></label>
++   <label>Номер лицензии Pro<input name="license" type="number" min="1" required></label>
++   <label>Страна каталога<select name="region"><option>DE</option><option>NL</option><option>SG</option><option>KZ</option><option>US</option><option>JP</option><option>GB</option></select></label>
++   <label>Протокол<select name="protocol"><option>https</option><option>http</option></select></label>
++   <label>Адрес<input name="host" required maxlength="253"></label>
++   <label>Порт<input name="port" type="number" min="1" max="65535" required></label>
++   <label>Логин<input name="login" maxlength="250"></label>
++   <label>Пароль<input name="secret" type="password" maxlength="500" autocomplete="new-password"></label>
++  </div>
++  <button id="manualAdd" disabled>Добавить на проверку</button>
++  <span id="manualResult" role="status" aria-live="polite"></span>
++ </form>
++</div>
+ <div class="card"><h3>Импорт прокси (JSON-массив)</h3>
+  <p class="muted">Формат: [{"country":"SG","host":"1.2.3.4","port":1080,"login":"u","password":"p","provider":"iproyal"}]</p>
+@@ -62,6 +86,6 @@
+  return '<span class="tile '+(empty?'empty':'')+'">'+esc(name)+'<b>'+esc(value)+'</b></span>'
+ }
+-let generation=0,proxyCapability=false,proxyRows=[],proxyBusy=false,verifyPending=new Set()
+-$('key').oninput=()=>{generation++; proxyCapability=false; proxyRows=[]; verifyPending=new Set(); updateCapability(); $('proxies').value=''; $('importResult').textContent=''; $('proxyImportButton').disabled=true; $('panel').hidden=true;$('stats').textContent='Нажмите «Войти»'}
++let manualSupported=false,generation=0,proxyCapability=false,proxyRows=[],proxyBusy=false,verifyPending=new Set()
++$('key').oninput=()=>{$('manualForm').reset();$('manualResult').textContent='';generation++; proxyCapability=false; proxyRows=[]; verifyPending=new Set(); updateCapability(); $('proxies').value=''; $('importResult').textContent=''; $('proxyImportButton').disabled=true; $('panel').hidden=true;$('stats').textContent='Нажмите «Войти»'}
+ async function loadAll(){
+  proxyCapability=false;updateCapability()
+@@ -109,5 +133,5 @@
+  const conflict=v.connection_reason==='egress-conflict'||v.reason==='ip-conflict'||v.reason==='source-ip-conflict'||v.status==='ip_conflict'
+  let status=conflict?'ip_conflict':v.status==='auth_required'?'auth_required':v.status==='error'?'error':v.status==='stale'?'stale':'unverified'
+- const geoOnlyError=v.status==='error'&&v.reason==='source-conflict'&&v.geo_status==='country_conflict'
++ const geoOnlyError=v.status==='error'&&(v.reason==='source-conflict'&&v.geo_status==='country_conflict'||v.reason==='missing-country'&&v.geo_status==='unknown')
+  if(v.connection_verified===true&&!conflict&&v.status!=='auth_required'&&v.status!=='stale'&&(v.status!=='error'||geoOnlyError)){
+    status=fresh&&consistent?'verified':'stale'
+@@ -123,4 +147,5 @@
+ function box(label,value){const d=node('div');d.append(node('small',label),node('b',value||'—'));return d}
+ function updateCapability(){
++ $('manualAdd').disabled=!manualSupported||!proxyCapability||proxyBusy
+  $('proxyImportButton').disabled=!proxyCapability||proxyBusy
+  $('createLicenseButton').disabled=!proxyCapability||proxyBusy
+@@ -134,8 +159,88 @@
+   const d=await r.json()
+   if(seq!==generation)return
++  manualSupported=d?.manual_catalog===true
++  $('manualAdd').title=manualSupported?'':'Требуется сервер с поддержкой каталога 2.5'
+   proxyCapability=d?.version===1&&d.quarantined_import===true
+  }catch{}
+  if(seq!==generation)return
+  updateCapability();renderProxyRows()
++}
++const catalogLabels={
++ retired:'Выведен из пула',available:'Доступен для ручного выбора',off:'Ручной выбор выключен на сервере',
++ automatic:'Общий пул',reserved:'Зарезервирован до подтверждения',legacy_offer:'Резерв прежней версии',
++ bound:'Привязан',disabled:'Отключён',duplicate:'Адрес уже занят',assigned:'Назначен',
++ quarantined:'На проверке',connection:'Требуется свежая проверка связи',expired:'Срок прокси истёк',
++ unsupported:'Протокол недоступен для профиля',geography:'Нужна подтверждённая страна'
++}
++async function catalogPost(path,body,seq){
++ const r=await fetch('/v1/admin/proxies/'+path,{method:'POST',headers:headers(),body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'})
++ if(seq!==generation)throw Error()
++ if(!r.ok)throw Error(r.status===409?'Уже занят. Обновите каталог.':r.status===422?'Проверьте номер лицензии Pro и название. Разрешены буквы, цифры, дефис, скобки и пробел.':r.status===401?'Войдите заново.':'Запрос не подтверждён. Сначала обновите каталог.')
++ return r.json()
++}
++$('manualForm').onsubmit=async e=>{
++ e.preventDefault()
++ if(!manualSupported||!proxyCapability||proxyBusy)return
++ const seq=generation,form=e.currentTarget,f=new FormData(form),status=$('manualResult')
++ const catalog={action:'publish',name:f.get('label').trim(),license_id:Number(f.get('license'))}
++ const proxy={host:f.get('host').trim(),port:Number(f.get('port')),login:f.get('login'),password:f.get('secret'),type:f.get('protocol'),country:f.get('region')}
++ proxyBusy=true;updateCapability();status.textContent='Сохраняем и проверяем…'
++ try{
++  const result=await catalogPost('import',{proxies:[proxy],catalog,verification_required:true},seq)
++  if(seq!==generation)return
++  if(result?.imported!==1||!proxyId(result?.proxy_ids?.[0]))throw Error()
++  form.reset()
++  status.textContent='Добавлен прокси №'+result.proxy_ids[0]+'. Статус проверки в каталоге.'
++  await loadAll()
++ }catch(err){if(seq===generation)status.textContent=err.message||'Ответ не получен. Перед повтором обновите каталог.'}
++ finally{form.elements.namedItem('secret').value='';proxyBusy=false;updateCapability();renderProxyRows()}
++}
++function catalogControls(item,x,meta,actions,verify){
++ const c=x.catalog
++ if(!c)return
++ const label=Object.hasOwn(catalogLabels,c.state)?catalogLabels[c.state]:'Статус неизвестен'
++ meta.append(node('div',label+(c.slot?' · профиль '+c.slot:'')+(c.license_id?' · Pro №'+c.license_id:'')))
++ if(['disabled','retired'].includes(x.status))verify.disabled=true
++ if(['assigned','reserved','bound','retired'].includes(c.state)||!manualSupported)return
++ const seq=generation
++ async function change(body){
++  if(proxyBusy||seq!==generation)return
++  proxyBusy=true;updateCapability()
++  try{
++   const result=await catalogPost(x.id+'/catalog',body,seq)
++   if(result?.ok!==true)throw Error()
++   if(seq===generation)await loadAll()
++  }catch(err){if(seq===generation)$('proxyCapability').textContent=err.message||'Изменение не подтверждено. Обновите каталог.'}
++  finally{proxyBusy=false;updateCapability();renderProxyRows()}
++ }
++ if(c.state==='legacy_offer'){
++  const retire=node('button','Снять старый резерв','ghost')
++  retire.onclick=()=>{
++   if(confirm('Снять неподтверждённый резерв лицензии №'+c.owner+'? Прежний мастер перестанет работать, а этот прокси будет выведен из пула без повторной выдачи.'))
++    change({action:'retire',license_id:c.owner})
++  }
++  actions.append(retire)
++  return
++ }
++ const disabled=x.status==='disabled'
++ const toggle=node('button',disabled?'Включить':'Отключить','ghost')
++ toggle.disabled=proxyBusy
++ toggle.onclick=()=>{if(confirm(toggle.textContent+' прокси №'+x.id+'?'))change({action:disabled?'enable':'disable'})}
++ actions.append(toggle)
++ if(!['http','https'].includes(x.type))return
++ const edit=node('details',null,'manual-edit'),form=node('form')
++ edit.append(node('summary','Допуск для второго профиля'),form)
++ const labelField=node('label','Публичное название'),name=node('input')
++ name.value=c.name||'';name.required=true;name.maxLength=40;labelField.append(name)
++ const grant=node('label','Номер лицензии Pro'),owner=node('input')
++ owner.readOnly=!!c.disclosed;owner.type='number';owner.min=1;owner.required=true;owner.value=c.license_id||'';grant.append(owner)
++ const save=node('button','Сохранить доступ');save.disabled=proxyBusy
++ form.append(labelField,grant,save)
++ form.onsubmit=e=>{
++  e.preventDefault()
++  if(confirm('Закрепить выбор прокси №'+x.id+' за лицензией Pro №'+owner.value+'? Автоматическая выдача этого прокси отключится.'))
++   change({action:'publish',name:name.value.trim(),license_id:Number(owner.value)})
++ }
++ item.append(edit)
+ }
+ function renderProxyRows(){
+@@ -152,5 +257,5 @@
+   const x=rows[i],v=checks[i],item=node('article',null,'proxy-item'),head=node('header'),info=node('div')
+   item.dataset.proxyId=String(x.id)
+-  info.append(node('strong','Прокси №'+x.id),node('div',typeof x.provider==='string'?x.provider.slice(0,64):'Поставщик неизвестен','provider'))
++  info.append(node('strong',(x.catalog?.name?x.catalog.name+' · ':'')+'Прокси №'+x.id+(x.type?' · '+String(x.type).toUpperCase():'')),node('div',typeof x.provider==='string'?x.provider.slice(0,64):'Поставщик неизвестен','provider'))
+   const pill=node('span',PROXY_STATES[v.status],'proxy-status');pill.dataset.status=v.status
+   head.append(info,pill)
+@@ -160,5 +265,5 @@
+   const meta=node('div',null,'proxy-meta')
+   meta.append(node('div','Проверка: '+(v.checkedAt?new Date(v.checkedAt).toLocaleString('ru'):'не проводилась')))
+-  const binding=x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
++  const binding=x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:x.catalog?.owner||'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='quarantined'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
+   meta.append(node('div',binding))
+   const actions=node('div',null,'proxy-actions'),verify=node('button',verifyPending.has(x.id)?'Проверяем…':'Проверить','ghost')
+@@ -166,5 +271,5 @@
+   verify.onclick=()=>verifyProxy(x.id,generation)
+   actions.append(verify)
+-  if(x.status==='assigned'){
++  if(x.status==='assigned'&&!x.catalog?.slot){
+    const replace=node('button','Заменить IP','ghost');replace.type='button';replace.disabled=!proxyCapability||proxyBusy
+    replace.title=proxyCapability?'Отдельное действие с подтверждением. Сервер обязан выбрать только свежий проверенный маршрут с учётом правил страны.':'Без подтверждения серверной защиты новые назначения отключены.'
+@@ -180,5 +285,5 @@
+    actions.append(replace)
+   }
+-  item.append(head,geoLine,countries,meta,actions);host.append(item)
++  item.append(head,geoLine,countries,meta,actions);catalogControls(item,x,meta,actions,verify);host.append(item)
+  }
+  filterRows()
+@@ -223,5 +328,5 @@
+  finally{arr=null;proxyBusy=false;updateCapability();if(seq===generation)renderProxyRows()}
+ }
+-setInterval(()=>{if(!$('panel').hidden&&!proxyBusy&&!verifyPending.size&&!document.activeElement?.closest('.proxy-item'))renderProxyRows()},30000)
++setInterval(()=>{if(!$('panel').hidden&&!proxyBusy&&!verifyPending.size&&!document.activeElement?.closest('.proxy-item')&&!document.querySelector('.manual-edit[open]'))renderProxyRows()},30000)
+ $('key').onkeydown=e=>{if(e.key==='Enter')loadAll()}
+ </script></body></html>

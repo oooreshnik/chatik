@@ -1,4 +1,4 @@
-import {createElement as glyph,AudioLines,Settings2,X,Minus,Maximize2,Mic,MicOff,PhoneOff,Phone,Clock3,ShieldCheck,
+import {createElement as glyph,AudioLines,Settings2,X,Minus,Maximize2,Mic,MicOff,VolumeX,PhoneOff,Phone,Clock3,ShieldCheck,
  MessagesSquare,ArrowDown,GripVertical,FolderOpen,MessageSquarePlus,FilePenLine,ChevronLeft,KeyRound,Globe,Brain,Bell,
  Headphones,ChevronRight,Check,Trash2,Info,BookOpen,RotateCcw,Volume2,Unplug,LoaderCircle,Radio,Pause,LockKeyhole} from 'lucide'
 import {flight} from '../chatik-assets/flight.mjs'
@@ -47,7 +47,8 @@ export function assistantView(button){
     <button class="al-start al-action" disabled><i data-g="Phone"></i>Начать</button>
     <button class="al-setup al-action" hidden><i data-g="KeyRound"></i>Добавить ключ</button>
     <button class="al-mute" disabled hidden></button>
-    <button class="al-stop" hidden disabled><i data-g="PhoneOff"></i><span>Завершить</span></button>
+    <button class="al-interrupt" disabled hidden title="Отключить озвучку текущей реплики" aria-label="Отключить озвучку текущей реплики"></button>
+    <button class="al-stop" hidden disabled aria-label="Завершить разговор" title="Завершить разговор"><i data-g="PhoneOff"></i><span>Завершить</span></button>
    </div>
   </section>
   <section class="al-panel">
@@ -97,7 +98,7 @@ export function assistantView(button){
      <label class="al-option"><i data-g="Globe"></i><span>Поиск Google<small>Может оплачиваться отдельно</small></span><input type="checkbox" name="search" role="switch"></label>
      <label class="al-option"><i data-g="Bell"></i><span>Сообщать о завершении задач</span><input type="checkbox" name="completion" role="switch"></label>
      <label class="al-option"><i data-g="Brain"></i><span>Передавать Google выбранную память</span><input type="checkbox" name="memory" role="switch"></label>
-     <button class="al-memory-open"><i data-g="Brain"></i>Просмотр и редактирование личной памяти<i data-g="ChevronRight"></i></button><button class="al-reserve"><i data-g="Headphones"></i>Резервный режим<i data-g="ChevronRight"></i></button>
+     <button class="al-memory-open"><i data-g="Brain"></i>Личная память<i data-g="ChevronRight"></i></button><button class="al-reserve"><i data-g="Headphones"></i>Резервный режим<i data-g="ChevronRight"></i></button>
      <div class="al-safety"><strong>Данные и расходы</strong>
       <div class="assistant-live-info"></div>
       <p>Во время разговора звук с микрофона передаётся Google Gemini Live. По запросу доступны названия проектов и чатов, состояние задач. Изменения требуют подтверждения.</p>
@@ -114,6 +115,8 @@ export function assistantView(button){
  button.replaceChildren(icon('AudioLines'))
  document.body.append(shade,dialog)
  const q=s=>dialog.querySelector(s)
+ const interrupt=q('.al-interrupt')
+ interrupt.append(glyph(VolumeX,{'aria-hidden':true,width:20,height:20}))
  const start=q('.al-start'),stop=q('.al-stop'),mute=q('.al-mute'),close=q('.al-close'),controls=q('.assistant-live-controls')
  const form=q('.assistant-config'),key=q('#alKey'),voice=q('.assistant-config select'),duration=q('[type=number]'),save=q('.al-save'),remove=q('.al-remove'),fallbackButton=q('.al-reserve')
  const search=q('[name=search]'),completion=q('[name=completion]'),memory=q('[name=memory]'),dispatcher=q('[name=dispatcher]')
@@ -174,6 +177,8 @@ export function assistantView(button){
   start.disabled=!idle||!configured||!loaded||busy||changed
   gear.toggleAttribute('data-unsaved',changed)
   mute.hidden=!live;mute.disabled=!live;stop.hidden=idle||fallback;stop.disabled=idle
+  interrupt.hidden=!live
+  if(!live)interrupt.disabled=true
   const text=muted?'Включить микрофон':'Выключить микрофон'
   mute.replaceChildren(icon(muted?'MicOff':'Mic'),el('span','al-sr',text))
   mute.title=text;mute.setAttribute('aria-label',text);mute.setAttribute('aria-pressed',String(muted))
@@ -437,6 +442,7 @@ export function assistantView(button){
  new MutationObserver(()=>dialog.toggleAttribute('data-covered',!!document.querySelector('dialog:modal'))).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
  setState('idle');lock()
  return {dialog,panel,open,dismiss,collapse,close,autoToggle,setAutoState,setTaskSnapshot,memoryOpen:q('.al-memory-open'),memoryReviewAvailable,memoryReviewDone,memoryField,memoryScope,memoryReviewSave,key,voice,duration,search,completion,memory,dispatcher,save,remove,fallbackButton,info,refs,start,mute,stop,settings,configure,feedbackText,setState,timer,line,split,stick,
+  interrupt,
   setLite(v){if(dialog.hasAttribute('data-lite')!==!!v){dialog.toggleAttribute('data-lite',!!v);lock()}},
    setBusy(v){busy=v;lock()},
   setPhase(v,isMuted){phase=v;muted=isMuted;lock()},

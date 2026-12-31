@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path')
 module.exports=async({win,q,click,until,wait,ok,repo,home})=>{
- const wc=win.webContents,dir=path.join(repo,'qa','office23')
+ const wc=win.webContents,dir=path.join(repo,'qa',process.env.QA24?'office24':'office23')
  fs.mkdirSync(dir,{recursive:true})
  async function shot(name){
   await wait(800)
@@ -35,6 +35,10 @@ module.exports=async({win,q,click,until,wait,ok,repo,home})=>{
  }))
  await action('Экспорт XLSX')
  ok(await Promise.race([saved,wait(10000).then(()=>false)])==='completed','real XLSX download')
+ if(process.env.QA24){
+  require('node:child_process').execFileSync('python',['-B',path.join(repo,'tests','office-reader.py'),file],{windowsHide:true})
+  ok(true,'independent Python ZIP/XML reader')
+ }
  await action('+ Лист')
  wc.debugger.attach('1.3')
  try{
@@ -59,4 +63,15 @@ module.exports=async({win,q,click,until,wait,ok,repo,home})=>{
  await shot('narrow')
  await action('В чат')
  ok(await q("document.querySelector('#prompt').value.includes('=SUM(C2:C4)')"),'draft preserved')
+ if(process.env.QA24){
+  await until("document.querySelector('.of-saved').textContent==='Сохранено'",'autosave',5000)
+  const {bookStore}=require('../main/office-store')
+  const {safeStorage}=require('electron')
+  const {validateSheets,calculate}=await import('../renderer/sheets.mjs')
+  const db=await q("window.nest.call('state',{})")
+  const chat=db.chats.find(c=>c.root===db.root)
+  const scope=JSON.stringify(['primary',chat.projectId,chat.id])
+  const restored=bookStore(home,safeStorage,scope,validateSheets).read()
+  ok(restored.version>=5&&restored.sheets.length===2&&calculate(restored.sheets[0]).C5===52800,'reload encrypted workbook after closing panel')
+ }
 }

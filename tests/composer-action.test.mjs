@@ -3,6 +3,21 @@ import assert from 'node:assert/strict'
 import {composerIntent,createComposerSteer} from '../renderer/composer-action.mjs'
 const turn={id:'a',chatId:'chat',root:'root',provider:'codex'}
 const base={working:true,turn,chatId:'chat',root:'root',profileId:'p',text:'',files:0}
+test('steer files stay pinned through confirmation, edits, failed receipt and retry',async()=>{
+ let s={...base,text:'go',files:1,paths:['один.png']},cleared=0,confirm,respond
+ const sent=[]
+ const c=createComposerSteer({read:()=>s,confirmFiles:()=>new Promise(r=>confirm=r),send:async request=>{sent.push(request);return respond()},clear:()=>cleared++})
+ let p=c.run();s.paths[0]='два.png';confirm(true);assert.equal(await p,false)
+ p=c.run();s.profileId='other';confirm(true);assert.equal(await p,false)
+ s.profileId='p';p=c.run();confirm(false);assert.equal(await p,false);assert.equal(sent.length,0)
+ respond=()=>{throw Error('rejected')}
+ p=c.run();confirm(true);assert.equal(await p,false);assert.equal(cleared,0)
+ respond=()=>{s.paths=['edited.png']}
+ p=c.run();confirm(true);assert.equal(await p,true);assert.equal(cleared,0)
+ assert.deepEqual(sent.at(-1),{text:'go',chatId:'chat',turnId:'a',profileId:'p',root:'root',files:['два.png']})
+ respond=()=>{}
+ p=c.run();confirm(true);assert.equal(await p,true);assert.equal(cleared,1)
+})
 test('exact selected turn distinguishes stop, steer, normal send and unsupported drafts',()=>{
  assert.equal(composerIntent({...base,working:false}).kind,'send')
  assert.equal(composerIntent(base).kind,'stop')

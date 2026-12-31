@@ -22,16 +22,16 @@ export function regionClock(region,now){
 const unavailable=()=>({status:'unknown',checkedAt:null,result:null})
 export function routeResult(response,checkedAt){
  // Main process must validate 2xx status and IP (net.isIP) before ok:true.
- if(response?.ok===false&&response.reason==='region-unconfirmed')return {status:'region-unconfirmed',checkedAt,result:null}
+ if(response?.ok===false&&response.reason==='region-unconfirmed')return {status:'region-unconfirmed',checkedAt,result:null,...(response.regionAdvisory?{regionAdvisory:true}:{})}
  if(response?.ok===false&&response.reason==='region-mismatch'&&[response.expectedCountry,response.observedCountry].every(x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x)))
-  return {status:'region-mismatch',expectedCountry:response.expectedCountry,observedCountry:response.observedCountry,checkedAt,result:null}
+  return {status:'region-mismatch',...(response.regionAdvisory?{regionAdvisory:true}:{}),expectedCountry:response.expectedCountry,observedCountry:response.observedCountry,checkedAt,result:null}
  if(response?.ok!==true||typeof response.data?.ip!=='string'||!clean(response.data.ip,45))return {status:'failed',checkedAt,result:null}
  return {status:'verified',checkedAt,result:{ip:clean(response.data.ip,45),country:/^[A-Z]{2}$/.test(response.data.country||'')?response.data.country:null,city:clean(response.data.city)||null}}
 }
 export function routeDisplay(view){
  const label={unknown:'Не проверено',checking:'Проверяем подключение…',verified:'Прокси проверен',failed:'Не удалось проверить прокси',unavailable:'Проверка недоступна',
-  'region-mismatch':'Назначен регион '+view?.expectedCountry+', проверка показала '+view?.observedCountry+'. Повторите проверку или обратитесь в поддержку.',
-  'region-unconfirmed':'Регион не подтверждён. Повторите проверку или обратитесь в поддержку.'}[view?.status]||'Не проверено'
+  'region-mismatch':view?.regionAdvisory?'Прокси доступен. Назначен регион '+view.expectedCountry+', по IP — '+view.observedCountry+'. Можно продолжать работу.':'Назначен регион '+view?.expectedCountry+', проверка показала '+view?.observedCountry+'. Повторите проверку или обратитесь в поддержку.',
+  'region-unconfirmed':view?.regionAdvisory?'Прокси доступен. Страну по IP определить не удалось. Можно продолжать работу.':'Регион не подтверждён. Повторите проверку или обратитесь в поддержку.'}[view?.status]||'Не проверено'
  return {status:view?.status||'unknown',label,result:view?.status==='verified'?view.result:null,checkedAt:view?.checkedAt??null}
 }
 // One automatic check per authorized profile entry. Header clicks don't call this.

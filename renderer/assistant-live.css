@@ -61,7 +61,7 @@ body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{b
 #assistantLiveDialog .al-close:hover{background:#ff71691f;color:#ff9a86}
 .al-body{min-height:0;display:grid;grid-template-columns:1.05fr 1fr;padding:20px 22px 4px;gap:18px}
 .al-scene{position:relative;display:grid;grid-template-rows:minmax(0,1fr) 87px 62px;min-height:0;isolation:isolate;padding-bottom:12px}
-.al-scene:before,.al-scene:after{content:'';position:absolute;inset:-5% -5% 0;z-index:-1;pointer-events:none}
+.al-scene:before,.al-scene:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
 .al-scene:before{background:radial-gradient(circle,#8feae1 .8px,transparent 1px) 0 0/8px 8px;opacity:.19;
  mask-image:radial-gradient(ellipse 52% 32% at 26% 26%,black,transparent),radial-gradient(ellipse 42% 34% at 88% 55%,black,transparent)}
 .al-scene:after{background:radial-gradient(ellipse 57% 51% at 50% 35%,#0e857c88,#07566055 53%,transparent 86%);transition:opacity .4s}
@@ -88,7 +88,8 @@ body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{b
 #assistantLiveDialog .al-scene .al-action{min-width:min(208px,90%)}
 #assistantLiveDialog .al-stop{background:#ff8979;color:#351319;border-color:#ff968a;min-width:155px}
 #assistantLiveDialog .al-stop:hover:enabled{color:#310f11;background:#ffa190}
-#assistantLiveDialog .al-mute{width:54px;padding:0;background:#133946;border:1px solid #34606d;color:#dcfcfa}
+#assistantLiveDialog .al-mute,#assistantLiveDialog .al-interrupt{width:54px;padding:0;background:#133946;border:1px solid #34606d;color:#dcfcfa}
+#assistantLiveDialog .al-interrupt:enabled{color:var(--a);border-color:var(--a)}
 #assistantLiveDialog .al-mute[aria-pressed=true]{background:#502f36;color:#ffa48c;border-color:#824542}
 .al-sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .al-foot{gap:8px;color:#96b9c3;font-size:13px;justify-content:center;line-height:1.35;padding:0 18px;text-align:center}
@@ -154,7 +155,7 @@ body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{b
 #assistantLiveDialog input[role=switch]:checked{background:var(--a)}
 #assistantLiveDialog input[role=switch]:checked::after{background:#053331;transform:translateX(16px)}
 #assistantLiveDialog :is(input,textarea,select):disabled{opacity:.68;cursor:default}
-#assistantLiveDialog .al-reserve{padding:10px 12px;background:#12333e;color:#b8e3ea;justify-content:start}
+#assistantLiveDialog .al-reserve{padding:10px 12px;background:#12333e;color:#b8e3ea;justify-content:start;white-space:normal;max-width:100%;height:auto}
 .al-reserve i:last-child{margin-left:auto}
 .al-safety{color:var(--sub);font-size:13px;overflow-wrap:anywhere;user-select:text}
 .al-safety strong{color:var(--fg)}
@@ -193,6 +194,13 @@ body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{b
  .al-intro{gap:9px}
 }
 @media(max-width:710px){
+ #assistantLiveDialog:not([data-mini]){width:calc(100vw - 24px);border-radius:20px}
+ #assistantLiveDialog:not([data-mini]) .al-scene .assistant-live-controls :is(.al-interrupt,.al-mute){width:40px;padding:0}
+ #assistantLiveDialog:not([data-mini])[data-phase=ready] .al-scene .al-stop{min-width:40px;padding:0 10px}
+ #assistantLiveDialog:not([data-mini])[data-phase=ready] .al-stop span{display:none}
+ #assistantLiveDialog .al-fields :is(input,select,button){max-width:100%}
+ #assistantLiveDialog .al-fields{overflow-wrap:anywhere}
+ #assistantLiveDialog:not([data-mini]) .al-foot{padding:6px 12px;overflow:auto;align-items:safe center}
  #assistantLiveDialog[open]{grid-template-rows:50px minmax(0,1fr) 54px;height:calc(100vh - 40px);max-height:850px}
  .al-head{padding:0 10px;gap:4px}
  #assistantLiveDialog h2{font-size:16px}
@@ -333,7 +341,8 @@ body[data-theme=dark] #workbench #composer .line #assistantLiveButton:disabled{b
 #assistantLiveDialog .al-hero{touch-action:none;cursor:grab}
 #assistantLiveDialog[data-dragging] .al-hero{cursor:grabbing}
 #assistantLiveDialog .al-task-context{display:block;color:var(--sub);font-size:11px;line-height:1.28;max-width:100%;overflow-wrap:anywhere}
-#assistantLiveDialog .al-memory-open{display:flex;align-items:center;gap:8px;min-height:38px;text-align:left;background:transparent;border:1px solid var(--edge);color:var(--fg);border-radius:8px;padding:8px}
+#assistantLiveDialog .al-memory-open{display:flex;align-items:center;justify-content:start;gap:8px;min-height:38px;text-align:left;background:transparent;border:1px solid var(--edge);color:var(--fg);border-radius:8px;padding:8px 12px;white-space:normal;height:auto}
+#assistantLiveDialog .al-memory-open i:last-child{margin-left:auto}
 #assistantLiveDialog .al-memory-open svg{width:17px;height:17px;flex:none}
 #assistantLiveDialog .al-memory-open svg:last-child{margin-left:auto}
 #assistantLiveDialog[data-mini][open]{

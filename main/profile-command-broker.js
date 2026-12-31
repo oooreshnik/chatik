@@ -3,6 +3,7 @@
 // processes of that OS user; renderer/CLI never receives keys or spool access.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const {isId}=require('./working-profiles')
+const {leaseError}=require('./lease-errors')
 const TTL=120000,FRESH=20000,MAX=1024*1024,CAP=300,RETENTION=86400000
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x),uuid=x=>typeof x==='string'&&UUID.test(x)
@@ -264,10 +265,9 @@ function createRootLease({base,safe,transportSafe,profileId,authorized}={}){
  req(isId(profileId)&&typeof authorized==='function')
  const shared=path.join(path.resolve(base),'profile-root-lease-v1'),ledger=path.join(shared,'leases.bin'),mutex=path.join(shared,'mutex')
  let sharedCipher=transportSafe;const wire=()=>sharedCipher??=require('./shared-profile-transport').createSharedTransportSafe({base:path.resolve(base)})
- const fail=(msg,code)=>Object.assign(Error(msg),{code})
  const overlap=(a,b)=>{if(equalPath(a,b))return true;const rel=(x,y)=>{const r=path.relative(x,y);return r!==''&&!path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep)};return rel(a,b)||rel(b,a)}
  function transact(fn){
-  let held=false
+  let held=false,reason='lease-bootstrap'
   try{
    encryption(safe);dir(path.resolve(base));dir(shared,true)
    // DPAPI/ACL bootstrap may take seconds; never hold the shared ledger mutex
@@ -276,9 +276,10 @@ function createRootLease({base,safe,transportSafe,profileId,authorized}={}){
    const deadline=Date.now()+1000
    for(;;){
     try{fs.mkdirSync(mutex);held=true;break}
-    catch(e){if(e.code!=='EEXIST')throw e;if(Date.now()>=deadline)throw fail('Another profile is checking root leases or a previous lock is uncertain','ROOT_OVERLAP');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25)}
+    catch(e){if(e.code!=='EEXIST')throw e;if(Date.now()>=deadline)throw leaseError('lease-lock');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25)}
    }
    dir(mutex)
+   reason='lease-uncertain'
    let value
    try{value=readEncrypted(ledger,sharedSafe)}catch(e){
     if(e.code==='ENOENT')value={version:1,leases:[]}
@@ -294,16 +295,20 @@ function createRootLease({base,safe,transportSafe,profileId,authorized}={}){
    req(value.version===1&&Array.isArray(value.leases)&&value.leases.length<=1000&&value.leases.every(r=>uuid(r.leaseId)&&isId(r.profileId)&&typeof r.root==='string'&&path.isAbsolute(r.root)&&typeof r.readonly==='boolean'&&clock(r.createdAt)))
    const result=fn(value)
    writeEncrypted(ledger,sharedSafe,value);return result
-  }catch(e){if(e.code==='ROOT_OVERLAP')throw e;throw fail('Profile root lease unavailable; no remote write may proceed','LEASE_UNAVAILABLE')}
+  }catch(e){
+   if(e?.code==='ROOT_OVERLAP'&&['root-overlap','lease-lock'].includes(e.reason))throw leaseError(e.reason)
+   throw leaseError(['EACCES','EPERM'].includes(e?.code)?'lease-bootstrap':reason)
+  }
   finally{if(held)try{fs.rmdirSync(mutex)}catch{}}
  }
  return function acquireRoot({canonicalRoot,profileId:claimed,kind,readonly}={}){
-  if(!auth(authorized)||claimed!==profileId||typeof readonly!=='boolean'||typeof canonicalRoot!=='string')throw fail('Profile root lease unavailable','LEASE_UNAVAILABLE')
+  if(!auth(authorized)||claimed!==profileId)throw leaseError('lease-authorization')
+  if(typeof readonly!=='boolean'||typeof canonicalRoot!=='string')throw leaseError('lease-root')
   let root
-  try{root=dir(path.resolve(canonicalRoot));req(equalPath(root,canonicalRoot))}catch{throw fail('Invalid canonical project root','LEASE_UNAVAILABLE')}
+  try{root=dir(path.resolve(canonicalRoot));req(equalPath(root,canonicalRoot))}catch{throw leaseError('lease-root')}
   const leaseId=crypto.randomUUID()
   transact(value=>{
-   if(value.leases.some(r=>overlap(r.root,root)&&(!r.readonly||!readonly)))throw fail('Another profile is using an overlapping project root','ROOT_OVERLAP')
+   if(value.leases.some(r=>overlap(r.root,root)&&(!r.readonly||!readonly)))throw leaseError('root-overlap')
    req(value.leases.length<1000);value.leases.push({leaseId,profileId,root,readonly,createdAt:Date.now()})
   })
   let released=false

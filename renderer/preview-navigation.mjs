@@ -1,4 +1,4 @@
-// Deliberately only local project HTML or MP4; no browser URL navigation or filesystem escape.
+// Deliberately only local project HTML, MP4 or WebM; no browser URL navigation or filesystem escape.
 const slash=s=>s.replaceAll('\\','/')
 export function localPreviewAddress(input,root){
  if(typeof input!=='string'||typeof root!=='string')return null
@@ -15,7 +15,7 @@ export function localPreviewAddress(input,root){
   if(win?!value.toLowerCase().startsWith(prefix.toLowerCase()):!value.startsWith(prefix))return null
   value=value.slice(prefix.length)
  }
- if(!value||/[:?#\0-\x1f\x7f]/.test(value)||!(/\.(?:html?|mp4)$/i.test(value)))return null
+ if(!value||/[:?#\0-\x1f\x7f]/.test(value)||!(/\.(?:html?|mp4|webm)$/i.test(value)))return null
  const parts=value.split('/');if(parts.some(x=>!x||x==='..'||x==='.'))return null
  return parts.join('/')
 }

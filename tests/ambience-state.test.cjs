@@ -6,6 +6,20 @@ const result=esbuild.buildSync({entryPoints:[path.join(root,'renderer/ambience.m
 const moduleShim={exports:{}};
 new Function('module','exports','require',result.outputFiles[0].text)(moduleShim,moduleShim.exports,require);
 const {createActivityTracker,createAmbienceTransition,ambienceStatus}=moduleShim.exports;
+const {rasterWave,motionMode}=moduleShim.exports;
+assert.equal(motionMode('still'),'still')
+assert.equal(motionMode('winter'),'winter')
+assert.equal(motionMode('invalid'),'live')
+const point=[143,271,2]
+const waves=['idle','reading','editing','responding'].map(s=>{
+ const v=createAmbienceTransition()
+ v.set(s,0,true)
+ const value=rasterWave(...point,...v.sample(1).slice(6))
+ assert(value>=0&&value<=1)
+ return value
+})
+assert.equal(waves[0],0)
+assert.equal(new Set(waves).size,4)
 let now=1000,updates=[];
 const tracker=createActivityTracker((n,waiting,status,v)=>updates.push({...v}),()=>now);
 const event=(phase,id,chatId,root,status)=>tracker.event({kind:'agent-work',phase,turnId:id,chatId,root,status});

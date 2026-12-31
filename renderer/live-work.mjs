@@ -239,7 +239,7 @@ export function mountLiveWork({host,call,context,ready=()=>true,allowed=()=>true
   const paint=()=>{
    host.hidden=!items.length||!liveScope();if(host.hidden)return
    const info=summaryState()
-   badge.textContent=fmtNum(info.events)+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(info.events)]||'событий')+' в журнале · '+info.active+' в работе'+(info.label?' · '+info.label:'')
+   badge.textContent=fmtNum(info.events)+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(info.events)]||'событий')+(info.active?' · '+info.active+' в работе':'')
    panel.dataset.active=String(info.active>0)
    const valid=new Set(items.map(itemKey));for(const key of expandedCommands)if(!valid.has(key))expandedCommands.delete(key)
    renderBody()

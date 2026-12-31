@@ -61,7 +61,11 @@ function assertAssigned(body,profileId,expectedId,{offer=false}={}){
     r.slot!==(primary?1:2)||typeof r.bound!=='boolean'||(!offer&&!r.bound))throw Error(primary?changed:noSecond)
  if(!policy(r.region_policy)||(primary&&policy(r.region_policy)!=='strict'))throw Error(changed)
  if((!primary&&!routeId(profileId))||(expectedId!==undefined&&expectedId!==r.id))throw Error(changed)
- if(!require('./proxy-connection-check').country(r.country)||r.country!==body.license.country)
+ // A manual slot has its own declared country. Never edit license.country.
+ const manual=!primary&&routeId(r.candidate_id)
+ if(r.candidate_id!=null&&!manual)throw Error(changed)
+ const {country}=require('./geo-country')
+ if(!country(r.country)||!country(body.license.country)||(!manual&&r.country!==body.license.country))
   throw Error('Регион маршрута не совпадает с подпиской или не подтверждён сервером. Обратитесь в поддержку.')
  check(body.proxy)
  return r
@@ -75,15 +79,21 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
   // Reset deliberately retains protected route state. A persisted protocol-2
   // pin belongs to this profile, not to the editable license-key field.
   const pinned=saved.assignedRoute??null
-  if((pinned&&!policy(pinned.region_policy))||(binding&&!policy(binding.region_policy))||(pinned&&binding&&policy(pinned.region_policy)!==policy(binding.region_policy)))throw Error(changed)
+  if((pinned&&!policy(pinned.region_policy))||(binding&&!policy(binding.region_policy))||(pinned&&binding&&(policy(pinned.region_policy)!==policy(binding.region_policy)||pinned.candidateId!==binding.candidateId)))throw Error(changed)
   if(pinned&&(!routeId(pinned.id)||!require('./proxy-connection-check').country(pinned.country)||!saved.routeEnc))throw Error(changed)
   if(pinned&&(!secondary&&pilot||secondary&&binding?.id!==pinned.id))throw Error(changed)
   if(secondary&&(!routeId(binding?.id)||pilot))throw Error('Для профиля нет подтверждённого отдельного назначения Pro. Обратитесь в поддержку.')
-  if(command&&(secondary||pilot||!saved.routeEnc||!pinned||pinned.id!==command.primaryId||!['offer','bind'].includes(command.action)||!routeId(command.profileId)||!routeId(command.primaryId)||(command.action==='bind'&&!routeId(command.routeId))))throw Error(noSecond)
+  if(command&&(secondary||pilot||!saved.routeEnc||!pinned||pinned.id!==command.primaryId||!['list','offer','bind','cancel'].includes(command.action)||!routeId(command.profileId)||!routeId(command.primaryId)||(['bind','cancel'].includes(command.action)&&!routeId(command.routeId))))throw Error(noSecond)
   if(command&&(!policy(command.region_policy)||(command.accept_region_warning===true&&(command.action!=='bind'||command.region_policy!=='flexible'))))throw Error(noSecond)
+  if(command){
+   const {action,candidateId,offerId}=command
+   if((candidateId!==undefined&&!routeId(candidateId))||(offerId!==undefined&&!routeId(offerId))||
+      (action==='list'&&candidateId!==undefined)||(action==='cancel'&&!candidateId)||
+      (['bind','cancel'].includes(action)?!!candidateId!==!!offerId:!!offerId))throw Error(noSecond)
+  }
   const selectedPolicy=command?policy(command.region_policy):secondary?policy(binding?.region_policy):'strict'
   const protocol=pilot?{}:{route_protocol:2,route_action:command?.action||'validate',profile_id:command?.profileId||profileId,
-    route_id:command?command.routeId:(binding?.id||pinned?.id),primary_id:command?.primaryId,...(selectedPolicy==='flexible'?{region_policy:'flexible'}:{}),...(command?.accept_region_warning===true?{accept_region_warning:true}:{})}
+    route_id:command?command.routeId:(binding?.id||pinned?.id),primary_id:command?.primaryId,candidate_id:command?.candidateId,offer_id:command?.offerId,...(selectedPolicy==='flexible'?{region_policy:'flexible'}:{}),...(command?.accept_region_warning===true?{accept_region_warning:true}:{})}
   const target=pilot?new URL('/chatik-pilot/v1/license/validate',endpoint).href:endpoint
   const opts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,hwid,light_protocol:1,...protocol}),signal,redirect:'error'}
   let result,p
@@ -102,7 +112,11 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
   if(body?.ok===true){
    if(pilot&&!body.light?.token)throw unavailable()
    if(command){
+    if(command.action==='list')return {ok:true,candidates:body.candidates}
+    if(command.action==='cancel')return {ok:true}
     assertAssigned(body,command.profileId,command.routeId,{offer:command.action==='offer'})
+    if((body.route.candidate_id??undefined)!==command.candidateId||
+       (command.candidateId&&(!routeId(body.route.offer_id)||(command.offerId&&command.offerId!==body.route.offer_id))))throw Error(noSecond)
     if(policy(body.route.region_policy)!==selectedPolicy)throw Error(noSecond)
     if(sameEndpoint(p,body.proxy)||body.route.id===command.primaryId)throw Error(noSecond)
     return body // a draft never replaces the primary route, even after bind
@@ -114,14 +128,17 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
    }
    if(secondary||body.route||pinned){
     const r=assertAssigned(body,profileId,binding?.id||pinned?.id)
-    if(policy(r.region_policy)!==selectedPolicy||(selectedPolicy==='flexible'&&(r.connection_verified!==true||r.health==='auth_required')))throw Error(changed)
+    if(policy(r.region_policy)!==selectedPolicy)throw Error(changed)
+    if(r.health==='auth_required'&&secondary)throw Error('Прокси отклонил авторизацию (HTTP 407). Обратитесь к администратору.')
+    if(selectedPolicy==='flexible'&&r.connection_verified!==true)throw Error('Серверная проверка прокси устарела. Повторите вход после обновления проверки администратором.')
+    if(secondary&&(r.candidate_id??undefined)!==binding.candidateId)throw Error(changed)
     if((binding&&binding.country!==r.country)||(pinned&&(!p||pinned.country!==r.country)))throw Error(changed)
    }
    if(body.light)body.light.pilot=pilot
    const proxy=check(body.proxy)
    const routeEnc=enc(JSON.stringify(proxy))
    if(!routeEnc)throw unavailable()
-   const settings={routeRequired:true,routeEnc,assignedRoute:body.route?{id:body.route.id,country:body.route.country,...(policy(body.route.region_policy)==='flexible'?{region_policy:'flexible'}:{})}:null}
+   const settings={routeRequired:true,routeEnc,assignedRoute:body.route?{id:body.route.id,country:body.route.country,...(body.route.candidate_id?{candidateId:body.route.candidate_id}:{}),...(policy(body.route.region_policy)==='flexible'?{region_policy:'flexible'}:{})}:null}
    if(deferSave)body[pendingSettings]=settings
    else save({...load(),...settings})
   }

@@ -17,4 +17,4 @@ export function chatActivity(){
  const forChat=id=>turns.get(byChat.get(id))||null
  return {register,forget,forChat,byTurn:id=>turns.get(id)||null,remember,restore,event,status:id=>status.get(id),count:()=>turns.size,any:()=>turns.size>0,all:()=>[...turns.values()],clear(){turns.clear();byChat.clear();drafts.clear();status.clear()}}
 }
-export const activityText={preparing:'Подготовка',thinking:'Думает',reading:'Читает файлы',editing:'Редактирует',checking:'Проверяет',tool:'Инструмент',approval:'Ждёт подтверждения',responding:'Отвечает',completed:'Завершено',cancelled:'Остановлено',error:'Ошибка'}
+export const activityText={queued:'В очереди · ждёт свободную папку или слот',preparing:'Подготовка',thinking:'Думает',reading:'Читает файлы',editing:'Редактирует',checking:'Проверяет',tool:'Инструмент',approval:'Ждёт подтверждения',responding:'Отвечает',completed:'Завершено',cancelled:'Остановлено',error:'Ошибка'}

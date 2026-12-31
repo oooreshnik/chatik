@@ -2,7 +2,7 @@
 <script type="module">
 import {mountAssistant} from '../renderer/assistant-live.mjs'
 let listeners=[],cb=e=>listeners.forEach(f=>f(e)),stopCount=0,sourceContext,stream,configured=false,permit=true,settings={voice:'Kore',seconds:180,search:false,completion:false,memory:false}
-window.fixtureBehavior={permission:'ok',permissionDelay:0,startDelay:0}
+window.fixtureBehavior={permission:'ok',permissionDelay:0,holdStart:false}
 window.fakeEvents=[]
 const config=()=>({...settings,configured})
 const call=async(op,v)=>{
@@ -11,7 +11,11 @@ const call=async(op,v)=>{
  if(op==='assistant:configure'){if(v.removeKey){configured=false}else{configured=!!(v.key||configured);settings={voice:v.voice,seconds:v.seconds,search:v.search,completion:v.completion,memory:v.memory}}return config()}
  if(op==='assistant:fallback:begin')return {id:'mock-fallback'}
  if(op==='assistant:fallback:ask'){cb({type:'assistant-fallback',id:'mock-fallback',kind:'text',text:'Резервный ответ'});return {ok:true}}
- if(op==='assistant:start'){await new Promise(r=>setTimeout(r,fixtureBehavior.startDelay));setTimeout(()=>cb({type:'assistant-live',kind:'ready',id:'mock-live'}),25);return {id:'mock-live',seconds:settings.seconds}}
+ if(op==='assistant:start'){
+  if(fixtureBehavior.holdStart)await new Promise(resolve=>{fixtureBehavior.releaseStart=resolve})
+  setTimeout(()=>cb({type:'assistant-live',kind:'ready',id:'mock-live'}),25)
+  return {id:'mock-live',seconds:settings.seconds}
+ }
  if(op==='assistant:stop')stopCount++
  return {ok:true}
 }

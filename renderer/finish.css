@@ -100,13 +100,16 @@ body[data-theme=dark] :is(#quotaAlert,#quotaNotice){color:#ffc479}
 #previewConsole{flex:none;padding:0 12px 8px;color:var(--muted);font-size:11px;max-height:105px;overflow:auto}
 #previewConsole summary{cursor:pointer;user-select:none;padding:4px 0}
 #previewLog{font-family:monospace;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:76px;overflow:auto;margin:2px 0 0;padding:5px 7px;background:var(--side);border:1px solid var(--line);border-radius:5px}
-#previewMeta #previewStatus{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0} 
+#previewMeta #previewStatus{flex:1 1 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#previewMeta button{font-size:12px;padding:4px 8px;white-space:nowrap}
+#previewMeta #previewSite.active{color:var(--text);background:var(--side);box-shadow:inset 0 0 0 1px var(--line)}
+@container(max-width:520px){#previewMeta #previewStatus{flex-basis:100%}#previewMeta #previewScale{display:none}}
  #previewSize{padding:6px 7px;width:96px;flex-shrink:0;border-radius:8px;background:var(--side);font-size:12px}
 #previewStage{display:block;width:100%;position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/14px 14px}
 #previewStage #previewVideo{position:absolute;inset:12px;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain;background:#080808;border-radius:7px;box-shadow:0 0 0 1px var(--line);}
 #previewStage #previewVideo[hidden],#previewStage #preview[hidden]{display:none}
 #previewStage #preview{position:absolute;top:12px;flex:none;border-radius:7px;transform-origin:top left;background:#fff;box-shadow:0 0 0 1px var(--line),0 4px 10px #1817380a;color-scheme:light}
-#previewMeta{display:flex;justify-content:space-between;color:var(--muted);gap:10px;font-size:11px;width:100%;padding:0 13px 10px}
+#previewMeta{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;color:var(--muted);gap:10px;font-size:11px;width:100%;padding:0 13px 10px}
 @container(max-width:380px){#previewSize{width:64px}#previewMeta{gap:4px}#previewBox>.line{padding:5px 4px;gap:2px}}
 #limits #meterTime{display:block;margin:10px 0 4px}
 #limits #loadUsage{margin-top:7px}
@@ -330,3 +333,29 @@ body .layout:not(.noleft) #rail #projectMore{margin:0;padding:4px;width:24px;jus
 #rail .account #theme{flex:0 0 32px;width:32px;height:34px;padding:6px;color:var(--muted);justify-content:center}
 #rail .account #theme:hover{color:var(--ink);background:var(--soft)}
 body .layout.noleft #rail .account #theme{width:39px;height:34px;flex:none;margin:0;padding:0}
+/* The dock has one column even when the profile and office commands appear. */
+body .layout.noleft #rail{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+body .layout.noleft #rail>.brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:none;width:100%;height:auto;padding:10px 0 0}
+body .layout.noleft #rail .brand #brandVoiceOpen{display:grid;place-items:center;flex:none;width:36px;height:36px;margin:0;padding:0}
+body .layout.noleft #rail .brand #collapse{flex:none;height:32px}
+body .layout.noleft #rail .railEnd>button:not([hidden]){
+ position:relative;display:grid;place-items:center;gap:0;min-width:0;width:39px;height:37px;
+ grid-template:1fr / 1fr;line-height:0;font-size:0;padding:0;margin:0;flex:none
+}
+body .layout.noleft #rail .railEnd>button>svg{grid-area:1/1}
+body .layout.noleft #rail .railEnd>button>small:not(:empty){position:absolute;top:0;right:0;font-size:10px;line-height:14px}
+body .layout.noleft #rail .environment .project-active-toggle{display:none}
+body .layout.noleft #rail .railEnd,body .layout.noleft #rail .projectCard{flex:none}
+body:not(.managed) #workbench #composer .line #quickSkill:not([hidden]){
+ display:inline-flex;align-items:center;justify-content:center;min-width:30px;width:32px;height:32px;
+ padding:0;gap:0;font-size:0;border:0;background:transparent
+}
+body #workbench #composer .line #quickSkill:hover{background:var(--tint);color:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+ #rail button,#composer button,.lw-summary{transition:background-color .16s ease,color .16s ease,transform .15s ease}
+ #rail button:not(:disabled):active,#composer button:not(:disabled):active{transform:scale(.95)}
+ #rail .brand #brandVoiceOpen:hover{transform:rotate(-5deg) scale(1.05)}
+ #messages>article:last-child{animation:chat-arrive .2s ease-out}
+ #modeCatalogPage[open],#workshop22:not([hidden]){animation:chat-arrive .18s ease-out}
+ @keyframes chat-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+}

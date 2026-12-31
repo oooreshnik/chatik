@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="frame-src 'self' about:; media-src chatik-media: blob:; default-src 'self'; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'self' about: chatik-site:; media-src chatik-media: blob:; default-src 'self'; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Чатик</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="work.css"><link rel="stylesheet" href="finish.css"><link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="chatik.css"><link rel="stylesheet" href="cloud-chat.css"><link rel="stylesheet" href="alarm-view.css"><link rel="stylesheet" href="polish-193.css"><link rel="stylesheet" href="workshops.css"></head>
 <body>
@@ -69,7 +69,8 @@
  <div id="sessions"></div><div id="sideTree" hidden></div>
  <div class="railEnd">
   <div id="modeSlot"><button id="modeCatalogOpen" type="button" aria-label="Открыть каталог рабочих пространств" title="Открыть каталог рабочих пространств"><i data-i="LayoutGrid"></i>Каталог рабочих пространств</button></div>
-  <button id="openOffice" type="button" title="Чатик Офис · Таблицы"><i data-i="LayoutGrid"></i>Чатик Офис</button>
+  <button id="windOpen" type="button" title="Windsurf · команда Codex"><i data-i="Cloud"></i>Windsurf</button>
+  <button id="openOffice" type="button" title="Чатик Офис · Таблицы"><i data-i="Sheet"></i>Чатик Офис</button>
   <button id="toolsButton" title="Инструменты"><i data-i="LayoutGrid"></i>Инструменты<small id="noticeCount"></small><i data-i="ChevronRight"></i></button>
   <div id="toolsMenu" class="railMenu" popover role="dialog" aria-label="Инструменты">
    <button id="hub"><i data-i="Layers"></i> Центр проекта</button><button id="plannerOpen"><i data-i="Layers"></i> Ежедневник</button><button id="workflowOpen"><i data-i="Layers"></i> Цепочки агентов</button>
@@ -159,7 +160,7 @@
   <form id="composer"><div id="context" hidden></div>
   <textarea id="prompt" placeholder="Напишите задачу для Claude…" rows="2" maxlength="100000"></textarea>
   <div id="voiceNotice" hidden role="status"><span id="voiceStatus"></span><progress id="voiceProgress" max="100" value="0" hidden></progress><button type="button" id="voiceCancel" hidden>Отменить</button></div><div class="line"><button type="button" id="attach" title="Прикрепить файлы · до 8; Ctrl+V — снимок экрана" data-i="Paperclip"></button>
-  <button type="button" id="quickSkill" title="Библиотека скиллов"><i data-i="Layers"></i>Скиллы</button><button type="button" id="voiceButton" hidden title="Голосовой ввод · локально" aria-label="Голосовой ввод" data-i="Mic"></button>
+  <button type="button" id="quickSkill" title="Библиотека скиллов" aria-label="Открыть библиотеку скиллов"><i data-i="Layers"></i></button><button type="button" id="voiceButton" hidden title="Голосовой ввод · локально" aria-label="Голосовой ввод" data-i="Mic"></button>
   <span class="grow"></span>
   <div class="agentSelect"><i data-i="Bot"></i><select id="agent" aria-label="Агент"></select></div>
   <select id="codexModel"  title="Модель Codex" aria-label="Модель Codex" hidden><option value="">Модель CLI</option><option value="load">Получить список…</option></select>
@@ -195,8 +196,8 @@
  <div class="line"><button class="primary" id="openFile"><i data-i="Search"></i>Найти файл <kbd>Ctrl P</kbd></button><button id="browseTree">Показать файлы</button></div>
  <div class="keyGuide"><span>Перейти к строке</span><kbd>Ctrl G</kbd><span>Следующая вкладка</span><kbd>Ctrl Tab</kbd><span>Закрыть файл</span><kbd>Ctrl W</kbd></div></section>
  <div id="editArea" hidden><div id="source"></div><pre id="changes" hidden></pre>
- <section id="previewBox" hidden><div class="line"><span id="previewLabel" class="preview-sr-label"></span><button type="button" id="previewBack" title="Назад" aria-label="Назад по локальным страницам" disabled>←</button><button type="button" id="previewForward" title="Вперёд" aria-label="Вперёд по локальным страницам" disabled>→</button><input id="previewAddress" type="text" autocomplete="off" spellcheck="false" placeholder="index.html или video.mp4" aria-label="Путь HTML или MP4 внутри проекта; Enter для перехода"><select id="previewSize" aria-label="Ширина превью"><option value="0">По ширине</option><option value="390">Телефон · 390</option><option value="768">Планшет · 768</option><option value="1440">Монитор · 1440</option></select><button id="focusPreview" title="Развернуть превью" data-i="Maximize2"></button><button id="refreshPreview" data-i="RefreshCw" title="Обновить"></button><button id="previewClose" data-i="X" title="Закрыть превью"></button></div>
- <div id="previewStage"><iframe id="preview" sandbox="" title="Превью документа"></iframe><video id="previewVideo" controls playsinline preload="metadata" hidden aria-label="Локальное видео MP4"></video></div><div id="previewMeta"><span id="previewStatus">Локальное превью · сеть отключена</span><button type="button" id="previewRun" hidden>Запустить JS</button><span id="previewScale"></span></div><details id="previewConsole" hidden><summary id="previewConsoleTitle">Консоль · 0</summary><pre id="previewLog" aria-label="Сообщения локального превью"></pre></details></section></div>
+ <section id="previewBox" hidden><div class="line"><span id="previewLabel" class="preview-sr-label"></span><button type="button" id="previewBack" title="Назад" aria-label="Назад по локальным страницам" disabled>←</button><button type="button" id="previewForward" title="Вперёд" aria-label="Вперёд по локальным страницам" disabled>→</button><input id="previewAddress" type="text" autocomplete="off" spellcheck="false" placeholder="Путь или HTTPS" aria-label="Путь HTML, MP4 или WebM в проекте. HTTPS открывается в браузере с подтверждением"><select id="previewSize" aria-label="Ширина превью"><option value="0">По ширине</option><option value="390">Телефон · 390</option><option value="768">Планшет · 768</option><option value="1440">Монитор · 1440</option></select><button id="focusPreview" title="Развернуть превью" data-i="Maximize2"></button><button id="refreshPreview" data-i="RefreshCw" title="Обновить"></button><button id="previewClose" data-i="X" title="Закрыть превью"></button></div>
+ <div id="previewStage"><iframe id="preview" sandbox="" title="Превью документа"></iframe><video id="previewVideo" controls playsinline preload="metadata" hidden aria-label="Локальное видео MP4 или WebM"></video></div><div id="previewMeta"><span id="previewStatus">Локальное превью · сеть отключена</span><button type="button" id="previewRun" hidden>Запустить JS</button><button type="button" id="previewSite" title="Расширенная совместимость для доверенного локального сайта" hidden>JS и медиа</button><button type="button" id="previewExternal" hidden>В браузере ↗</button><span id="previewScale"></span></div><details id="previewConsole" hidden><summary id="previewConsoleTitle">Консоль · 0</summary><pre id="previewLog" aria-label="Сообщения локального превью"></pre></details></section></div>
  <div class="line" id="editorFoot" hidden><span class="grow" id="crumb"></span><span id="cursorPos"></span><span id="fileMeta"></span></div>
 </main>
 </div><main id="browser" class="page" hidden><div class="sheet">

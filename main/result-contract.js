@@ -12,34 +12,58 @@ const web=/(?:\b(?:website|landing page|gallery|web page|html)\b|\u0441\u0430\u0
 const video=/(?:\b(?:video|mp4|shorts|clip)\b|\u0432\u0438\u0434\u0435\u043e|\u0440\u043e\u043b\u0438\u043a|\u0432\u0438\u0434\u0435\u043e\u043a\u043b\u0438\u043f|\u043a\u043b\u0438\u043f)/iu
 const command=/(?:\b(?:create|build|make|render|export|produce|deliver|generate|edit|fix)\b|\u0441\u0434\u0435\u043b\u0430[\u0439\u0442]|\u0441\u043e\u0437\u0434\u0430[\u0439\u0442]|\u0441\u043e\u0431\u0435\u0440|\u0441\u0433\u0435\u043d\u0435\u0440\u0438\u0440|\u043e\u0444\u043e\u0440\u043c|\u0440\u0430\u0437\u0440\u0430\u0431\u043e\u0442|\u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432|\u0441\u043c\u043e\u043d\u0442\u0438\u0440|\u0440\u0435\u043d\u0434\u0435\u0440|\u0432\u044b\u0432\u0435\u0434|\u044d\u043a\u0441\u043f\u043e\u0440\u0442|\u0438\u0441\u043f\u0440\u0430\u0432)/iu
 const primary=/(?:\b(?:primary result|deliverable|final output|instead|now)\b|\u043e\u0441\u043d\u043e\u0432\u043d(?:\u043e\u0439|\u044b\u043c|\u044b\u0439)\s+\u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442|\u0432\s+\u0438\u0442\u043e\u0433\u0435|\u0438\u0442\u043e\u0433\u043e\u0432(?:\u044b\u0439|\u044b\u043c|\u043e\u0435)|\u0432\u043c\u0435\u0441\u0442\u043e|\u0442\u0435\u043f\u0435\u0440\u044c|\u0444\u043e\u0440\u043c\u0430\u0442\s+\u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442)/iu
+const deliverables={
+ spreadsheet:/таблиц[ауые]|электронную книгу|\b(?:xlsx|spreadsheet|workbook)\b/u,
+ document:/документ(?:а|ы)?|отчет(?:а|ы)?|\b(?:docx|document|report)\b/u,
+ slides:/презентаци[юяи]|слайды|\b(?:pptx|slides|presentation)\b/u,
+ game:/(?<!\p{L})игр[ауые](?!\p{L})|\bgame\b/u,
+ code:/(?<!\p{L})(?:код|скрипт|модуль|функцию|клиент)(?!\p{L})|\b(?:code|script|module|function)\b/u,
+ website:web,video
+}
+const criteria={
+ spreadsheet:'Check sheets, cell values and formulas in the saved workbook.',
+ document:'Verify the saved document opens and contains the requested sections.',
+ slides:'Verify slide order, content and layout in the saved presentation.',
+ game:'Test the main gameplay loop and controls.',
+ code:'Report changed files and the checks actually run.',
+ website:'Verify the local page and its main interactions.',
+ video:'Verify the exported MP4 and playback.'
+}
 function infer(text){
- const s=normalize(text),clauses=s.split(/[.!?;\n]+/).filter(Boolean)
- let w=false,v=false,mentioned=false,ambiguous=false
- for(const c of clauses){
-  if(!command.test(c)&&!primary.test(c))continue
-  const hasW=web.test(c),hasV=video.test(c)
-  if(!hasW&&!hasV)continue
-  mentioned=true
-  // Mixed deliverables/negation must not be resolved by a guess.
-  if(hasW&&hasV||/(?:\b(?:don't|not|no)\b|\u043d\u0435\s+(?:\u043d\u0443\u0436\u0435\u043d|\u043d\u0443\u0436\u043d\u043e|\u0434\u0435\u043b\u0430\u0439|\u0441\u043e\u0437\u0434\u0430\u0432\u0430\u0439))/.test(c)){ambiguous=true;continue}
-  w||=hasW;v||=hasV
+ const kinds=new Set()
+ let ambiguous=false
+ for(const c of normalize(text).split(/[.!?;\n]+/)){
+  const action=c.match(command)||c.match(/напиши|реализуй|\bwrite\b/u)||c.match(primary)
+  if(!action)continue
+  const prefix=c.slice(0,action.index)
+  if(/(?:как|объясни|расскажи|почему|\bhow\b|\bexplain\b)/u.test(prefix))continue
+  const target=c.slice(action.index+action[0].length).split(/\s+(?:для|про|о|об|по теме|about|for|на основе|с помощью)\s+/u)[0]
+  if(target.length>300)continue
+  const found=Object.entries(deliverables).filter(([,re])=>re.test(target)).map(([kind])=>kind)
+  if(!found.length)continue
+  if(/(?:^|\s)(?:не|не надо|не нужно|don't|do not|not|no)\s*$/u.test(prefix)||/(?:^|\s)(?:не|not|no)\s/u.test(target))ambiguous=true
+  for(const kind of found)kinds.add(kind)
  }
- return {kind:!ambiguous&&w!==v?(w?'website':'video'):'undetermined',mentioned,ambiguous:ambiguous||w&&v}
+ ambiguous||=kinds.size>1
+ return {kind:!ambiguous&&kinds.size===1?[...kinds][0]:'undetermined',mentioned:kinds.size>0,ambiguous}
 }
 function start(scope,prompt){
  if(!scoped(scope))return null
  const i=infer(prompt)
- return {version:1,scope:safeScope(scope),expected:i.kind,source:'request',revision:1,status:'expected',presentation:i.kind==='undetermined'?'manual':'right-preview'}
+ return {version:1,scope:safeScope(scope),expected:i.kind,source:'request',revision:1,status:'expected',presentation:KINDS.has(i.kind)?'right-preview':'manual'}
 }
 function steer(contract,text){
  if(!contract||contract.status!=='expected')return contract
  const i=infer(text)
  // A refinement that does not specify output leaves the contract unchanged.
  if(!i.mentioned||i.kind===contract.expected)return contract
- return {...contract,expected:i.kind,source:'steer',revision:Math.min(999,contract.revision+1),presentation:i.kind==='undetermined'?'manual':'right-preview'}
+ return {...contract,expected:i.kind,source:'steer',revision:Math.min(999,contract.revision+1),presentation:KINDS.has(i.kind)?'right-preview':'manual'}
 }
 function instruction(contract){
  if(!contract)return ''
+ if(Object.hasOwn(criteria,contract.expected)&&!KINDS.has(contract.expected)){
+  return 'Requested output: '+contract.expected+'. '+criteria[contract.expected]+' State what could not be verified. This does not grant permissions.'
+ }
  const expected=contract.expected==='website'?'local HTML website/gallery':contract.expected==='video'?'local MP4 video':'not yet determined'
  return 'Result contract: expected primary deliverable is '+expected+'. If you successfully create/edit the primary local HTML or MP4 artifact, end your final answer with one standalone line CHATIK_PRIMARY_RESULT: {"kind":"website","path":"index.html"} or CHATIK_PRIMARY_RESULT: {"kind":"video","path":"result.mp4"} (choose one, exact actual relative path, no URL). Follow an explicit later user change of deliverable. Otherwise omit the line. This does not grant permissions.'
 }
