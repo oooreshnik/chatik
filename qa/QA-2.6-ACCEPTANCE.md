@@ -16,6 +16,8 @@ Cloud Linux, Node 24.24.0, Git и FFmpeg. В исходной целевой в�
 
 Реальный медиа-тест исходного транспорта: синтетические ролики 480x270 @20 fps с дорожкой тишины, MP4 H.264/AAC — 254243 байт / 25 Range, WebM VP8/Opus — 160633 байт / 16 Range; восстановлены в обратном порядке **байт-в-байт**, оба успешно декодированы FFmpeg после seek 1,75 с. Размер файлов зависит от кодека/версии. Это проверка транспорта и декодирования; не GUI воспроизведение в Electron.
 
+Независимый backend lane rerun в отдельной копии app/test fixtures: `python -B test_maintenance.py` **10/10 PASS** и `python -B test_manual.py` **11/11 PASS**. Временная SQLite, mock proof/proxy. Concurrent detach/restore vs offer, старый pin и idempotence, rollback expiry, no ready replacement, retired aliases, 407/service health, endpoint revision mismatch, worker refresh. Live VPS не затронута; это не подтверждение развёртывания.
+
 ## Матрица (заполнять на интегрированной ревизии, указывать точный SHA)
 
 | Блок | Обязательный сценарий | Доказательство / ограничение |
@@ -28,7 +30,7 @@ Cloud Linux, Node 24.24.0, Git и FFmpeg. В исходной целевой в�
 | Медиа / контракт результата | MP4/WebM concurrent seek и Range, полный decode, scoped grant и revoke при смене чата/проекта; auto-open только после подтверждённого terminal/evidence, никогда не чужой фон/старый grant; manual preview после отмены. | Новая независимая two-profile media/range/drafts регрессия PASS; `site-preview-25.test.cjs`, `media-preview.test.cjs` и `preview-25-media.cjs` транспорта. Electron `result-preview-scope-electron.cjs` и `preview-25-electron.cjs`; result lane tests отдельно. Ручной playback/geometry требуется в source + packed. |
 | Параллельные задачи | Два разных checkout + грязный оригинал + другой проект, отдельные chat/turn/root, invalid owner/overlap, scoped approve/steer/stop, restart без replay; независимый terminal resize/write/stop. | `qa-26-parallel-node.cjs` PASS; `chat-activity`, `windsurf-24`, `worktree-service`, `worktree-view`. Windows `parallel-25-electron.cjs` Node + Electron source/packed, два native terminal sessions; реальный authorized provider отдельно. |
 | Scheduler / quota | Одинаковые ID jobs в разных profile scopes, одно подтверждённое исполнение, durable claim, crash → uncertain без отправки, weekly exhaustion/identity change/network/reset, stop/cancel/queue. | `qa-26-cross-release.test.cjs`, `scheduled.cjs`, `command-schedule.test.cjs`, `recovery-explanation.test.cjs`, lane C telemetry tests. Парашют в 2.5 частичный, полный persistent Goal/очередь — 2.7. Не считать общий лимит расходом конкретной задачи. |
-| Поставка | Чистая установка/обновление 2.5→2.6, запуск и выход/смена ключа, сохранение обоих профилей; старые версии/ярлыки и совместимое userData без потери данных, exact installer manifest/ASAR/file-version/hash, uninstall не уничтожает данные. | Windows чистая VM / тестовый контур. Прежняя упаковка 2.5 не подтверждает 2.6. Старые EXE сохраняются; не публиковать/не устанавливать автоматически. |
+| Поставка | Чистая установка/обновление 2.5→2.6, запуск и выход/смена ключа, сохранение обоих профилей; старые версии/ярлыки и совместимое userData без потери данных, exact installer manifest/ASAR/file-version/hash, uninstall не уничтожает данные. | `qa-26-package.test.cjs` статически проверяет замыкание локальных `require` по build.files; динамические вызовы/упаковка отдельно. Windows чистая VM / тестовый контур. Прежняя упаковка 2.5 не подтверждает 2.6. Старые EXE сохраняются; не публиковать/не устанавливать автоматически. |
 
 ## Команды синтетической проверки
 
@@ -36,6 +38,7 @@ Cloud Linux, Node 24.24.0, Git и FFmpeg. В исходной целевой в�
 
 ```bash
 node --test --test-concurrency=1 --test-reporter=spec tests/qa-26-cross-release.test.cjs
+node --test --test-concurrency=1 --test-reporter=spec tests/qa-26-package.test.cjs
 node tests/qa-26-parallel-node.cjs
 node --test --test-concurrency=1 --test-reporter=spec \
   tests/working-profiles.test.cjs tests/working-profiles-entitlement.test.cjs \
