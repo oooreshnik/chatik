@@ -26,3 +26,7 @@
 ## Первые результаты
 
 Foundation: 6/6 upgrade tests, 43/43 переносимых целевых проверок PASS; отдельная независимая регрессия CLI 7/7 после исправления (до исправления 5/7). Windows-only тесты на Linux повторяют baseline 2 FAIL + 1 SKIP; см. точную границу в [UPGRADE-2.6.md](UPGRADE-2.6.md). Остальные блоки и NSIS/ASAR — в работе.
+
+## Интегрированный снимок
+
+Точный runtime freeze 2525e211cdcbfc9577382471dcfec25b69755581, результаты всех дорожек, full Linux baseline comparator и открытые выпускные проверки: [HANDOFF-2.6.md](HANDOFF-2.6.md). Независимые 124 PASS / 0 FAIL / 9 SKIP из 133; расширенный полный набор Linux — 321 PASS / 5 FAIL / 13 SKIP, одинаковые пять FAIL в неизменной базе 2.5. Windows-установщик и packed QA отдельно, никаких изменений production.
