@@ -24,6 +24,30 @@ Cloud Linux, Node 24.24.0, Git и FFmpeg. В исходной целевой в�
 
 **Реальный собранный renderer в Chromium 158, 15/15 PASS** (`tests/qa-26-renderer-browser.py` из независимой QA ветки). Offline origin полностью route-fulfilled, production CSP не выключен, синтетический preload bridge. Два реальных viewport перехода 360→1280, геометрия и hit-test кнопки закрытия, Escape закрывает drawer, реальные DOM-ноды file tree возвращаются в dock, сохраняется свёрнутый rail, paired divider восстанавливается после узкого режима, текущий чат/черновик/файл сохраняются; 0 JS page errors, 0 внешних запросов. Это настоящий Chromium renderer, но window/IPC bridge тестовый, не Electron native; media grants, playback и packed ASAR по прежнему проверяются отдельно. Если drawer открыт, он штатно перехватывает мышь над компактной кнопкой; реальный сценарий закрывает его Escape (не программный click за overlay).
 
+Дополнительно exact freeze: production `project-scope-26.cjs` PASS (конкурентный выбор проекта отклонён, rename сохраняет ID, canceled import не привязывает, явная GitHub привязка, read-only без checkpoint, WebM результат/отказ stale). Real Chromium recovery component 6/6 PASS 980→360: archive сохраняет серверный маршрут, OCCUPIED блокирует next, cancel предшествует перечню, существующий профиль restore/open, create/bind не происходит, 0 ошибок/внешней сети. Интегратор независимо повторил exact frozen scheduler renderer 12/12 при 360 и 12/12 при 1280, 0 page errors/external attempts через локальный loopback allowlist. Первоначальный отдельный route-fulfilled wrapper не дождался результата; это не подтверждённая регрессия, повтор с диагностированным штатным fixture PASS.
+
+## Нативная Windows QA точного packed 2.6 Preview1
+
+Артефакт `release-260-preview1/Chatik-Preview-2.6.0-1.exe`, 84 321 015 байт, SHA-256 `074a6d46fcbeef47ebdd64594d015a7543b39036a82f58ead2fc653c2af186bd`; точный `win-unpacked/resources/app.asar` SHA-256 `e916ebea9df0e370e1604921506cc942b1108a21b80c3a6e74a5c5f8caae7c52`; verified NSIS 6 binary payload / 163 source. Отдельно исходный Node 22.22.2, Windows: 35 tests, **32 PASS, 1 ENV FAIL, 2 optional actual CLI SKIP**. Два Linux-only provenance FAIL на Windows PASS. Единственная оставшаяся ошибка — `fs.symlinkSync` EPERM в тестовой подготовке file symlink (`release-upgrade-26`), до выполнения тестируемой функции. Не изменять Windows privileges; интегратор разделил обязательные malformed/hardlink/fresh и symlink privilege-only subcase в QA-only commit. Linux symlink rejection ранее PASS. Реальный pinned executable и живые provider accounts не использованы.
+
+- **Packed profile locks / upgrade synthetic fixture PASS, exit 0** (`tests/qa-26-packed-profile-locks.cjs`, запущен через настоящий Electron с `QA26_ASAR` exact hash; файл теста в Windows isolated QA folder). Два заранее закреплённых синтетических 2.5 профиля с отдельными history/settings/auth/pin, receipt 2.5→2.6 после первичного lock, два настоящих независимых Electron process locks/task heartbeats, закрытие secondary не прерывает primary, no duplicate; хэши реестра, history/settings/auth и pin неизменны. Exact sibling CLI discovery для двух профилей, malformed package rejected before any execute. Это exact packed modules, не фактическая установка/обновление живого приложения; CLI binary sentinel не запускается. Первоначальная тестовая загрузка ASAR через Electron `fs.statSync` была fixture error, потому что ASAR представлен виртуальной директорией; исправлено `original-fs.statSync`, только собственные fixture-процессы остановлены, повтор PASS.
+- **Packed regions full app fixture 5/5 PASS, exit 0** (`CHECK_ASAR=1`, `QA24=regions`, `tests/workshops-22-maya-electron.cjs`): основной профиль DE→NL только dual-proof + explicit confirmation, observed NL без замены DE, вторичный warning с подтверждением, независимый профиль добавлен, **обычный чат действительно работает**. Предыдущий Preview2 имел timeout до пятой проверки; текущий точный ASAR завершился полностью. Настоящие Electron/IPC, синтетический transport/provider; не live account.
+- **Native occupied-slot recovery component PASS, exit 0** (`tests/profile-recovery-26-electron.cjs`), 360/980: hit-tested pointer clicks, архив не освобождает серверный маршрут, cancel→restore/open exact old profile, никаких create/bind. Source component fixture в настоящем Electron, не full packed app; exact packaged route semantics уже проверены выше.
+
+Команды Windows fixture с точным ASAR из локальной сборки, каждый запуск последовательно и без реального userData:
+
+```powershell
+$env:QA26_ASAR = '<verified absolute build app.asar>'
+Start-Process -FilePath '.\node_modules\electron\dist\electron.exe' -ArgumentList 'tests\qa-26-packed-profile-locks.cjs' -Wait -PassThru -WindowStyle Hidden
+Remove-Item Env:QA26_ASAR
+$env:CHECK_ASAR='1'; $env:QA24='regions'
+Start-Process -FilePath '.\node_modules\electron\dist\electron.exe' -ArgumentList 'tests\workshops-22-maya-electron.cjs' -Wait -PassThru -WindowStyle Hidden
+Remove-Item Env:QA24,Env:CHECK_ASAR
+Start-Process -FilePath '.\node_modules\electron\dist\electron.exe' -ArgumentList 'tests\profile-recovery-26-electron.cjs' -Wait -PassThru -WindowStyle Hidden
+```
+
+Нативные процессы не пересекались с тестом media; единственный GUI slot передан отдельному preview QA исполнителю. Его итог record отдельно. Реальный CLI аккаунт, actual upgrade/install/uninstall на чистой Windows и live server remain release gates. Старая версия не понимает новые marker/receipt, две версии на одном data root не запускать одновременно; проверка active peer не является атомарным inter-userData lock при смешанной одновременной загрузке, не обещать совместный запуск старого и нового клиента.
+
 ## Матрица (заполнять на интегрированной ревизии, указывать точный SHA)
 
 | Блок | Обязательный сценарий | Доказательство / ограничение |
