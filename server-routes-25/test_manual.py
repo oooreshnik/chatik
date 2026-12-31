@@ -220,6 +220,102 @@ class Manual(unittest.TestCase):
             self.sql.execute("UPDATE proxy_geoip_current SET checked_at=checked_at-300001, started_at=started_at-300001 WHERE proxy_id=3")
         self.assertEqual(self.req("offer", 1)["error"], "CANDIDATE_UNAVAILABLE")
 
+    def test_worker_keeps_bound_flex_proof_fresh_when_manual_disabled(self):
+        offer = self.req("offer", 1)["route"]
+        self.assertTrue(self.req("bind", route=offer)["ok"])
+        self.assertTrue(self.req("validate", route=offer)["ok"])
+        with self.sql:
+            self.sql.execute("UPDATE proxy_geoip_current SET checked_at=checked_at-181000, started_at=started_at-181000 WHERE proxy_id=3")
+        with patch.dict(os.environ, NEST_MANUAL_SECONDARY="0"), \
+                patch.object(api.geoip_admin._stop, "wait", side_effect=[False, True]), \
+                patch.object(api.geoip_admin, "verify_batch") as verify:
+            api.geoip_admin._cycle(self.path)
+        verify.assert_called_once()
+        self.assertIn(3, verify.call_args.args[1])
+        with patch.dict(os.environ, NEST_MANUAL_SECONDARY="0"):
+            self.assertFalse(self.call(**self.base)["route"]["manual_secondary_available"])
+            self.assertEqual(self.req("list")["error"], "OCCUPIED")
+
+    def test_fr_catalog_geo_disagreement(self):
+        # The seller country stays FR. Trusted probes may agree on another
+        # country or disagree on geography while agreeing on public egress.
+        # Neither condition permits a strict offer or a foreign device.
+        import json
+        from app import geoip_probe
+        for country_pair, observed, geo_status in (
+            (("CZ", "CZ"), "CZ", "country_mismatch"),
+            (("CZ", "FR"), None, "country_conflict"),
+        ):
+            with self.subTest(country_pair=country_pair):
+                import_body = dict(proxies=[dict(host=f"{uuid4()}.proxy-fixture.example.com", country="FR",
+                    port=8080, type="http", login="fixture", password="fixture")],
+                    catalog=dict(action="publish", name="France", license_id=self.lic["id"]))
+                with patch.object(api.geoip_admin, "verify_batch") as verify:
+                    self.assertEqual(self.client.post("/v1/admin/proxies/import", json=import_body).status_code, 401)
+                    response = self.client.post("/v1/admin/proxies/import", json=import_body, headers=self.admin)
+                    self.assertEqual(response.status_code, 200)
+                    pid = response.json()["proxy_ids"][0]
+                    verify.assert_called_once()
+                self.assertEqual(self.sql.execute("SELECT status FROM proxies WHERE id=?", (pid,)).fetchone()[0], "quarantined")
+                before = self.req("list")["candidates"]
+                self.assertFalse(any(c["country"]=="FR" and c["name"]=="France" for c in before if c["id"] not in {x["id"] for x in self.candidates}))
+                def runner(config, endpoint, budget):
+                    i = geoip_probe.ENDPOINTS.index(endpoint)
+                    body = dict(ip="8.8.8.8", **({"country":country_pair[i]} if i==0 else
+                                                {"success":True,"country_code":country_pair[i]}))
+                    return "OK", json.dumps(body).encode() + geoip_probe.TRAILER + b"200:200\n"
+                def synthetic_probe(proxy, declared):
+                    return geoip_probe.probe(proxy, declared, _runner=runner,
+                        _resolver=lambda *_: ("OK", ["8.8.4.4"]))
+                state = api.geoip_admin.verify_one(self.path, pid, run_probe=synthetic_probe)
+                self.assertTrue(state["connection_verified"])
+                self.assertEqual(state["geo_status"], geo_status)
+                self.assertEqual(state["observed_country"], observed)
+                self.assertEqual(state["declared_country"], "FR")
+                cid = self.sql.execute("SELECT candidate_id FROM pro_candidates WHERE proxy_id=?", (pid,)).fetchone()[0]
+                self.assertNotIn(cid, [c["id"] for c in self.req("list",region_policy="strict")["candidates"]])
+                self.assertIn(cid, [c["id"] for c in self.req("list")["candidates"]])
+                self.assertFalse(self.req("offer",candidate_id=cid,hwid="foreign")["ok"])
+                self.assertFalse(self.req("offer",candidate_id=cid,region_policy="strict")["ok"])
+                response = self.req("offer",candidate_id=cid)
+                offered = response["route"]
+                self.assertEqual(response["license"]["country"], "SG")
+                self.assertEqual(offered["country"], "FR")
+                self.assertEqual(offered["observed_country"], observed)
+                self.assertEqual(offered["geo_status"], geo_status)
+                self.assertFalse(self.req("bind",route=offered,accept_region_warning=False)["ok"])
+                self.assertTrue(self.req("bind",route=offered)["route"]["bound"])
+                self.assertTrue(self.req("cancel",route=offered)["ok"])
+                self.assertEqual(self.call(**self.base)["route"]["id"],self.pid)
+                # Disable this unbound grant; subsequent probes cannot promote
+                # it. Operationally hold routes that fail the actual service
+                # check out of active inventory until retested.
+                self.assertEqual(self.client.post(f"/v1/admin/proxies/{pid}/catalog",
+                    json={"action":"disable"},headers=self.admin).status_code, 200)
+                with self.assertRaises(api.geoip_admin.Unavailable):
+                    api.geoip_admin.verify_one(self.path,pid,run_probe=synthetic_probe)
+                self.assertNotIn(cid,[c["id"] for c in self.req("list")["candidates"]])
+                self.assertEqual(self.sql.execute("SELECT country,status FROM proxies WHERE id=?",(pid,)).fetchone()["country"],"FR")
+
+    def test_fr_cz_legacy_primary(self):
+        for country, timezone, locale in (("FR","Europe/Paris","fr_FR"),("CZ","Europe/Prague","cs_CZ")):
+            with self.subTest(country=country):
+                lic = db.create_license(self.sql,country=country,plan="pro")
+                pid = db.import_proxies(self.sql,[dict(country=country,type="http",
+                    host=f"{uuid4()}.invalid",port=8080,login="fixture",password="fixture")],return_ids=True)[0]
+                with self.sql:
+                    self.sql.execute("UPDATE proxies SET status='free' WHERE id=?",(pid,))
+                self.record(pid,country)
+                legacy = self.call(key=lic["key"],hwid="desktop",route_protocol=1)
+                self.assertTrue(legacy["ok"])
+                self.assertEqual(legacy["license"]["country"],country)
+                self.assertEqual(legacy["profile"]["timezone"],timezone)
+                self.assertEqual(legacy["profile"]["locale"],locale)
+                current = self.call(key=lic["key"],hwid="desktop",route_protocol=2)
+                self.assertTrue(current["ok"])
+                self.assertEqual(current["route"]["country"],country)
+        self.assertEqual(self.call(**self.base)["route"]["id"],self.pid)
+
     def test_admin(self):
         endpoint = "/v1/admin/proxies/3/catalog"
         def action(op, **extra):

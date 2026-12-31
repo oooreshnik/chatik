@@ -9,14 +9,21 @@
 +            WHERE m.port=p.port AND lower(rtrim(trim(m.host),'.'))=lower(rtrim(trim(p.host),'.')))""")
      if http_only:
          clauses.append("p.type IN ('http','https')")
-@@ -206,5 +210,5 @@
+@@ -121,4 +125,6 @@
+     "DE": {"name": "Германия", "timezone": "Europe/Berlin", "locale": "de_DE"},
+     "NL": {"name": "Нидерланды", "timezone": "Europe/Amsterdam", "locale": "nl_NL"},
++    "FR": {"name": "Франция", "timezone": "Europe/Paris", "locale": "fr_FR"},
++    "CZ": {"name": "Чехия", "timezone": "Europe/Prague", "locale": "cs_CZ"},
+     "US": {"name": "США", "timezone": "America/New_York", "locale": "en_US"},
+     "JP": {"name": "Япония", "timezone": "Asia/Tokyo", "locale": "ja_JP"},
+@@ -206,5 +212,5 @@
      return dict(r) if r else None
 
 -def import_proxies(db, rows: list[dict], *, return_ids=False):
 +def import_proxies(db, rows: list[dict], *, return_ids=False, commit=True):
      """rows: [{country,host,port,login,password,type?,provider?}] — массовый импорт из админки/CSV."""
      ids = []
-@@ -218,5 +222,6 @@
+@@ -218,5 +224,6 @@
                      r.get("type", "socks5"), r.get("provider", "manual"), "quarantined", iso(now())))
          ids.append(cur.lastrowid)
 -    db.commit()
@@ -187,22 +194,22 @@
  def _cycle(path):
 -    # Recheck only pool entries and reservations with no bound profile.
 -    # Never checks/rotates existing active route automatically.
-+    # HF3 keeps existing pins untouched. Manual opt-in includes fresh proof for
-+    # its flexible bound routes (the client requires it on cold start); no rotation.
++    # HF3 keeps existing pins untouched. New manual allocation is opt-in; refresh
++    # existing flexible manual bindings even when new offers are disabled.
      while not _stop.wait(60):
          try:
 @@ -87,11 +87,15 @@
                  rows=db.execute("""SELECT p.id FROM proxies p
                      LEFT JOIN proxy_geoip_current g ON g.proxy_id=p.id
 -                    WHERE (p.status IN ('free','quarantined') OR EXISTS
-+                    LEFT JOIN pro_candidates c ON c.proxy_id=p.id AND ?=1
++                    LEFT JOIN pro_candidates c ON c.proxy_id=p.id
 +                    LEFT JOIN pro_manual_offers o ON o.candidate_id=c.candidate_id
 +                    WHERE ((o.bound IS NOT NULL AND o.policy='flexible') OR p.status IN ('free','quarantined') OR EXISTS
                              (SELECT 1 FROM pro_routes r WHERE r.proxy_id=p.id AND r.slot=2 AND r.profile_id IS NULL))
                        AND p.status!='disabled'
                        AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
 -                      AND (g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
-+                      AND ((c.proxy_id IS NOT NULL AND g.connection_verified=1 AND g.checked_at<=?)
++                      AND ((((o.bound IS NOT NULL AND o.policy='flexible') OR (?=1 AND c.proxy_id IS NOT NULL)) AND g.connection_verified=1 AND g.checked_at<=?)
 +                           OR g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
                             OR (g.status!='verified' AND g.checked_at<=?))
 -                    ORDER BY COALESCE(g.checked_at,0),p.id LIMIT 2""",(t+60_000,t-15*60_000)).fetchall()
@@ -224,16 +231,24 @@
 +.proxy-item strong,.proxy-meta,.manual-edit{overflow-wrap:anywhere}
  </style></head><body>
  <h1>🪺 NestDesk — Admin <span class="muted">ключи · пул прокси · статистика</span></h1>
-@@ -37,4 +44,21 @@
+@@ -29,5 +36,5 @@
+  <div class="row">
+   <div><label>Страна IP</label><select id="country">
+-    <option>SG</option><option>KZ</option><option>DE</option><option>NL</option><option>US</option><option>JP</option><option>GB</option></select></div>
++    <option>SG</option><option>KZ</option><option>DE</option><option>NL</option><option>FR</option><option>CZ</option><option>US</option><option>JP</option><option>GB</option></select></div>
+   <div><label>Telegram ID пользователя (необязательно)</label><input id="tg" placeholder="например 123456789"></div>
+   <div><label>Срок, дней</label><input id="days" type="number" value="30"></div>
+@@ -36,4 +43,21 @@
+  <button id="createLicenseButton" disabled onclick="createLicense()">Выпустить ключ</button>
   <pre id="newKey"></pre>
- </div>
++</div>
 +<div class="card"><h3>Добавить прокси для второго профиля</h3>
 + <p class="muted">Укажите номер лицензии Pro из таблицы. Владелец увидит название, страну и протокол после проверки связи. Для каждого прокси укажите отдельный адрес.</p>
 + <form id="manualForm" autocomplete="off">
 +  <div class="manual-fields">
 +   <label>Публичное название<input name="label" placeholder="Амстердам 1" maxlength="40" required></label>
 +   <label>Номер лицензии Pro<input name="license" type="number" min="1" required></label>
-+   <label>Страна каталога<select name="region"><option>DE</option><option>NL</option><option>SG</option><option>KZ</option><option>US</option><option>JP</option><option>GB</option></select></label>
++   <label>Страна каталога<select name="region"><option>DE</option><option>NL</option><option>FR</option><option>CZ</option><option>SG</option><option>KZ</option><option>US</option><option>JP</option><option>GB</option></select></label>
 +   <label>Протокол<select name="protocol"><option>https</option><option>http</option></select></label>
 +   <label>Адрес<input name="host" required maxlength="253"></label>
 +   <label>Порт<input name="port" type="number" min="1" max="65535" required></label>
@@ -243,9 +258,8 @@
 +  <button id="manualAdd" disabled>Добавить на проверку</button>
 +  <span id="manualResult" role="status" aria-live="polite"></span>
 + </form>
-+</div>
+ </div>
  <div class="card"><h3>Импорт прокси (JSON-массив)</h3>
-  <p class="muted">Формат: [{"country":"SG","host":"1.2.3.4","port":1080,"login":"u","password":"p","provider":"iproyal"}]</p>
 @@ -62,6 +86,6 @@
   return '<span class="tile '+(empty?'empty':'')+'">'+esc(name)+'<b>'+esc(value)+'</b></span>'
  }

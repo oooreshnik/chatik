@@ -457,20 +457,38 @@ const workshop=mountWorkshop({host:$('workshop22'),call,notify,
  box.value=value;box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();return true}
 })
 let compactPriorView=null
+const narrowViewport=matchMedia('(max-width:760px)')
+const compactLayout=()=>document.body.classList.contains('compact22')||narrowViewport.matches
+function syncNarrowViewport(){
+ document.body.classList.toggle('narrow22',narrowViewport.matches)
+ if(!compactLayout())setCompactDrawer(false)
+}
+narrowViewport.addEventListener('change',syncNarrowViewport)
+syncNarrowViewport()
 const compactScope=()=>JSON.stringify([db?.workProfile?.id||'primary',db?.root||'',current?.id||''])
 function setCompactDrawer(open,focus=false){
- const visible=!!open&&document.body.classList.contains('compact22')
+ const visible=!!open&&compactLayout()
  document.body.classList.toggle('drawer22',visible);$('compactRail').setAttribute('aria-expanded',String(visible))
- if(focus&&!visible&&document.body.classList.contains('compact22'))$('compactRail').focus({preventScroll:true})
+ if(focus&&!visible&&compactLayout())$('compactRail').focus({preventScroll:true})
 }
 $('compactWindow').onclick=async()=>{
- const b=$('compactWindow'),enter=!document.body.classList.contains('compact22'),prior={scope:compactScope(),mode,together,changed:false};b.disabled=true
+ const b=$('compactWindow'),enter=!document.body.classList.contains('compact22'),prior={scope:compactScope(),mode,together,right:!layout.classList.contains('noright'),railCollapsed:layout.classList.contains('noleft'),railFiles:!$('sideTree').hidden,changed:false};b.disabled=true
  try{
   const compact=await api.compactWindow(enter)
   document.body.classList.toggle('compact22',compact);setCompactDrawer(false)
   b.title=compact?'Вернуть полное окно':'Компактное окно';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(compact))
   if(compact&&enter){compactPriorView=prior;splitWorkspace?.close({focus:false});together=false;view('code')}
-  else if(!compact){const restore=compactPriorView;compactPriorView=null;if(restore&&!restore.changed&&restore.scope===compactScope()){together=restore.together;view(restore.mode)}else{together=false;view(mode)}}
+  else if(!compact){
+   const restore=compactPriorView;compactPriorView=null
+   if(restore&&!restore.changed&&restore.scope===compactScope()){
+    together=restore.together;view(restore.mode)
+    // The single file-tree node can be moved into the compact drawer. Restore
+    // its original dock and visibility after view() has applied page defaults.
+    side?.tab(restore.railFiles)
+  if(restore.railCollapsed!==layout.classList.contains('noleft'))side?.compact(restore.railCollapsed)
+    treeOpen(restore.right)
+   }else{together=false;view(mode)}
+  }
  }catch(e){notify(error(e))}finally{b.disabled=false}
 }
 $('compactRail').onclick=()=>setCompactDrawer(!document.body.classList.contains('drawer22'))
@@ -515,6 +533,7 @@ function view(id){
  if(id==='browser'){together=false;browserAction('status')}
  if(mode!==id||together)treeOpen(together?false:(panelPrefs[id]??id==='design'))
  mode=id
+ layout.dataset.activePage=id
  syncAmbienceScope()
  $('workbench').hidden=id==='browser'
  layout.classList.toggle('paired',together)

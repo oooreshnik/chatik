@@ -204,7 +204,7 @@ async function run(){
   if(process.env.OFFICE_TEST_MARKER)fs.writeFileSync(path.join(home,'office-test-marker'),process.env.OFFICE_TEST_MARKER,{flag:'wx'})
   return
  }
- if(process.env.QA25==='preview')return require('./preview-25-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed})
+ if(process.env.QA25==='preview')return require('./preview-25-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask?.()})
  if(process.env.QA24)return require('./review-24.cjs')({win,q,click,until,wait,ok,repo,sendPrompt,finishTask:()=>finishTask()})
  const scenario=process.env.QA23==='office'?'./office-23.cjs':process.env.QA23?'./review-23.cjs':'./workshops-22-maya-scenario.cjs'
  await require(scenario)({win,q,click,until,wait,ok,repo,packed,home})
