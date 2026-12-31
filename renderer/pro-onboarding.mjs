@@ -4,7 +4,7 @@ import './proxy-onboarding-view.css'
 import {countryPresentation,regionFlag,paintConnection,paintRouteFacts,canCompleteConnection,providerHealthPresentation} from './proxy-onboarding-view.mjs'
 import {mountProfileAppearance} from './profile-identity.mjs'
 import {mountProviderOnboarding} from './onboarding-environment.mjs'
-export function createProOnboarding(api){
+export function createProOnboarding(api,{requestRecovery}={}){
  let dialog=null
  async function run(status){
   if(status?.required!==true)return true
@@ -17,6 +17,7 @@ export function createProOnboarding(api){
   <section class="pw-step" data-pw-step="2" hidden><span class="pw-eyebrow">02 \u00b7 \u041e\u041a\u0420\u0423\u0416\u0415\u041d\u0418\u0415</span><h3>\u0427\u0442\u043e \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0442\u044b?</h3><p>\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u043d\u0430\u043b\u0438\u0447\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432. \u0412\u0445\u043e\u0434 \u0432 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 \u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u044e\u0442\u0441\u044f.</p><div id="pw-environment"></div></section>
   <section class="pw-step" data-pw-step="3" hidden><span class="pw-eyebrow">03 · Подключение</span><h3>Прокси</h3><p>Регион назначает сервер подписок. Настроенный прокси ещё не означает, что связь подтверждена. Прямой выход заблокирован.</p><div id="pw-routes" class="pw-routes"></div><p id="pw-route-options" class="pw-route-options" hidden></p><button id="pw-retry" class="pw-secondary" type="button" hidden>Повторить проверку</button></section>
   <section class="pw-step" data-pw-step="4" hidden><span class="pw-eyebrow">04 · Подтверждение</span><h3>Проверим соединение</h3><p id="pw-summary"></p><div id="pw-route-facts" class="pw-route-facts" aria-label="Диагностика подключения"></div><div class="pw-check"><span id="pw-indicator" aria-hidden="true">◷</span><div><strong id="pw-check-title">Подключение ещё не проверено</strong><small id="pw-check-info">Запрос выполняется только через назначенный прокси.</small></div><button id="pw-verify" type="button">Проверить связь</button></div><p id="pw-support" class="pw-support" hidden>Если проверка повторно не пройдёт, обратитесь к администратору. Сообщите код ошибки; не передавайте пароль или ключ подписки.</p><label class="pw-confirm"><input id="pw-confirm" type="checkbox" disabled> <span>Подтверждаю создание профиля с указанным названием и назначенным сервером маршрутом.</span></label></section>
+  <button id="pw-recover-existing" class="pw-secondary" type="button" hidden>Открыть существующие профили</button>
   <p class="pw-message" role="status" aria-live="polite"></p>
   <div class="pw-footer"><button id="pw-cancel" type="button" class="pw-secondary">Отменить настройку</button><button id="pw-back" type="button" class="pw-secondary">Назад</button><button id="pw-next" type="button" class="pw-primary">Продолжить</button></div>`
   document.body.append(dialog)
@@ -41,7 +42,7 @@ export function createProOnboarding(api){
   const appearance=mountProfileAppearance(q('[data-pw-step="1"]'),{identity:status.identity??null}),checkNodes={indicator,title,info}
   const providers=mountProviderOnboarding(q('[data-pw-step="1"]'),q('#pw-environment'),{environment:status.environment,desired:status.desiredProvider,onChange:()=>{confirm.checked=false;update()},refresh:async()=>{const r=await api('status',{});return r?.required===true?r.environment:null}})
   const available=s=>Array.isArray(s?.assigned)?s.assigned.filter(x=>x?.status==='assigned'&&typeof x.id==='string'&&typeof x.region==='string'):[]
-  let assigned=available(status),candidates=[],choice='',recovering=false
+  let assigned=available(status),candidates=[],choice='',recovering=false,recoveryNeeded=status.recoveryRequired==='occupied-secondary'
   let committing=false,selected=assigned[0]?.id||'',step=1,proof=null,busy=false,closed=false,resolveDone,routeHealth=status.routeHealth,observation=status.connection||{status:'unknown'}
   const initialProof={...status.connection,...status.proof};if(canCompleteConnection(initialProof,assigned[0]?.country))proof=initialProof
   const done=new Promise(resolve=>resolveDone=resolve)
@@ -60,6 +61,8 @@ export function createProOnboarding(api){
    next.textContent=step===4?'Создать профиль':step===3&&manual?'Проверить связь':'Продолжить'
    for(const input of routes.querySelectorAll('input'))input.disabled=busy
    retry.disabled=busy
+   q('#pw-recover-existing').hidden=!(status.creation&&typeof requestRecovery==='function'&&recoveryNeeded&&step>=3)
+   q('#pw-recover-existing').disabled=busy||committing
    next.disabled=busy||(step===1&&(!validName()||!providers.value()))||(step===3&&!(manual&&!recovering?choice:selected))||(step===4&&(!proofReady()||!confirm.checked))
    verify.disabled=busy||!selected
    verify.textContent=observation.status==='unknown'?'Проверить связь':'Повторить проверку'
@@ -114,7 +117,7 @@ export function createProOnboarding(api){
   }
   async function loadRoutes(offer=false){
    if(closed||busy)return
-   busy=true;proof=null;selected='';assigned=[];routeHealth=null;confirm.checked=false
+   busy=true;proof=null;selected='';assigned=[];routeHealth=null;recoveryNeeded=false;confirm.checked=false
    if(!offer){choice='';candidates=[]}
    retry.hidden=true;routes.textContent=offer?'Запрашиваем выбранный маршрут…':manual?'Проверяем доступные прокси…':'Запрашиваем второй маршрут у сервера подписок…'
    paintCheck({status:'unknown'});tell();update()
@@ -122,7 +125,7 @@ export function createProOnboarding(api){
     const result=await (offer?api('select',{candidateId:choice}):api('routes',{}))
     if(closed)return
     candidates=Array.isArray(result?.candidates)?result.candidates:[]
-    recovering=result?.recovering===true
+    recovering=result?.recovering===true;recoveryNeeded=result?.recoveryRequired==='occupied-secondary'
     if(offer&&result?.selectedCandidate!==choice){
      choice='';tell(result?.routeError||'Маршрут не подтверждён. Обновите список.')
      paintRoutes(result?.routeError);return
@@ -132,6 +135,7 @@ export function createProOnboarding(api){
    finally{if(!closed){busy=false;update()}}
   }
   retry.onclick=()=>loadRoutes()
+  q('#pw-recover-existing').onclick=()=>{if(status.creation&&recoveryNeeded&&typeof requestRecovery==='function'&&!busy&&!committing){requestRecovery();finish(false)}}
   paintRoutes(status.routeError)
   function finish(ok){
    if(closed)return;closed=true;appearance.dispose();providers.dispose();clearInterval(timer);if(dialog.open)dialog.close();dialog.remove();dialog=null;resolveDone(ok)
@@ -178,7 +182,7 @@ export function createProOnboarding(api){
    catch(e){committing=false;if(!closed){
     proof=null;confirm.checked=false;paintCheck({ok:false,status:'unavailable',message:'Профиль не создан. Повторите проверку, отмените настройку или обратитесь к администратору.'})
     tell('Профиль не создан. Требуется новая проверка маршрута.')
-    try{const fresh=await api('status',{});if(!closed&&fresh?.required===true){routeHealth=fresh.routeHealth
+    try{const fresh=await api('status',{});if(!closed&&fresh?.required===true){routeHealth=fresh.routeHealth;recoveryNeeded=fresh.recoveryRequired==='occupied-secondary'
      if(manual){
       selected='';choice='';assigned=[];candidates=[];recovering=fresh.recovering===true
       step=3;paintRoutes(fresh.routeError);tell(fresh.routeError||'Обновите список и повторите выбор.')
@@ -195,10 +199,14 @@ export function createProOnboarding(api){
 }
 
 // Both profile management entry points use the same four-step wizard.
-export async function runNewProfileOnboarding(api){
+export async function runNewProfileOnboarding(api,{onRecovery}={}){
  const status=await api('create:start',{})
  if(status?.required!==true||typeof status.draftId!=='string')throw Error('Настройка нового профиля недоступна.')
  const map=(op,args)=>api('create:'+op,{...args,draftId:status.draftId})
- try{return await createProOnboarding(map).run(status)}
+ let recovery=false,result=false
+ try{result=await createProOnboarding(map,{requestRecovery:typeof onRecovery==='function'?()=>{recovery=true}:undefined}).run(status)}
  finally{await map('cancel',{}).catch(()=>{})}
+ // Only after closing the new-profile wizard and cancelling its own offer.
+ if(recovery)await onRecovery()
+ return result
 }
