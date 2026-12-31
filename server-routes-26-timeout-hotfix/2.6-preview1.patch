@@ -1,0 +1,441 @@
+--- a/app/main.py
++++ b/app/main.py
+@@ -42,4 +42,5 @@
+ pro_routes.install(_db)
+ geoip_guard.install(_db)
++geoip_admin.install(_db)
+ _db.commit()
+ dbmod.configure_geoip_guard(geoip_guard.key_from_env())
+@@ -265,5 +266,6 @@
+     return {"version":1,"quarantined_import":True,"manual_catalog":True,
+             "route_maintenance":route_maintenance.enabled(),"route_health_probe":route_service.probe_enabled(),
+-            "route_health_required":route_service.required()}
++             "route_health_required":route_service.required(),
++            "geoip_timeout_retention":geoip_admin.retention_enabled()}
+
+ @app.get("/v1/admin/proxies")
+@@ -277,5 +279,5 @@
+         flexible=os.environ.get("NEST_FLEXIBLE_SECONDARY")=="1"
+         return [dict(r,catalog=manual_routes.admin_view(db,r["id"],flexible),
+-                     verification=geoip_guard.public_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms()),
++                     verification=geoip_admin.admin_state(db,r["id"],key=key,now_ms=geoip_admin.now_ms()),
+                      service_health=route_service.public_state(db,r["id"],key=key),
+                      maintenance=route_maintenance.admin_view(db,r["id"])) for r in rows]
+--- a/app/geoip_admin.py
++++ b/app/geoip_admin.py
+@@ -1,4 +1,4 @@
+ """Admin-only GeoIP check coordinator; no credentials or address in output."""
+-import time, threading, os
++import time, threading, os, hmac
+ from collections import deque
+ from contextlib import closing
+@@ -17,4 +17,160 @@
+ def now_ms():
+     return time.time_ns()//1_000_000
++
++# Timeout retention is limited to already-bound flexible routes and the
++# original proof's five-minute client freshness window. This does not turn a
++# failed check into a successful observation or extend the original timestamp.
++BOUND_PROOF_MS=300_000
++def retention_enabled():
++    return os.environ.get("NEST_GEOIP_TIMEOUT_RETENTION","0")=="1"
++
++_ATTEMPT_REASONS=frozenset({"timeout","transport","http","rate-limit","invalid-response","missing-country",
++                           "region-mismatch","route-changed","unknown","proxy-auth","tls","unsafe-address",
++                           "private-ip","source-conflict","egress-conflict"})
++def install(db):
++    db.execute("""CREATE TABLE IF NOT EXISTS proxy_geoip_last_attempt(
++      proxy_id INTEGER PRIMARY KEY REFERENCES proxies(id) ON DELETE CASCADE,
++      endpoint_tag TEXT NOT NULL CHECK(length(endpoint_tag)=64 AND endpoint_tag NOT GLOB '*[^0-9a-f]*'),
++      vendor_country TEXT NOT NULL CHECK(vendor_country GLOB '[A-Z][A-Z]'),
++      started_at INTEGER NOT NULL CHECK(started_at>0),
++      checked_at INTEGER NOT NULL CHECK(checked_at>=started_at AND checked_at-started_at<=120000),
++      state TEXT NOT NULL CHECK(state IN ('positive','timeout','negative')),
++      reason TEXT,
++      timeout_count INTEGER NOT NULL CHECK(timeout_count BETWEEN 0 AND 4),
++      retry_after INTEGER NOT NULL CHECK(retry_after>=checked_at AND retry_after-checked_at<=240000),
++      retained_route_id TEXT, retained_profile_id TEXT,
++      CHECK((retained_route_id IS NULL AND retained_profile_id IS NULL) OR
++            (state='timeout' AND retained_route_id IS NOT NULL AND retained_profile_id IS NOT NULL)),
++      CHECK((state='positive' AND reason IS NULL AND timeout_count=0) OR
++            (state='timeout' AND reason='timeout' AND timeout_count BETWEEN 1 AND 4) OR
++            (state='negative' AND reason IS NOT NULL AND timeout_count=0)))""")
++    db.execute("""CREATE TABLE IF NOT EXISTS proxy_geoip_binding_epoch(
++      proxy_id INTEGER PRIMARY KEY REFERENCES proxies(id) ON DELETE CASCADE,
++      epoch INTEGER NOT NULL CHECK(epoch>=1))""")
++    # Retention is an authorization for a particular uninterrupted binding,
++    # never a reusable proof token after detach/restore or changed credentials.
++    # Preserve the last-attempt telemetry and original proof; revoke only the
++    # retained scope and release old endpoint backoff without new timestamps.
++    db.execute("""CREATE TRIGGER IF NOT EXISTS geoip_retained_route_removed
++        AFTER DELETE ON pro_routes WHEN OLD.slot=2 BEGIN
++        INSERT INTO proxy_geoip_binding_epoch(proxy_id,epoch) VALUES(OLD.proxy_id,1)
++          ON CONFLICT(proxy_id) DO UPDATE SET epoch=epoch+1;
++        UPDATE proxy_geoip_last_attempt SET retained_route_id=NULL,retained_profile_id=NULL,retry_after=checked_at
++          WHERE proxy_id=OLD.proxy_id AND state='timeout';
++        END""")
++    db.execute("""CREATE TRIGGER IF NOT EXISTS geoip_retained_route_inserted
++        AFTER INSERT ON pro_routes WHEN NEW.slot=2 BEGIN
++        INSERT INTO proxy_geoip_binding_epoch(proxy_id,epoch) VALUES(NEW.proxy_id,1)
++          ON CONFLICT(proxy_id) DO UPDATE SET epoch=epoch+1;
++        UPDATE proxy_geoip_last_attempt SET retained_route_id=NULL,retained_profile_id=NULL,retry_after=checked_at
++          WHERE proxy_id=NEW.proxy_id AND state='timeout';
++        END""")
++    db.execute("""CREATE TRIGGER IF NOT EXISTS geoip_retained_route_changed
++        AFTER UPDATE OF route_id,profile_id,proxy_id,region_policy,country,slot,license_id ON pro_routes
++        WHEN OLD.slot=2 BEGIN
++        INSERT INTO proxy_geoip_binding_epoch(proxy_id,epoch) VALUES(OLD.proxy_id,1)
++          ON CONFLICT(proxy_id) DO UPDATE SET epoch=epoch+1;
++        UPDATE proxy_geoip_last_attempt SET retained_route_id=NULL,retained_profile_id=NULL,retry_after=checked_at
++          WHERE proxy_id=OLD.proxy_id AND state='timeout';
++        END""")
++    db.execute("""CREATE TRIGGER IF NOT EXISTS geoip_retained_endpoint_changed
++        AFTER UPDATE OF host,port,type,login,password,country,status,assigned_license_id,expires_at ON proxies
++        WHEN OLD.host IS NOT NEW.host OR OLD.port IS NOT NEW.port OR OLD.type IS NOT NEW.type
++          OR OLD.login IS NOT NEW.login OR OLD.password IS NOT NEW.password OR OLD.country IS NOT NEW.country
++          OR OLD.status IS NOT NEW.status OR OLD.assigned_license_id IS NOT NEW.assigned_license_id
++          OR OLD.expires_at IS NOT NEW.expires_at
++        BEGIN
++        INSERT INTO proxy_geoip_binding_epoch(proxy_id,epoch) VALUES(OLD.id,1)
++          ON CONFLICT(proxy_id) DO UPDATE SET epoch=epoch+1;
++        UPDATE proxy_geoip_last_attempt SET retained_route_id=NULL,retained_profile_id=NULL,retry_after=checked_at
++          WHERE proxy_id=OLD.id AND state='timeout';
++        END""")
++
++def _bound_pin(db,pid):
++    # A manual binding can be canceled before its first validation. It does
++    # not get transient retention until actually activated.
++    return db.execute("""SELECT r.route_id,r.profile_id,COALESCE(e.epoch,0) AS epoch FROM pro_routes r JOIN proxies p ON p.id=r.proxy_id
++        JOIN licenses l ON l.id=r.license_id LEFT JOIN proxy_geoip_binding_epoch e ON e.proxy_id=p.id
++      WHERE r.proxy_id=? AND r.slot=2 AND r.profile_id IS NOT NULL AND r.region_policy='flexible'
++        AND p.status='assigned' AND p.assigned_license_id IS NULL
++        AND p.country=r.country AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
++        AND l.plan='pro' AND l.status='active' AND julianday(l.expires_at)>julianday('now')
++        AND NOT EXISTS(SELECT 1 FROM pro_manual_offers o WHERE o.route_id=r.route_id AND o.activated IS NULL)""",
++      (pid,)).fetchone()
++
++def _exact_attempt(db,pid,row,key):
++    a=db.execute("SELECT * FROM proxy_geoip_last_attempt WHERE proxy_id=?",(pid,)).fetchone()
++    try:
++        return a if a and key and row and a["vendor_country"]==row["country"] and hmac.compare_digest(
++            a["endpoint_tag"],geoip_guard.endpoint_tag(row,key)) else None
++    except (ValueError,TypeError):
++        return None
++
++def _timeout(result,t):
++    # Only the trusted, typed timeout at the proxy/GeoIP probe. Generic unknown,
++    # credentials/TLS/unsafe endpoint, and disagreement of egress IPs are NOT
++    # transient success. Both the probe reason and connection reason must agree.
++    st=result.get("started_at");checked=result.get("checked_at")
++    return (result.get("status")=="error" and result.get("reason")=="timeout"
++            and result.get("connection_reason")=="timeout" and result.get("connection_verified") is False
++            and result.get("source")=="ipinfo+ipwhois" and result.get("geo_status")=="unknown"
++            and result.get("observed_country") is None
++            and type(st) is int and type(checked) is int and 0<st<=checked<=t
++            and checked-st<=geoip_guard.MAX_PROBE_MS and result.get("expires_at")==checked)
++
++def _retain(db,pid,result,key,t,initial_pin):
++    pin=_bound_pin(db,pid)
++    if not (retention_enabled() and _timeout(result,t) and pin and initial_pin==tuple(pin)):
++        return None
++    old=db.execute("SELECT started_at,checked_at FROM proxy_geoip_current WHERE proxy_id=?",(pid,)).fetchone()
++    return pin if (old and old["started_at"]<result["started_at"] and old["checked_at"]<=result["started_at"]
++                and 0<=t-old["checked_at"]<=BOUND_PROOF_MS
++                and geoip_guard.eligible_connection(db,pid,key=key,now_ms=t)) else None
++
++def _attempt_record(db,pid,row,tag,result,previous,t,retained=None):
++    started=result["started_at"];checked=result["checked_at"]
++    positive=result.get("connection_verified") is True
++    timeout=_timeout(result,t)
++    state="positive" if positive else "timeout" if timeout else "negative"
++    reason=None if positive else result.get("connection_reason") or result.get("reason") or "unknown"
++    if reason is not None and reason not in _ATTEMPT_REASONS: reason="unknown"
++    count=min(4,(previous["timeout_count"] if previous and previous["state"]=="timeout" else 0)+1) if timeout else 0
++    retry=checked+(30_000*(2**(count-1)) if timeout else 15_000)
++    db.execute("""INSERT INTO proxy_geoip_last_attempt(proxy_id,endpoint_tag,vendor_country,started_at,checked_at,state,reason,timeout_count,retry_after,
++         retained_route_id,retained_profile_id)
++      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(proxy_id) DO UPDATE SET endpoint_tag=excluded.endpoint_tag,
++        vendor_country=excluded.vendor_country,started_at=excluded.started_at,checked_at=excluded.checked_at,
++        state=excluded.state,reason=excluded.reason,timeout_count=excluded.timeout_count,retry_after=excluded.retry_after,
++        retained_route_id=excluded.retained_route_id,retained_profile_id=excluded.retained_profile_id
++      WHERE excluded.started_at>proxy_geoip_last_attempt.started_at
++        OR (excluded.started_at=proxy_geoip_last_attempt.started_at AND
++          (excluded.endpoint_tag!=proxy_geoip_last_attempt.endpoint_tag OR
++          excluded.vendor_country!=proxy_geoip_last_attempt.vendor_country OR
++          excluded.state='negative' AND proxy_geoip_last_attempt.state!='negative'))""",
++      (pid,tag,row["country"],started,checked,state,reason,count,retry,
++       retained["route_id"] if retained else None,retained["profile_id"] if retained else None))
++
++def admin_state(db,pid,*,key,now_ms):
++    """Last attempt and proof are separate. Report the exact retained deadline,
++    without claiming a timed-out attempt refreshed the route.
++    """
++    view=geoip_guard.public_state(db,pid,key=key,now_ms=now_ms)
++    if view is None:return None
++    row=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
++    a=_exact_attempt(db,pid,row,key)
++    pin=_bound_pin(db,pid)
++    checked=view.get("checked_at")
++    if pin and type(checked) is int and type(view.get("expires_at")) is int:
++        deadline=min(checked+BOUND_PROOF_MS,view["expires_at"])
++        view["proof_valid_until"]=deadline
++        if view.get("connection_verified") is True and now_ms>deadline:
++            view.update(connection_verified=False,connection_reason="expired",status="stale")
++    view["last_attempt"]=None if not a else dict(state=a["state"],reason=a["reason"],
++        checked_at=a["checked_at"],retry_after=a["retry_after"])
++    view["retained_proof"]=bool(pin and a and a["state"]=="timeout" and type(checked) is int
++        and a["retained_route_id"]==pin["route_id"] and a["retained_profile_id"]==pin["profile_id"]
++        and a["checked_at"]>=checked and view.get("connection_verified") is True
++        and now_ms<=view.get("proof_valid_until",0))
++    return view
+
+ def verify_one(path, pid, *, run_probe=probe):
+@@ -24,11 +180,19 @@
+     # Read exact snapshot, then release database connection before network.
+     with closing(dbmod.connect(path)) as db:
++        db.execute("BEGIN")
+         row=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
+         if row is None: raise NotFound()
+         if row["status"] in ("disabled","retired"): raise Unavailable()
+         snapshot=dict(row)
+-        prev=geoip_guard.public_state(db,pid,key=key,now_ms=now_ms())
+-        # Duplicate requests within a short window return the saved result.
+-        if prev and isinstance(prev.get("checked_at"),int) and now_ms()-prev["checked_at"]<15_000:
++        start_pin=_bound_pin(db,pid)
++        initial_pin=tuple(start_pin) if start_pin else None
++        t=now_ms()
++        prev=admin_state(db,pid,key=key,now_ms=t)
++        a=_exact_attempt(db,pid,row,key)
++        # Back off by the last attempt, not the proof's untouched timestamp.
++        # Prior versions have no attempt row yet: preserve the old 15s throttle.
++        if a and a["checked_at"]<=t<a["retry_after"]:
++            return prev
++        if not a and prev and isinstance(prev.get("checked_at"),int) and 0<=t-prev["checked_at"]<15_000:
+             return prev
+     if not _slots.acquire(blocking=False): raise Busy()
+@@ -52,11 +216,35 @@
+             with closing(dbmod.connect(path)) as db, db:
+                 db.execute("BEGIN IMMEDIATE")
+-                geoip_guard.record(db,proxy_id=pid,captured_tag=tag,vendor_country=snapshot["country"],
++                t=now_ms()
++                current=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
++                if current is None: raise NotFound()
++                if (current["status"] in ("disabled","retired") or current["country"]!=snapshot["country"]
++                    or not hmac.compare_digest(tag,geoip_guard.endpoint_tag(current,key))):
++                    # An in-flight result cannot certify changed credentials or
++                    # make a retired proxy available.
++                    return admin_state(db,pid,key=key,now_ms=t)
++                previous=_exact_attempt(db,pid,current,key)
++                soft=_timeout(result,t)
++                # A later retained timeout is not a newer positive proof.
++                # Never suppress a hard negative solely due to attempt order;
++                # the original guard still compares it with proof start time.
++                if previous and type(result.get("started_at")) is int and (
++                    result.get("connection_verified") is True or soft) and (
++                    result["started_at"]<previous["started_at"] or
++                    result["started_at"]==previous["started_at"] and previous["state"]!="positive"):
++                    return admin_state(db,pid,key=key,now_ms=t)
++                retained=_retain(db,pid,result,key,t,initial_pin)
++                if retained:
++                    _attempt_record(db,pid,current,tag,result,previous,t,retained=retained)
++                    return admin_state(db,pid,key=key,now_ms=t)
++                changed=geoip_guard.record(db,proxy_id=pid,captured_tag=tag,vendor_country=snapshot["country"],
+                     observed_country=result.get("observed_country"),source=result["source"],
+                     started_at=result["started_at"],checked_at=result["checked_at"],expires_at=result["expires_at"],
+-                    failure_reason=reason,key=key,now_ms=now_ms(),
++                    failure_reason=reason,key=key,now_ms=t,
+                     connection_verified=result.get("connection_verified") is True,
+                     geo_status=result.get("geo_status"),connection_reason=result.get("connection_reason"))
+-                view=geoip_guard.public_state(db,pid,key=key,now_ms=now_ms())
++                if changed:
++                    _attempt_record(db,pid,current,tag,result,previous,t)
++                view=admin_state(db,pid,key=key,now_ms=t)
+                 if view is None: raise NotFound()
+                 if (geoip_guard.eligible_new_route(db,pid,target_country=snapshot["country"],key=key,now_ms=now_ms()) or
+@@ -87,4 +275,5 @@
+                 rows=db.execute("""SELECT p.id FROM proxies p
+                     LEFT JOIN proxy_geoip_current g ON g.proxy_id=p.id
++                    LEFT JOIN proxy_geoip_last_attempt a ON a.proxy_id=p.id
+                     LEFT JOIN pro_candidates c ON c.proxy_id=p.id
+                     LEFT JOIN pro_routes bound ON bound.proxy_id=p.id AND bound.slot=2 AND bound.profile_id IS NOT NULL AND bound.region_policy='flexible'
+@@ -93,9 +282,11 @@
+                       AND p.status IN ('assigned','free','quarantined')
+                       AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
++                      AND (a.retry_after IS NULL OR a.retry_after<=?)
+                       AND (((bound.proxy_id IS NOT NULL OR (?=1 AND c.proxy_id IS NOT NULL)) AND g.connection_verified=1 AND g.checked_at<=?)
++                           OR (bound.proxy_id IS NOT NULL AND a.state='timeout')
+                            OR g.proxy_id IS NULL OR (g.status='verified' AND g.expires_at<=?)
+                            OR (g.status!='verified' AND g.checked_at<=?))
+-                    ORDER BY COALESCE(g.checked_at,0),p.id LIMIT 5""",
+-                    (int(os.environ.get("NEST_MANUAL_SECONDARY")=="1"),t-180_000,t+60_000,t-15*60_000)).fetchall()
++                    ORDER BY CASE WHEN bound.proxy_id IS NOT NULL THEN 0 ELSE 1 END,COALESCE(g.checked_at,0),p.id LIMIT 5""",
++                    (t,int(os.environ.get("NEST_MANUAL_SECONDARY")=="1"),t-180_000,t+60_000,t-15*60_000)).fetchall()
+                 ids=[r[0] for r in rows]
+             verify_batch(path,ids)
+--- a/app/geoip_guard.py
++++ b/app/geoip_guard.py
+@@ -171,4 +171,29 @@
+     return cursor.rowcount==1
+
++def _timeout_scope(db,proxy_id,now_ms,*,allow_bound):
++    """A retained timeout is not fresh allocation evidence. Only the exact
++    original, activated flexible slot2/profile can continue using it, within
++    the original five-minute proof window. Old schemas without telemetry retain
++    their original behavior. No row or proof is rewritten here.
++    """
++    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='proxy_geoip_last_attempt'").fetchone():
++        return True
++    attempt=db.execute("""SELECT a.retained_route_id,a.retained_profile_id,a.checked_at AS attempt_at,
++         g.checked_at,g.expires_at FROM proxy_geoip_last_attempt a
++         JOIN proxy_geoip_current g ON g.proxy_id=a.proxy_id
++         WHERE a.proxy_id=? AND a.state='timeout' AND a.endpoint_tag=g.endpoint_tag
++           AND a.vendor_country=g.vendor_country AND a.checked_at>=g.checked_at""",(proxy_id,)).fetchone()
++    if not attempt:return True
++    if os.environ.get("NEST_GEOIP_TIMEOUT_RETENTION","0")!="1" or not allow_bound or not (attempt["retained_route_id"] and attempt["retained_profile_id"]
++        and 0<=now_ms-attempt["checked_at"]<=300_000 and now_ms<attempt["expires_at"]):return False
++    return db.execute("""SELECT 1 FROM pro_routes r JOIN proxies p ON p.id=r.proxy_id
++         JOIN licenses l ON l.id=r.license_id
++         WHERE r.proxy_id=? AND r.route_id=? AND r.profile_id=? AND r.slot=2 AND r.region_policy='flexible'
++           AND p.status='assigned' AND p.assigned_license_id IS NULL AND p.country=r.country
++           AND (p.expires_at IS NULL OR julianday(p.expires_at)>julianday('now'))
++           AND l.plan='pro' AND l.status='active' AND julianday(l.expires_at)>julianday('now')
++           AND NOT EXISTS(SELECT 1 FROM pro_manual_offers o WHERE o.route_id=r.route_id AND o.activated IS NULL)""",
++         (proxy_id,attempt["retained_route_id"],attempt["retained_profile_id"])).fetchone() is not None
++
+ def eligible_new_route(db, proxy_id, *, target_country, key, now_ms):
+     """GeoIP gate only; caller also MUST apply all legacy free/expiry/ACL checks.
+@@ -188,5 +213,6 @@
+             AND g.checked_at<=? AND g.expires_at>?
+           """,(proxy_id,target_country,now_ms,now_ms)).fetchone()
+-        return row is not None and hmac.compare_digest(endpoint_tag(row,key),row["endpoint_tag"])
++        return (row is not None and hmac.compare_digest(endpoint_tag(row,key),row["endpoint_tag"])
++                and _timeout_scope(db,proxy_id,now_ms,allow_bound=False))
+     except (sqlite3.Error, ValueError, TypeError, KeyError):
+         return False
+@@ -209,5 +235,6 @@
+             AND g.checked_at<=? AND g.expires_at>?
+           """,(proxy_id,now_ms,now_ms)).fetchone()
+-        return row is not None and hmac.compare_digest(endpoint_tag(row,key),row["endpoint_tag"])
++        return (row is not None and hmac.compare_digest(endpoint_tag(row,key),row["endpoint_tag"])
++                and _timeout_scope(db,proxy_id,now_ms,allow_bound=True))
+     except (sqlite3.Error,ValueError,TypeError,KeyError):
+         return False
+@@ -239,5 +266,9 @@
+     fresh=same and row["checked_at"]<=now_ms<row["expires_at"]
+     out["connection_verified"]=bool(fresh and row["connection_verified"]==1 and row["source"]=="ipinfo+ipwhois" and row["connection_reason"] is None)
+-    if not same:
++    retained_denied=out["connection_verified"] and not _timeout_scope(db,proxy_id,now_ms,allow_bound=True)
++    if retained_denied:
++        denied_reason="expired" if now_ms>row["checked_at"]+300_000 or now_ms>=row["expires_at"] else "route-changed"
++        out.update(connection_verified=False,status="stale",reason=denied_reason,connection_reason=denied_reason)
++    elif not same:
+         out.update(status="stale",reason="route-changed",connection_reason="route-changed")
+     elif row["checked_at"]>now_ms:
+@@ -260,4 +291,6 @@
+         if out["connection_verified"]:
+             out["connection_reason"]=None
++        elif retained_denied:
++            out["connection_reason"]=denied_reason
+         elif row["connection_reason"] is not None:
+             out["connection_reason"]=row["connection_reason"]
+--- a/app/geoip_probe.py
++++ b/app/geoip_probe.py
+@@ -80,4 +80,17 @@
+             "--url", endpoint]
+
++def _timeout_result(buf):
++    # Curl may time out after an explicit CONNECT refusal/rate-limit trailer.
++    # Preserve the definitive hard negative if a complete trailer exists.
++    # Incomplete bytes never establish connectivity or a definitive response.
++    wire=bytes(buf)
++    if len(wire)<=MAX_WIRE and TRAILER in wire:
++        body,last=wire.rsplit(TRAILER,1)
++        if (len(body)<=MAX_BODY and len(last)==8 and last[3:4]==b":" and last[-1:]==b"\n"
++            and last[:3].isdigit() and last[4:7].isdigit()
++            and (int(last[:3]) in (407,429) or int(last[4:7]) in (407,429))):
++            return "TRANSPORT_ERROR",wire
++    return "TIMEOUT",b""
++
+ def _run(config, endpoint, budget, *, service=False):
+     """Bounded subprocess stdout, no stderr or raw data retained or logged."""
+@@ -115,10 +128,10 @@
+             p.wait(timeout=1)
+             reader.join(1)
+-            return "TIMEOUT", b""
++            return _timeout_result(buf) if not overflow.is_set() and not reader.is_alive() else ("TIMEOUT",b"")
+         reader.join(1)
+         if overflow.is_set() or reader.is_alive():
+             return "INVALID_RESPONSE", b""
+         if p.returncode==28:
+-            return "TIMEOUT", b""
++            return _timeout_result(buf)
+         if p.returncode==63:
+             return "INVALID_RESPONSE", b""
+@@ -295,6 +308,6 @@
+         return "TIMEOUT",None
+     state,answers=resolver(name,port,budget)
+-    if time.monotonic()>deadline:
+-        return "TIMEOUT",None
++    # A returned unsafe/private/error result must not become a softer timeout
++    # merely because it arrived at the deadline.
+     if state!="OK":
+         return state if state in ("TIMEOUT","UNSAFE_ADDRESS","TRANSPORT_ERROR") else "TRANSPORT_ERROR",None
+@@ -304,4 +317,6 @@
+     if any(ip is None for ip in ips):
+         return "PRIVATE_IP",None
++    if time.monotonic()>deadline:
++        return "TIMEOUT",None
+     # Prefer IPv4 for ordinary HTTP proxy inventory; deterministic within family.
+     pinned=min(set(ips),key=lambda ip:(ip.version,int(ip)))
+@@ -334,9 +349,16 @@
+                     state,wire=_runner(config,endpoint,budget)
+                     source_status,country,address,source_http=_interpret(endpoint,state,wire)
++                    # A returned hard failure or contradictory public egress
++                    # wins over wall-clock expiry. A late *positive* is still
++                    # never accepted or used to refresh the proof.
++                    if source_status!="OBSERVED":
++                        raw_status,observed,http=source_status,None,source_http
++                        break
++                    if observations and observations[0][1]!=address:
++                        raw_status,observed,http="SOURCE_CONFLICT",None,source_http
++                        connection_reason="egress-conflict"
++                        break
+                     if time.monotonic()>deadline:
+                         raw_status,observed,http="TIMEOUT",None,None
+-                        break
+-                    if source_status!="OBSERVED":
+-                        raw_status,observed,http=source_status,None,source_http
+                         break
+                     observations.append((country,address))
+--- a/app/static/admin.html
++++ b/app/static/admin.html
+@@ -151,5 +151,6 @@
+  const declared=countryCode(row?.country),v=row?.verification
+  if(!v||typeof v!=='object')return {status:'unverified',geo:'unknown',declared,observed:null,checkedAt:null}
+- const observed=countryCode(v.observed_country),checked=time(v.checked_at),expires=time(v.expires_at)
++ const observed=countryCode(v.observed_country),checked=time(v.checked_at),originalExpiry=time(v.expires_at),proofDeadline=time(v.proof_valid_until)
++ const expires=Number.isFinite(proofDeadline)?Math.min(originalExpiry,proofDeadline):originalExpiry
+  const consistent=declared&&countryCode(v.declared_country)===declared
+  const fresh=Number.isFinite(checked)&&Number.isFinite(expires)&&checked<=now+60000&&expires>checked&&expires>now
+@@ -413,4 +414,13 @@
+   const meta=node('div',null,'proxy-meta')
+   meta.append(node('div','Проверка: '+(v.checkedAt?new Date(v.checkedAt).toLocaleString('ru'):'не проводилась')))
++  const attempt=x.verification?.last_attempt
++  if(attempt&&attempt.state==='timeout'){
++   const report=node('div','Последняя попытка: тайм-аут '+(time(attempt.checked_at)?new Date(attempt.checked_at).toLocaleString('ru'):''))
++   report.dataset.geoAttempt='timeout'
++   meta.append(report)
++   const keep=x.verification?.retained_proof===true&&time(x.verification?.proof_valid_until)>=Date.now()
++   meta.append(node('div',keep?'Прежнее подтверждение действительно до '+new Date(x.verification.proof_valid_until).toLocaleString('ru')+'; эта попытка его НЕ обновила.':'Подтверждение связи истекло или отсутствует.'))
++   if(time(attempt.retry_after)>Date.now())meta.append(node('div','Повторная проверка не ранее '+new Date(attempt.retry_after).toLocaleString('ru')))
++  }
+   const binding=x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:x.catalog?.owner||'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='quarantined'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
+   meta.append(node('div',binding))
+@@ -451,5 +461,6 @@
+   if(!d||typeof d.verification!=='object')throw Error('bad response')
+   proxyRows=proxyRows.map(x=>x.id===id?{...x,verification:d.verification}:x)
+-  $('proxyCapability').textContent='Диагностика обновлена. Связь, география и привязка показаны отдельно.'
++  $('proxyCapability').textContent=d.verification?.last_attempt?.state==='timeout'?
++   (d.verification.retained_proof?'Последняя попытка завершилась тайм-аутом. Прежняя проверка не продлена.':'Проверка завершилась тайм-аутом; свежего подтверждения нет.'):'Диагностика обновлена. Связь, география и привязка показаны отдельно.'
+  }catch{if(seq===generation)$('proxyCapability').textContent='Не удалось получить подтверждённый результат диагностики.'}
+  finally{pending.delete(id);if(seq===generation)renderProxyRows()}
