@@ -42,9 +42,11 @@
 - Native occupied-slot recovery component source fixture **PASS exit 0** (реальный Electron, 360/980 hit-tested pointer clicks; архив не освобождает серверный маршрут, cancel→restore/open exact old profile, никаких create/bind). Это source renderer component, не full packed app; exact packed route semantics подтверждены 5/5 выше.
 - Exact integrated scheduler Chromium fixture повторно 24/24 PASS, 12 на 360 и 12 на 1280, loopback secure-context allowlist, 0 JS page errors/внешней сети.
 
+- Native exact ASAR media: все 37/37 исходных assertions PASS (две media, временные grants, защита, narrow/wide restore). Дополнительная B-оснастка прошла первые 3 проверки, затем была остановлена запретом script injection в намеренно script-free srcdoc (wrapper exit1). Дополнительный B-only повтор ещё не завершён: не считать полный B packed PASS. Runtime не изменён.
+
 ## Открытые проверки
 
-- Нативные packed media, повтор Windows-only receipt fixture при доступности и сохранение действующих профилей при реальном in-place установке/удалении/откате ещё требуют отдельных результатов. Реальные лицензии, аккаунты и оплачиваемые запросы не выполнялись и не требуются для synthetic fixtures. Не считать полный пользовательский апгрейд проверенным только по наличию EXE.
+- Дополнительный B-only packed повтор, повтор Windows-only receipt fixture при доступности и сохранение действующих профилей при реальном in-place установке/удалении/откате ещё требуют отдельных результатов. Реальные лицензии, аккаунты и оплачиваемые запросы не выполнялись и не требуются для synthetic fixtures. Не считать полный пользовательский апгрейд проверенным только по наличию EXE.
 - Отдельное развёртывание backend maintenance pack, read-only проверка фактической версии, backup/rollback, согласованные flags и проверка на staging — не входят в загрузку клиентского PR.
 - UX polish 2.6.1: переместить CTA «Открыть существующие профили» выше первого fold на самом узком мастер-экране; сейчас оно доступно через прокрутку и прошло реальный 360px hit-test. 2.6.1 и 2.6.2 остаются отдельными задачами, не считать все 32 roadmap-записи завершёнными.
 - P2: если локальная очередь содержит 32 неподтверждённых receipt, новый submit блокируется fail-closed; автоматической очистки и повторной отправки нет. Позднее необходима явно авторизованная read-only reconciliation saved/absent/pending для непротиворечивого разбора. Не открывать новый API в замороженной сборке.
