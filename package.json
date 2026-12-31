@@ -1,6 +1,6 @@
 {
   "name": "nestdesk-desktop",
-  "version": "2.6.0-preview.1",
+  "version": "2.7.0-preview.3",
   "description": "Чатик — рабочее пространство для Claude Code и Codex.",
   "main": "main/main.js",
   "author": "NestDesk",
@@ -127,6 +127,8 @@
       "main/local-tts.js",
       "main/local-tts-manifest.json",
       "main/task-recovery.js",
+      "main/task-goals.js",
+      "main/parachute.js",
       "main/recovery-checkpoints.js",
       "main/recovery-view.js",
       "main/command-center.js",
@@ -158,6 +160,7 @@
       "main/mode-catalog.js",
       "main/workshops.js",
       "main/codex-runtime.js",
+      "main/runtime-capabilities.js",
       "main/turn-usage.js",
       "renderer/workshops.css",
       "renderer/fflate-license.txt",
@@ -218,11 +221,11 @@
       "renderer/mode-heroes/mode-writing-hero-preview.png"
     ],
     "directories": {
-      "output": "release-260-preview1"
+      "output": "release-270-preview3"
     },
     "win": {
       "target": "nsis",
-      "artifactName": "Chatik-Preview-2.6.0-1.${ext}",
+      "artifactName": "Chatik-Preview-2.7.0-3.${ext}",
       "signAndEditExecutable": false,
       "icon": "build/nestdesk.ico"
     },
@@ -268,9 +271,9 @@
         "to": "subagent-mcp.cjs"
       }
     ],
-    "buildVersion": "2.6.0.1",
+    "buildVersion": "2.7.0.3",
     "afterPack": "./brand.cjs",
-    "artifactName": "Chatik-Preview-2.6.0-1.${ext}",
+    "artifactName": "Chatik-Preview-2.7.0-3.${ext}",
     "npmRebuild": false,
     "asarUnpack": [
       "main/voice-worker.js"

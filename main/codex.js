@@ -245,6 +245,30 @@ async function query(base,env,models,signal,timeout=24000,probe=null,root=base){
   send('initialize',{clientInfo:{name:'nestdesk',title:'NestDesk',version:'1.8.7'}},1)
  })
 }
+// The renderer cannot request this operation directly; workspace supplies the
+// current guarded project/chat binding. No account output or CLI path returned.
+function capabilityFileStamp(home,name,required){
+ const file=path.join(home,name),s=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false})
+ if(!s){if(required)throw Error('Аккаунт не подтверждён.');return 'absent'}
+ if(!s.isFile()||s.nlink!==1n||path.relative(fs.realpathSync.native(file),file)!=='')throw Error('Хранилище Runtime изменилось.')
+ return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/')
+}
+async function capabilityProbe(base,env,{root,execute,launch,signal,isAuthorized,args,currentEnv}){
+ const cap=require('./runtime-capabilities')
+ let version=null
+ const unavailable=()=>cap.unknown({runtimeVersion:version,reason:'CLI, исходный контекст или аккаунт не подтверждены.'})
+ try{
+  if(typeof args.stillBound!=='function'||!cap.validModel(args.model)||!path.isAbsolute(args.root)||args.threadId!==null&&!cap.validThread(args.threadId)||!args.stillBound()||!isAuthorized())return unavailable()
+  const row=await runtime.resolve(base,env,{root,execute,signal})
+  signal.throwIfAborted();version=row.version
+  const home=row.env.CODEX_HOME,auth=capabilityFileStamp(home,'auth.json',true),config=capabilityFileStamp(home,'config.toml',false)
+  const stillBound=()=>{try{return !signal.aborted&&isAuthorized()&&args.stillBound()&&currentEnv().HTTPS_PROXY===env.HTTPS_PROXY&&runtime.checked(row)===row.bin&&capabilityFileStamp(home,'auth.json',true)===auth&&capabilityFileStamp(home,'config.toml',false)===config}catch{return false}}
+  if(!stillBound())return unavailable()
+  const child=launch(runtime.checked(row),[...fileStore,'app-server','--listen','stdio://'],{cwd:base,env:row.env,windowsHide:true,shell:false})
+  const result=await cap.probeAppServer({child,signal,home,root:args.root,threadId:args.threadId,selectedModel:args.model,runtimeVersion:row.version,stillBound})
+  return stillBound()?result:unavailable()
+ }catch{return unavailable()}
+}
 function controller({base,root=base,prepareLogin,env,inform,isAuthorized,download,execute=run,launch=spawn}){
  let active,pending,opening=false,activeKind='',activeDone=null,modelsCache=[],modelsProxy='',modelsUntil=0
  const stop=()=>active?.abort()
@@ -266,6 +290,7 @@ function controller({base,root=base,prepareLogin,env,inform,isAuthorized,downloa
   const notify=data=>{if(!signal.aborted&&isAuthorized())inform({kind:'codex',...data})}
   const timer=setTimeout(stop,720000)
   try{
+   if(op==='codex:capabilities')return await capabilityProbe(base,env(),{root,execute,launch,signal,isAuthorized,args:a,currentEnv:env})
    if(op==='codex:recovery-probe'){
     return await query(base,env(),'schedule',signal,24000,a,root)
    }

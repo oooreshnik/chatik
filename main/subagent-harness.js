@@ -91,7 +91,7 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
   notify(entry);return entry.row
  }
  function onEvent(entry,e){
-  if(active.get(entry.row.id)!==entry||!alive(entry.scope)){try{entry.task?.stop()}catch{}return}
+  if(active.get(entry.row.id)!==entry||!alive(entry.scope)){if(!entry.row.stopRequested){entry.row.stopRequested=true;try{entry.task?.stop()}catch{}}return}
   if(!e||typeof e!=='object')return
   const r=entry.row
   if(e.kind==='tokens'&&[e.input,e.output].every(n=>Number.isSafeInteger(n)&&n>=0)){
@@ -123,7 +123,7 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
    const result=await launch(entry.scope,entry.row,{emit:e=>onEvent(entry,e),continue:()=>active.get(entry.row.id)===entry&&alive(entry.scope)&&!entry.row.stopRequested})
    cleanup=result?.cleanup;entry.task=result?.task
    check(entry.task&&typeof entry.task.stop==='function'&&entry.task.done&&typeof entry.task.done.then==='function','Subagent runtime unavailable')
-   if(entry.row.stopRequested||!alive(entry.scope))entry.task.stop()
+   if(entry.row.stopRequested||!alive(entry.scope)){entry.row.stopRequested=true;entry.task.stop()}
    const failure=await entry.task.done
    if(entry.terminal==='completed'&&!entry.row.stopRequested&&!failure)update(entry,'completed')
    else if(entry.terminal==='cancelled'||entry.row.stopRequested)update(entry,'cancelled',entry.terminal?'provider-cancelled':'local-stop-terminal-unverified')
@@ -163,10 +163,14 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
   check(text(message,800),'Укажите уточнение до 800 символов.')
   await entry.task.steer(message)
  }
- function stop(scope,id){
-  const e=active.get(id);check(e&&validScope(scope)&&alive(scope)&&scopesEqual(scope,e.scope),'Subagent already ended or scope changed')
+ function stopCaptured(scope,id){
+  const e=active.get(id);check(e&&validScope(scope)&&scopesEqual(scope,e.scope),'Subagent already ended or scope changed')
   if(e.row.stopRequested)return safeRecord(e.row)
   e.row.stopRequested=true;update(e,'stopping');try{e.task?.stop()}catch{}return safeRecord(e.row)
+ }
+ function stop(scope,id){
+  check(alive(scope),'Subagent already ended or scope changed')
+  return stopCaptured(scope,id)
  }
  function parentResult(scope,id){
   check(validScope(scope)&&alive(scope)&&ident(scope.parentTurnId),'Parent turn unavailable')
@@ -176,6 +180,6 @@ function createSubagentHarness({resolveScope,alive,confirm,launch,persist,emit,n
  }
  function cancelPending(){pending=null}
  function stopAll(){cancelPending();for(const e of active.values()){e.row.stopRequested=true;update(e,'stopping');try{e.task?.stop()}catch{}}}
- return {start,list,stop,steer,parentResult,stopAll,cancelPending,close(){closed=true;stopAll()},count:()=>active.size,items:()=>[...active.values()].map(e=>({scope:e.scope,row:safeRecord(e.row)})),pending:()=>!!pending}
+ return {start,list,stop,stopCaptured,steer,parentResult,stopAll,cancelPending,close(){closed=true;stopAll()},count:()=>active.size,items:()=>[...active.values()].map(e=>({scope:e.scope,row:safeRecord(e.row)})),pending:()=>!!pending}
 }
 module.exports={ROLES,MAX_ACTIVE,MAX_TEXT,MAX_EVENTS,records,updateRecord,pruneHistory,recoverHistory,createSubagentHarness}

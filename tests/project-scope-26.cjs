@@ -14,14 +14,17 @@ mod('agents').codex=({emit,cwd,writable})=>{const turnId=randomUUID(),threadId=r
 require.cache[require.resolve('node-pty')]={exports:{spawn(){throw Error('PTY not used')}}}
 const handlers={},wc={id:1,isDestroyed:()=>false,mainFrame:{},send:(_channel,e)=>events.push(e)},call=(op,a={})=>handlers['work:call']({sender:wc,senderFrame:wc.mainFrame},op,a)
 const wait=async f=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,10))}throw Error('Fixture wait timed out')}
-let actor
+let actor,routeBroken=false
 async function run(){
- actor=mod('workspace').workspace({guard:(op,fn)=>handlers[op]=fn,win:()=>({webContents:wc}),backend:'fixture',proxyUrl:()=> 'http://localhost:1',proxy:()=>({type:'http',host:'localhost',port:1}),localTest:()=>true,isAuthorized:()=>true,loadSettings:()=>({}),saveSettings(){}})
+ actor=mod('workspace').workspace({guard:(op,fn)=>handlers[op]=fn,win:()=>({webContents:wc}),backend:'fixture',proxyUrl:()=> 'http://localhost:1',proxy:()=>routeBroken?null:({type:'http',host:'localhost',port:1}),localTest:()=>true,isAuthorized:()=>true,loadSettings:()=>({}),saveSettings(){}})
  const state=await call('state'),root=state.root,p=state.projectRegistry.find(x=>x.root===root)
  let pick;dialog.showOpenDialog=()=>new Promise(r=>pick=r)
  const selecting=call('project');await wait(()=>pick);await assert.rejects(call('project',{root}),/выбор проекта/);pick({canceled:false,filePaths:[other]})
  assert.equal((await selecting).root,other);await call('project',{root});await assert.rejects(call('projects:edit',{id:p.id,expectedRoot:other,name:'Wrong'}),/изменилась/)
  await call('projects:edit',{id:p.id,expectedRoot:root,name:'Fixture project'});assert.equal((await call('state')).projectRegistry.find(x=>x.id===p.id).root,root)
+ // A failed route before Git starts must not leave the global import lock stuck.
+ routeBroken=true;await assert.rejects(call('github:open',{repo:'owner/repo'}),/прокси/i)
+ routeBroken=false;assert.equal((await call('state')).root,root)
  const importing=call('github:open',{repo:'owner/repo',prepare:true});importing.catch(()=>{});await wait(()=>prepareStarted);await call('github:stop');prepareResolve();await assert.rejects(importing,/отменено|Остановлено/)
  let db=await call('state');assert.equal(db.github?.[githubRoot],undefined);assert.equal(db.projects.includes(githubRoot),false);assert.equal(db.root,root)
  blockPrepare=false;const ready=await call('github:open',{repo:'owner/repo',prepare:true});db=await call('state');assert.equal(db.github[githubRoot],'owner/repo');assert.equal(db.root,root);assert.equal(db.projectRegistry.find(x=>x.root===githubRoot).id,ready.projectId)

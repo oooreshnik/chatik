@@ -41,7 +41,7 @@ BRIDGE = r"""
   default:unknown.push(op);return {};
  }};
  window.nest={windowsOverlay:true,call,event:()=>{},onPreviewSelection:()=>{},dropPaths:()=>[],theme:async()=>true,resources:async()=>({}),compactWindow:async value=>(window.__qaCompact=!!value),
- appInfo:async()=>({version:'2.6.0-preview.1',hwid:'fixture',backendUrl:'http://fixture.invalid',platform:'win32',workProfile:profile}),
+ appInfo:async()=>({version:'2.7.0-preview.3',hwid:'fixture',backendUrl:'http://fixture.invalid',platform:'win32',workProfile:profile}),
  workingProfiles:async()=>({profiles:[{...profile,current:true,running:true}],current:'primary',limit:5,manage:true}),getSettings:async()=>({hasLicenseKey:true,hasDolphinToken:false}),
  validateLicense:async()=>({ok:true,plan:'pro'}),workspace:async()=>state,checkProxy:async()=>({ok:true,country:'DE'}),
  browser:async()=>({}),openExternal:async()=>false,claudeCheck:async()=>({ok:false}),proOnboarding:async()=>({required:false}),saveLogs:async()=>false};

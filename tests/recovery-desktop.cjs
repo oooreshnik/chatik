@@ -2,7 +2,7 @@
 // Two distinct Electron processes; synthetic fixture only, no real accounts/network.
 const {app}=require('electron'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path')
 const root=path.resolve(process.env.ND_RECOVERY_SOURCE),home=path.join(fs.realpathSync.native(path.dirname(process.env.ND_RECOVERY_HOME)),path.basename(process.env.ND_RECOVERY_HOME))
-const phase=process.env.ND_RECOVERY_PHASE,base=process.env.CHECK_ASAR==='1'?path.join(root,'release-187','win-unpacked','resources','app.asar','main'):path.join(root,'main')
+const phase=process.env.ND_RECOVERY_PHASE,base=process.env.CHECK_ASAR==='1'?path.join(process.env.ND_RECOVERY_ASAR||path.join(root,'release-270-preview3','win-unpacked','resources','app.asar'),'main'):path.join(root,'main')
 assert.ok(['stop','resume'].includes(phase));assert.ok(path.basename(home).startsWith('chatik-recovery-fixture-'))
 // Synthetic-only adapter: executor Windows DPAPI rejects its own ciphertext
 // across fresh process launches. This authenticated test cipher never touches
@@ -18,6 +18,8 @@ if(mockEncryption){
 const project=path.join(home,'NestDesk Projects'),session=path.join(home,'sessionData'),meta=path.join(home,'fixture-recovery.json')
 fs.mkdirSync(project,{recursive:true});fs.mkdirSync(session,{recursive:true})
 app.setPath('userData',home);app.setPath('documents',home);app.setPath('sessionData',session)
+// Synthetic auth metadata only, for the prelaunch same-profile receipt guard.
+const authFile=path.join(home,'codex-home','auth.json');fs.mkdirSync(path.dirname(authFile),{recursive:true});if(!fs.existsSync(authFile))fs.writeFileSync(authFile,'synthetic fixture only',{flag:'wx'})
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu')
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
 let persisted=phase==='resume'?JSON.parse(fs.readFileSync(meta,'utf8')):null
