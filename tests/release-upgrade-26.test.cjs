@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto')
 const release=require('../main/release-contract'),profiles=require('../main/working-profiles')
 const route=require('../main/route'),runtime=require('../main/codex-runtime'),{createProfileOnboarding}=require('../main/new-profile-onboarding'),{SLOT}=require('../main/pro-onboarding')
-const version='2.6.0-preview.1',old='2.5.0-preview.2',entitled=()=>true
+const version='2.7.0-preview.1',old='2.6.0-preview.1',entitled=()=>true
 const uuid=()=>crypto.randomUUID()
 const encrypt=x=>'fixture-sealed:'+Buffer.from(x).toString('base64')
 const decrypt=x=>Buffer.from(x.slice('fixture-sealed:'.length),'base64').toString('utf8')
@@ -36,22 +36,23 @@ function boundFixture(home,alive=()=>false){
  }
  return {registry,rows,files,settingsFile,record,firstPin,secondPin}
 }
-test('2.6 package identity remains the 2.5 AppData / installer lineage; preview advisory is exact',()=>{
+test('2.7 package identity remains the 2.5 AppData / installer lineage; preview advisory is exact',()=>{
  const pkg=require('../package.json'),config=require('../config.json')
  assert.equal(release.verifyBuildIdentity(pkg,config),true)
  assert.equal(pkg.build.appId,'com.nestdesk.desktop.preview25')
  assert.equal(pkg.build.productName,'Чатик Preview 2.5')
  assert.equal(pkg.version,version);assert.equal(config.displayVersion,version)
- assert.equal(release.regionAdvisory(version),true);assert.equal(release.regionAdvisory(old),true)
- for(const v of ['2.5.0-preview.1','2.6.0','2.6.0-preview.2','2.7.0-preview.1',null])assert.equal(release.regionAdvisory(v),false)
+ assert.equal(release.regionAdvisory(version),true);assert.equal(release.regionAdvisory(old),true);assert.equal(release.regionAdvisory('2.5.0-preview.2'),true)
+ for(const v of ['2.5.0-preview.1','2.6.0','2.6.0-preview.2','2.7.0','2.7.0-preview.2',null])assert.equal(release.regionAdvisory(v),false)
  assert.equal(release.compareVersions('2.6.0','2.6.0-preview.1'),1)
  assert.equal(release.compareVersions(old,version),-1)
 })
 test('upgrade of primary plus already-bound secondary preserves registry IDs, route pins, encrypted local histories and distinct auth',()=>fixture(async home=>{
  const f=boundFixture(home),before=snapshot(f.files)
+ assert.equal(release.recordUpgrade(home,old,{now:()=>999}).status,'recorded')
  const r=release.recordUpgrade(home,version,{now:()=>1000})
  assert.equal(r.status,'recorded')
- assert.deepEqual(r.receipt,{schemaVersion:1,lineage:release.LINEAGE,currentVersion:version,previousVersion:null,existingData:true,recordedAt:1000})
+ assert.deepEqual(r.receipt,{schemaVersion:1,lineage:release.LINEAGE,currentVersion:version,previousVersion:old,existingData:true,recordedAt:1000})
  const reread=profiles.registry(home)
  assert.equal(reread.root,home);assert.equal(reread.get(f.record.id).routeBinding.id,f.secondPin.id)
  assert.deepEqual(reread.get(f.record.id).routeBinding,f.secondPin)
@@ -80,7 +81,15 @@ test('upgrade of primary plus already-bound secondary preserves registry IDs, ro
   await assert.rejects(validate('fixture-license','fixture-device'))
   server={...response,route:{...response.route,id:uuid()}}
   await assert.rejects(validate('fixture-license','fixture-device'))
-  assert.equal(calls,3)
+  if(secondary){
+   server={...response,route:{...response.route,health:'region_mismatch'}}
+   await validate('fixture-license','fixture-device')
+   server={...response,route:{...response.route,connection_verified:false,health:'region_mismatch'}}
+   await assert.rejects(validate('fixture-license','fixture-device'),/проверка прокси устарела/)
+   server={...response,route:{...response.route,health:'auth_required'}}
+   await assert.rejects(validate('fixture-license','fixture-device'),/407/)
+  }
+  assert.equal(calls,secondary?6:3)
   const env=runtime.environment(row.dir,{OPENAI_API_KEY:'synthetic-should-not-leak',CODEX_HOME:'foreign'})
   assert.equal(env.CODEX_HOME,path.join(row.dir,'codex-home'));assert.equal(env.OPENAI_API_KEY,undefined)
  }

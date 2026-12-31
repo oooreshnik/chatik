@@ -13,12 +13,12 @@ test('revoked task and absent proxy fail before touching git',async()=>{
  await assert.rejects(request({active:()=>false},'github_status',{}),/остановлена/)
  await assert.rejects(gh.git('.',['status'],{}),/прокси/)
 })
-test('chat detection only on an explicit repository intent',async()=>{
- const {target}=await import('../renderer/github.mjs')
- assert.equal(target('Скачай Нейроофис и подготовь окружение'),gh.office)
- assert.equal(target('зайди в https://github.com/owner/repo и запусти'),'https://github.com/owner/repo')
- assert.equal(target('Посмотри этот код'),'')
- assert.equal(target('Опиши Нейроофис'),'')
+test('ordinary chat sends never implicitly connect a GitHub repository',async()=>{
+ const ui=await import('../renderer/github.mjs')
+ assert.equal(typeof ui.githubUI,'function')
+ assert.equal(ui.target,undefined)
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../ui.mjs'),'utf8')
+ assert(!source.includes('github.intercept('))
 })
 test('MCP injected per turn with Windows paths, no credentials required',()=>{
  const {serverArgs}=require('../main/agents')

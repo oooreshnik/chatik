@@ -7,10 +7,10 @@ const archive=process.env.QA26_ASAR
 // Electron's patched fs treats ASAR paths as virtual directories; use physical fs.
 assert(typeof archive==='string'&&path.isAbsolute(archive)&&path.basename(archive)==='app.asar'&&require('original-fs').statSync(archive).isFile(),'Specify exact build ASAR')
 const packed=JSON.parse(fs.readFileSync(path.join(archive,'package.json'),'utf8'))
-assert.equal(packed.version,'2.6.0-preview.1');assert.equal(packed.productName,'Чатик Preview 2.5')
+assert.equal(packed.version,'2.7.0-preview.1');assert.equal(packed.productName,'Чатик Preview 2.5')
 const moduleAt=name=>require(path.join(archive,'main',name))
 const wp=moduleAt('working-profiles.js'),release=moduleAt('release-contract.js'),runtime=moduleAt('codex-runtime.js'),dl=moduleAt('download-center.js')
-const version=packed.version,old='2.5.0-preview.2',delay=ms=>new Promise(r=>setTimeout(r,ms))
+const version=packed.version,old='2.6.0-preview.1',delay=ms=>new Promise(r=>setTimeout(r,ms))
 const put=(p,value)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,value);return p}
 const digest=p=>createHash('sha256').update(fs.readFileSync(p)).digest('hex')
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE localhost')
@@ -56,7 +56,7 @@ if(process.argv.includes('--qa26-worker')){
   try{for(const base of [root,secondary]){const catalog=dl.inventory({base,root,platform:'win32',arch:'x64',env:{Path:''},home:fixture,dirs:()=>[]});assert.equal(catalog.find(x=>x.id==='codex').status,'detected')}}finally{if(oldAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=oldAppData}
   const n=count(root);await stop(s,secondary);await until(()=>count(root)>n+1,'primary continued after second exit');await stop(p,root)
   assert.deepEqual(saved.map(digest),before);assert.equal(r.list('primary').length,2);assert.equal(r.list('primary').filter(x=>x.running).length,0)
-  console.log('PASS exact packed modules: two bound 2.5 profiles -> 2.6 native Electron process locks and receipt, no pin/history/auth mutation or duplicate, trusted-name CLI discovery, damaged reject, independent stop')
+  console.log('PASS exact packed modules: two bound 2.6 profiles -> 2.7 native Electron process locks and receipt, no pin/history/auth mutation or duplicate, trusted-name CLI discovery, damaged reject, independent stop')
   app.exit(0)
  }).catch(e=>{console.error(e.stack);for(const c of children)if(c.exitCode===null)c.kill();app.exit(1)})
 }

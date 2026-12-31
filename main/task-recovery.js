@@ -48,8 +48,25 @@ function remoteState(v,row){
  if(!v||v.verified!==true||v.threadId!==row.threadId||v.turnId!==row.providerTurnId)return 'unknown'
  return ['running','completed','failed','cancelled'].includes(v.status)?v.status:'unknown'
 }
+function tailMatches(row,ch,{allowClaim=false}={}){
+ if(!Array.isArray(ch?.messages)||!Number.isInteger(row?.messageIndex)||row.messageIndex<0||ch.messages[row.messageIndex]?.role!=='user')return false
+ const latest=row.lastContinuation
+ if(!latest){
+  const firstClaim=allowClaim&&row.status==='continuation-claimed'&&typeof row.claim==='string'&&row.claim&&row.attempts?.length===1&&row.attempts[0]?.id===row.claim
+  return Array.isArray(row.attempts)&&(row.attempts.length===0||!!firstClaim)&&ch.messages.length===row.messageIndex+2
+ }
+ if(!Number.isInteger(latest.assistantMessageIndex)||latest.assistantMessageIndex<=row.messageIndex+1||ch.messages.length!==latest.assistantMessageIndex+1)return false
+ const m=ch.messages[latest.assistantMessageIndex]
+ return !!m&&m.role==='assistant'&&typeof m.text==='string'&&typeof latest.localTurnId==='string'&&m.turnId===latest.localTurnId&&crypto.createHash('sha256').update(m.text).digest('hex')===latest.resultHash
+}
+// The trusted eligibility stamp comes from the main-process assessment, never
+// renderer input. Keep it with the durable claim and recheck at each transport boundary.
+function claimEligibilityMatches(row,resumed,scope){
+ const stamp=resumed?.eligibilityStamp,attempt=row?.attempts?.at(-1)
+ return typeof stamp==='string'&&stamp.length>0&&scope?.ok===true&&scope.stamp===stamp&&row?.claim===resumed.attemptId&&attempt?.id===row.claim&&attempt.eligibilityStamp===stamp
+}
 function publicRow(x){
- const {accountIdentity,threadId,providerTurnId,quota,claim,attempts,...safe}=x
+ const {accountIdentity,threadId,providerTurnId,quota,claim,attempts,lastContinuation,...safe}=x
  return {...clone(safe),hasThread:!!threadId,hasProviderTurn:!!providerTurnId,quotaResetAt:quota?.resetAt||0,attemptCount:attempts.length}
 }
 function createRecovery({read,write,profile,eligible,snapshot,inspectRemote,dispatch,emit=()=>{},now=Date.now,uuid=crypto.randomUUID}){
@@ -100,6 +117,12 @@ function createRecovery({read,write,profile,eligible,snapshot,inspectRemote,disp
   const prev=row.steps.at(-1),duplicate=prev&&prev.kind===ev.kind&&prev.file===ev.file&&prev.hash===ev.hash&&prev.confirmed===ev.confirmed&&ev.at-prev.at<2000
   if(duplicate&&(!v.externalEffect||row.uncertainEffects))return publicRow(row)
   return publicRow(update(row,{status:v.kind==='approval'?'awaiting-approval':'running',steps:[...row.steps,ev].slice(-MAX_STEPS),uncertainEffects:row.uncertainEffects||v.externalEffect===true}))
+ }
+ function observeQuota(key,rows){
+  const row=find(key);if(!INFLIGHT.has(row.status)||!row.accountIdentity)return publicRow(row)
+  const points=require('./parachute').preLimit(row.parachutePoints,rows,now())
+  if(points===row.parachutePoints||!points)return publicRow(row)
+  return publicRow(update(row,{parachutePoints:points}))
  }
  function interruptedByQuota(key,evidence){
   const row=find(key);expect(INFLIGHT.has(row.status),'state','Запуск не активен.')
@@ -171,30 +194,35 @@ function createRecovery({read,write,profile,eligible,snapshot,inspectRemote,disp
    const ready=await assess(key);expect(ready.ready,'blocked',ready.reason)
    expect(!ready.requiresReview||v.reviewedExternal===true,'review','Проверьте уже выполненные изменения и возможные внешние эффекты.')
    const row=find(key),context=eligibility(row)
-   expect(row.revision===current.revision&&context.ok&&context.stamp===ready.scopeStamp,'stale','Контекст изменился перед продолжением.')
+   expect(row.revision===current.revision&&context.ok&&typeof context.stamp==='string'&&context.stamp.length>0&&context.stamp===ready.scopeStamp,'stale','Контекст изменился перед продолжением.')
    expect(row.attempts.length<MAX_ATTEMPTS,'capacity','Достигнут предел записей продолжения; нужна ручная проверка.')
    // Durably claim BEFORE transport. A restart of this state is uncertain;
    // never repeat the same continuation when transport outcome is unknown.
-   const attempt={id:uuid(),at:now(),originalTurnId:row.providerTurnId},claim=attempt.id
+   const attempt={id:uuid(),at:now(),originalTurnId:row.providerTurnId,eligibilityStamp:context.stamp},claim=attempt.id
    const claimed=update(row,{status:'continuation-claimed',claim,attempts:[...row.attempts,attempt],message:'Подтверждённое продолжение отмечено перед отправкой.'})
    let outcome
-   try{outcome=await dispatch({...scopeOf(claimed),recoveryId:key,attemptId:claim,threadId:claimed.threadId,originalTurnId:claimed.providerTurnId,promptHash:claimed.promptHash,messageIndex:claimed.messageIndex,scheduledId:claimed.scheduledId,prompt:continuationPrompt(claimed)})}
+   try{outcome=await dispatch({...scopeOf(claimed),recoveryId:key,attemptId:claim,eligibilityStamp:attempt.eligibilityStamp,threadId:claimed.threadId,originalTurnId:claimed.providerTurnId,promptHash:claimed.promptHash,messageIndex:claimed.messageIndex,scheduledId:claimed.scheduledId,prompt:continuationPrompt(claimed)})}
    catch(e){const x=find(key);if(x.claim===claim)update(x,{status:'uncertain',message:'Выход/ошибка после отметки отправки. Проверяйте исход; автоповтор запрещён.'});throw fail('uncertain','Не удалось подтвердить итог продолжения. Не запускайте повтор автоматически.')}
    const x=find(key)
    expect(x.claim===claim,'stale','Продолжение уже обработано.')
    if(outcome?.threadId!==claimed.threadId||!providerIds.test(outcome?.turnId||'')||outcome.turnId===claimed.providerTurnId||outcome.terminal!==true){return publicRow(update(x,{status:'uncertain',message:'Провайдер не подтвердил новый turn в исходном разговоре. Требуется проверка.'}))}
+   // A second interruption must bind the exact appended local assistant reply.
+   // Legacy continuations without this proof are never eligible for a retry.
+   const expectedAssistantIndex=(claimed.lastContinuation?.assistantMessageIndex??(claimed.messageIndex+1))+2
+   const receipt=typeof outcome.localTurnId==='string'&&providerIds.test(outcome.localTurnId)&&outcome.localTurnId!==claimed.turnId&&outcome.localTurnId!==claimed.lastContinuation?.localTurnId&&hash.test(outcome.resultHash||'')&&outcome.assistantMessageIndex===expectedAssistantIndex?{localTurnId:outcome.localTurnId,assistantMessageIndex:outcome.assistantMessageIndex,resultHash:outcome.resultHash}:null
    if(outcome.status==='quota'){
     let quota;try{quota=quotaOf(outcome.quotaEvidence,x.accountIdentity)}catch{return publicRow(update(x,{status:'uncertain',message:'Не подтверждена причина остановки нового turn.'}))}
-    return publicRow(update(x,{status:'waiting-quota',providerTurnId:outcome.turnId,quota,claim:null,message:'Продолжение снова достигло подтверждённого лимита.'}))
+    if(!receipt)return publicRow(update(x,{status:'uncertain',providerTurnId:outcome.turnId,message:'Повторная остановка без подтверждённого локального результата; нужен ручной разбор.'}))
+    return publicRow(update(x,{status:'waiting-quota',providerTurnId:outcome.turnId,quota,lastContinuation:receipt,claim:null,message:'Продолжение снова достигло подтверждённого лимита. Последний локальный ответ сохранён.'}))
    }
-   if(outcome.status==='completed'&&hash.test(outcome.resultHash||'')&&Number.isInteger(outcome.assistantMessageIndex)&&outcome.assistantMessageIndex>claimed.messageIndex){
-    return publicRow(update(x,{status:'completed',providerTurnId:outcome.turnId,assistantMessageIndex:outcome.assistantMessageIndex,resultHash:outcome.resultHash,checkpointAfter:checkpoint(outcome.checkpointAfter),claim:null,message:'Продолжение завершено, подтверждён результат в исходном проекте.'}))
+   if(outcome.status==='completed'&&receipt){
+    return publicRow(update(x,{status:'completed',providerTurnId:outcome.turnId,assistantMessageIndex:outcome.assistantMessageIndex,resultHash:outcome.resultHash,lastContinuation:receipt,checkpointAfter:checkpoint(outcome.checkpointAfter),claim:null,message:'Продолжение завершено, подтверждён результат в исходном проекте.'}))
    }
    return publicRow(update(x,{status:'uncertain',providerTurnId:outcome.turnId,message:'Новый turn имеет подтверждённый ID, но полный локальный итог не подтверждён.'}))
   }finally{activeChecks.delete(key)}
  }
  function abandon(key,v){const row=find(key);expect(v?.consent===true&&v.revision===row.revision&&RESUMABLE.has(row.status),'consent','Нужно подтвердить закрытие записи.');return publicRow(update(row,{status:'abandoned',message:'Пользователь решил не продолжать эту запись. Файлы и история не удалены.'}))}
  function remove(key){const row=find(key);expect(TERMINAL.has(row.status)||row.status==='abandoned','active','Незавершённая запись не удаляется без явного решения.');persist(rows().filter(x=>x.id!==row.id||x.profile!==row.profile));return true}
- return {prepare,beforeDispatch,session,providerTurn,step,interruptedByQuota,providerFinished,finish,recover,list,assess,continueTask,abandon,remove}
+ return {prepare,beforeDispatch,session,providerTurn,step,observeQuota,interruptedByQuota,providerFinished,finish,recover,list,assess,continueTask,abandon,remove}
 }
-module.exports={createRecovery,scopeOf,sameScope,snapshotReady,remoteState,pathRef}
+module.exports={createRecovery,scopeOf,sameScope,snapshotReady,remoteState,pathRef,tailMatches,claimEligibilityMatches}

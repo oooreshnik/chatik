@@ -146,7 +146,13 @@ const scheduledPanel=mountScheduled({call,api,notify,decide,
 
 // Planner page is mounted lazily after normal workspace startup.
 let plannerPanel,plannerListener=null,workflowPanel,workflowListener=null
-const recoveryPanel=mountRecovery({mount:$('taskHead')?.parentElement||$('prompt').parentElement,call,context:()=>({profile:db?.workProfile?.id||'default',projectId:db?.projectRegistry?.find(p=>p.root===db.root)?.id||'',root:db?.root||'',chatId:current?.id||''}),confirm:decide,notify,onResult:()=>{refresh()}})
+const recoveryPanel=mountRecovery({mount:$('taskHead')?.parentElement||$('prompt').parentElement,call,scopedCall:async(op,args)=>{
+ const s=artifactScope,ready=artifactReady
+ if(!s||s.epoch!==args.epoch||s.chatId!==args.chatId||s.root!==args.root||!await ready||s!==artifactScope)throw Error('Исходный чат изменился.')
+ const result=await call(op,args)
+ if(s!==artifactScope)throw Error('Исходный чат изменился.')
+ return result
+},context:()=>({profile:db?.workProfile?.id||'default',projectId:db?.projectRegistry?.find(p=>p.root===db.root&&p.status==='active')?.id||'',root:db?.root||'',chatId:current?.id||'',model:$('codexModel')?.value||'',epoch:artifactScope?.root===db?.root&&artifactScope?.chatId===current?.id?artifactScope.epoch:null}),confirm:decide,notify,onResult:()=>{refresh()}})
 async function commandCenterOpenChat({profileId,projectId,chatId}){
  if(profileId!==db?.workProfile?.id||desk.dirty()||opBusy){notify('Сначала завершите текущее изменение.');return false}
  const p=db.projectRegistry?.find(x=>x.id===projectId&&x.status==='active'&&db.projects.includes(x.root))
@@ -1269,13 +1275,13 @@ $('permission').oncancel=e=>{e.preventDefault();answer(false)}
 let paint=0
 import {githubUI} from './renderer/github.mjs'
 const github=githubUI({$,call,notify,error,activate:toggleLocalMode,open:async root=>{
-  if(!await project(root,true))return false
-  if(codexStatusPending)await codexStatusPending
-  return db?.root===root&&state?.localTest
+  // A local checkout is independent of provider models / account status refresh.
+  return !!await project(root,true)&&db?.root===root&&state?.localTest
  },
  context:()=>({scope:{profileId:db?.workProfile?.id||'primary',projectId:current?.projectId||db?.projectRegistry?.find(p=>p.root===db?.root)?.id,root:db?.root,chatId:current?.id||null},current:db?.github?.[db.root],local:state?.localTest,signed:codexInfo?.signed&&isCodex()&&!codexBusy,
  blocked:anyWorking()||queue.length||inFlight||connected||opBusy?'Сначала заверши задачи и закрой терминал':attached.length||desk.dirty()?'Сохрани файлы и убери вложения перед сменой проекта':''})})
 api.event(e=>{
+ if(e.kind==='recovery:change'&&state?.localTest&&!lightMode()&&current?.id){void recoveryPanel.refresh();return}
  if(e.kind==='subagent:change'){
   const c=db?.chats?.find(c=>c.id===e.chatId&&c.projectId===e.projectId)
   if(c&&e.child?.chatId===c.id&&e.child?.projectId===c.projectId&&typeof e.child.id==='string'){
@@ -1409,7 +1415,7 @@ $('composer').onsubmit=async e=>{
  let prompt=$('prompt').value.trim()
  if(!prompt&&attached.length&&state?.localTest&&isCodex())prompt='Посмотри прикреплённые файлы.'
  if(!prompt)return
- if(!lightMode()&&api.windowsOverlay&&github.intercept(prompt))return
+ // GitHub is manual-only; an ordinary prompt never selects or imports a repository.
  if(lightMode()){
   if(desk.dirty())return notify('Сохрани изменения в редакторе перед отправкой задачи.')
   if(anyWorking())return notify('В Light доступен только один активный запрос')
@@ -2284,7 +2290,7 @@ async function loadCodexModels(){
 }
 $('codexModel').onchange=async()=>{
  const select=$('codexModel')
- if(select.value!=='load'){syncEffort();return}
+ if(select.value!=='load'){syncEffort();void recoveryPanel.refresh();return}
  select.value=''
  if(!codexInfo?.signed)return openCodex()
  select.disabled=true

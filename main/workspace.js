@@ -380,7 +380,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(db){const prev={theme:db.theme,themeVariant:db.themeVariant,profileIdentityTheme:db.profileIdentityTheme};if(applyProfileTheme())try{save()}catch{Object.assign(db,prev)}inform({kind:'profile-identity',profile:{...workProfile},theme:db.theme,themeVariant:db.themeVariant})}
  }
  const activeProjects=()=>activeProjectModule.snapshot(db,chatWork.items(),lightSession()?job:null)
- const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:chatWork.items().map(({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})=>({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
+ const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,goalJournal,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:chatWork.items().map(({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})=>({chatId,turnId,root,provider,label,status,started,startedAt,updatedAt})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
  function record(provider,tokens,review=false){
   const day=Math.floor(Date.now()/86400000)
   db.stats=(db.stats||[]).filter(x=>x.day>=day-29&&x.day<=day)
@@ -649,6 +649,19 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  const lab=labModule.createLab({engine,reviews,env,settings,save,record,model:()=>db.model,rootNow:()=>fs.realpathSync.native(db.root),authorized:isAuthorized,temp:app.getPath('temp')})
  const childAvailable=()=>!!db&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled
  const childAccountStamp=()=>digestRecovery(JSON.stringify([workProfile.id,env().HTTPS_PROXY,loadSettings().licenseKey||'']))
+ let windAccountEpoch=0
+ // Capture only file metadata, not credentials or inferred provider identity.
+ // Any external auth/config write (including a refresh) requires a fresh run.
+ const windAuthStamp=()=>{
+  const home=cli.environment(userDir,{}).CODEX_HOME
+  const files=['auth.json','config.toml'].map((name,i)=>{
+   const file=path.join(home,name),stat=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false})
+   if(!stat&&i===1)return 'absent'
+   if(!stat?.isFile()||stat.nlink!==1n||path.relative(fs.realpathSync.native(file),file)!=='')throw Error('Исходный аккаунт Windsurf не подтверждён.')
+   return [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join('/')
+  })
+  return digestRecovery(JSON.stringify([windAccountEpoch,home,...files]))
+ }
  function childScope(chat,{parentTurnId=null,model='',effort='',selected=false}={}){
   if(!childAvailable()||!chat||!db.chats.includes(chat))return null
   const p=db.projectRegistry?.find(p=>p.id===chat.projectId&&p.root===chat.root&&p.status==='active'&&db.projects.includes(p.root))
@@ -662,7 +675,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  }
  function childAlive(scope){
   if(!childAvailable()||scope?.db!==db||scope.profileId!==workProfile.id||!db.chats.includes(scope.chat)||scope.chat.id!==scope.chatId||scope.chat.projectId!==scope.projectId||scope.chat.root!==scope.chatRoot)return false
-  try{return childAccountStamp()===scope.accountStamp&&fs.realpathSync.native(scope.chatRoot)===scope.root&&db.projectRegistry.some(p=>p.id===scope.projectId&&p.root===scope.chatRoot&&p.status==='active')}catch{return false}
+  try{return childAccountStamp()===scope.accountStamp&&(!scope.windAuth||scope.windAuth===windAuthStamp())&&fs.realpathSync.native(scope.chatRoot)===scope.root&&db.projectRegistry.some(p=>p.id===scope.projectId&&p.root===scope.chatRoot&&p.status==='active')}catch{return false}
  }
  function childBusy(scope){
   return !childAlive(scope)||!!(terminals.size||lab.busy()||importJob||downloadCenter.busy()||worktrees?.isPending()||workflow.active()||codexCtl.busy()||job&&!chatWork.hasControl(job)||chatWork.items().some(t=>t.write&&rootsOverlap(t.root,scope.root)))
@@ -682,6 +695,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(a.model!==undefined&&(typeof a.model!=='string'||a.model.length>64)||a.effort!==undefined&&(typeof a.effort!=='string'||a.effort.length>16))return null
    const choice=source==='parent'?{model:ref.model,effort:ref.effort}:codexCtl.selection(a.model||'',a.effort||'')
    const scope=childScope(chat,{parentTurnId,model:choice.model||'',effort:choice.effort||'',selected:!windScope&&source!=='parent'})
+   if(scope&&windScope)scope.windAuth=windScope.windAuth
    return scope&&!childBusy(scope)?scope:null
   },
   alive:childAlive,
@@ -712,15 +726,27 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  const room=require('./rooms').rooms({db:()=>db,save,inform,authorized:isAuthorized,proxy:()=>proxyUrl(proxy()),appData:app.getPath('appData'),prepareLogin,dialog,win,record})
  const wind=windTools.coordinator({
   harness:subagentHarness,alive:childAlive,save,emit:inform,
+  invalidate:(s,r,ids)=>{
+   // Reconcile only the captured local run and its own child records; do not
+   // import any old provider output after authentication or scope changes.
+   if(db!==s.db||workProfile.id!==s.profileId||!db.chats.includes(s.chat)||s.chat.id!==s.chatId||s.chat.projectId!==s.projectId||s.chat.root!==s.chatRoot||s.chat.windsurf!==r)return
+   const reason='Контекст команды изменился. Результат не подтверждён.'
+   const changed=windTools.recover({chats:[s.chat]},reason)
+   let childrenChanged=false
+   for(const row of s.chat.subagents||[])if(ids.includes(row.id)&&row.chatId===s.chatId&&row.projectId===s.projectId&&['queued','preparing','running','stopping'].includes(row.status)){
+    row.status='unknown';row.errorCode='context-changed';row.terminalVerified=false;row.updatedAt=row.endedAt=Date.now();childrenChanged=true
+   }
+   if(changed||childrenChanged){save();inform({kind:'windsurf:change',profileId:s.profileId,projectId:s.projectId,chatId:s.chatId,runId:r.id})}
+  },
   selected:s=>currentChildScope(s)?.chat===s.chat&&childAlive(s),
   available:s=>!childBusy(s)&&!chatWork.get(s.chatId)&&chatWork.count()<taskLimit&&!subagentHarness.count()&&!subagentHarness.pending(),
   selection:(model,effort)=>codexCtl.selection(model,effort),
   control:(s,id)=>chatWork.get(s.chatId,id)?.control,
   confirm:async(s,r)=>{
-   const {lead,count,auto}=r.config
+   const {lead,count,auto,maxTasks=count}=r.config
    const detail=[(s.projectName||'Проект')+' / '+(s.chatTitle||'Чат'),r.goal,
     'Главный агент · Codex · '+(lead.model||'настройки Codex')+' / '+(lead.effort||'авто'),
-    (auto?'До ':'')+count+' исполнителей только для чтения. Одновременно до '+childTools.MAX_ACTIVE+'. Каждый вызов расходует лимиты. Время команды до 30 минут. Денежный лимит недоступен.',
+    (auto?'До ':'')+count+' слотов только для чтения, до '+maxTasks+' шагов, по одному активному шагу в слоте. Одновременно до '+childTools.MAX_ACTIVE+'. Планирование, каждый шаг и финальная проверка — отдельные вызовы Codex. Возможен один подтверждённый повтор шага. Время команды до 30 минут. Денежный лимит недоступен.',
     r.write?'После сбора ответов главный агент сможет изменить файлы в этом проекте.':'Главный агент работает только на чтение.'].join('\n\n')
    const answer=await dialog.showMessageBox(win(),{type:'question',title:'Windsurf',message:'Запустить команду и итоговую проверку?',detail,buttons:['Отмена','Запустить'],defaultId:0,cancelId:0,noLink:true})
    return answer.response===1
@@ -776,15 +802,17 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   return {ok:true,stamp}
  }
  const digestRecovery=s=>crypto.createHash('sha256').update(String(s)).digest('hex')
- const recoveryEligible=r=>{
+ const recoveryEligible=(r,{allowClaim=false,appended=false}={})=>{
   if(!db||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled||db.root!==r.root)return {ok:false}
   const p=pm.view(db).find(x=>x.id===r.projectId&&x.root===r.root&&x.status==='active')
   const ch=db.chats.find(x=>x.id===r.chatId&&x.root===r.root)
-  if(!p||!ch||ch.codexThread!==r.threadId||ch.messages.length!==r.messageIndex+2||ch.messages[r.messageIndex]?.role!=='user')return {ok:false}
+  if(!p||!ch||ch.codexThread!==r.threadId||!require('./task-recovery').tailMatches(r,appended?{messages:ch.messages.slice(0,-2)}:ch,{allowClaim}))return {ok:false}
+  let goalGate;try{goalGate=goals.gate(r)}catch{return {ok:false,message:'Не удалось проверить журнал цели. Продолжение не запущено.'}}
+  if(goalGate.blocked)return {ok:false,message:goalGate.reason}
   const agent=db.studio[r.root]?.agents?.find(x=>x.id===r.agent)
   if(r.agent!=='codex'&&agent?.provider!=='codex')return {ok:false}
   const stamp=digestRecovery(JSON.stringify([fs.realpathSync.native(r.root),fs.statSync(r.root).ino,agent||null,db.github?.[r.root]||null]));if(r.scopeStamp&&r.scopeStamp!==stamp)return {ok:false}
-  return {ok:true,scope:{...r,workMode:ch.workMode||'code',access:ch.codexAccess||'read'},promptHash:digestRecovery(ch.messages[r.messageIndex].text),messageIndex:r.messageIndex,busy:scheduleBusy()||chatWork.count()>0,stamp,schedule:db.scheduledMessages?.find(x=>x.id===r.scheduledId)}
+  return {ok:true,scope:{...r,workMode:ch.workMode||'code',access:ch.codexAccess||'read'},promptHash:digestRecovery(ch.messages[r.messageIndex].text),messageIndex:r.messageIndex,busy:scheduleBusy()||chatWork.count()>0,stamp:digestRecovery(JSON.stringify([stamp,goalGate.revision])),schedule:db.scheduledMessages?.find(x=>x.id===r.scheduledId)}
  }
  const verifyRecoveryRoute=async r=>{
   const before=env().HTTPS_PROXY,stamp=recoveryEligible(r)
@@ -800,6 +828,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   inspectRemote:async r=>{const check=await verifyRecoveryRoute(r);const v=await codexCtl.handle('codex:recovery-probe',{threadId:r.threadId,providerTurnId:r.providerTurnId,root:r.root,accountIdentity:r.accountIdentity});check();return v},
   dispatch:async r=>dispatch(null,'send',{id:r.chatId,root:r.root,turnId:crypto.randomUUID(),prompt:r.prompt,draft:r.prompt,files:[],write:r.access==='write',effort:r.effort,codexModel:r.model,agent:r.agent,economy:r.economy,skipWorkspaceContext:r.skipWorkspaceContext,workMode:r.workMode,recovery:r},true)
  })
+ const goals=require('./task-goals').createGoals({read:()=>db.goalJournal??[],write:next=>{const before=db.goalJournal;db.goalJournal=next;try{save()}catch(e){db.goalJournal=before;throw e}}})
  let plannerProof=null
  async function plannerSnapshot(){
   if(!db||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled||scheduleBusy()||chatWork.count())throw Error('Для поручения нужен свободный локальный Codex в исходном профиле.')
@@ -975,7 +1004,10 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   }
   if(typeof op==='string'&&op.startsWith('windsurf:')){
    if(internal||!childAvailable()||a.profileId!==workProfile.id)throw Error('Windsurf доступен в локальном профиле Codex.')
-   return wind.handle(currentChildScope(a),op.slice(9),a)
+   const scope=currentChildScope(a)
+   if(!scope)throw Error('Исходный чат Windsurf изменился.')
+   try{scope.windAuth=windAuthStamp()}catch(err){wind.shutdown();throw err}
+   return wind.handle(scope,op.slice(9),a)
   }
   if(typeof op==='string'&&op.startsWith('subagents:')){
    if(internal)throw Error('Subagent UI only')
@@ -1087,8 +1119,42 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    try{save()}catch(e){db.recoveryView=before;throw e}
    return true
   }
+  if(op==='recovery:goal-capabilities'){
+   const v=artifactView,p=pm.active(db),owner=e?.sender
+   if(internal||session||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled||!v||v.db!==db||v.renderer!==owner||!owner||owner!==win()?.webContents||owner.isDestroyed()||v.epoch!==a.epoch||v.root!==db.root||a.root!==v.root||a.projectId!==v.projectId||p?.id!==v.projectId||a.chatId!==v.chatId||a.profile!==scheduleProfile)throw Error('Исходный чат или проект изменились.')
+   const scope={profile:scheduleProfile,projectId:v.projectId,root:v.root,chatId:v.chatId},cap=require('./runtime-capabilities'),ch=db.chats.find(c=>c.id===scope.chatId&&c.root===scope.root&&c.projectId===scope.projectId)
+   if(!cap.validModel(a.model)||Object.keys(a).some(k=>!['profile','projectId','root','chatId','epoch','model'].includes(k)))throw Error('Неверные параметры проверки Runtime.')
+   if(!ch||scheduleBusy()||admission.size||chatWork.count()||workflow.active()||worktrees?.isPending())throw Error('Дождитесь завершения активных задач.')
+   const beforeDB=db,beforeRoute=env().HTTPS_PROXY,thread=ch.codexThread||null
+   const rootStamp=()=>{const r=fs.realpathSync.native(scope.root),stat=fs.statSync(r);return JSON.stringify([r,stat.dev,stat.ino])}
+   const stamp=rootStamp()
+   const valid=()=>{try{return db===beforeDB&&artifactView===v&&owner===win()?.webContents&&!owner.isDestroyed()&&v.epoch===a.epoch&&db.root===scope.root&&pm.active(db)?.id===scope.projectId&&db.chats.includes(ch)&&(ch.codexThread||null)===thread&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled&&!job&&!background.size&&!admission.size&&!chatWork.count()&&!lab.busy()&&!terminals.size&&!importJob&&!downloadCenter.busy()&&!workflow.active()&&!worktrees?.isPending()&&env().HTTPS_PROXY===beforeRoute&&rootStamp()===stamp}catch{return false}}
+   await verifyRoute()
+   if(!valid()||codexCtl.busy())throw Error('Контекст проверки Runtime изменился.')
+   const result=await codexCtl.handle('codex:capabilities',{model:a.model,root:scope.root,threadId:thread,stillBound:valid})
+   if(!valid())throw Error('Контекст проверки Runtime изменился.')
+   return result
+  }
   if(typeof op==='string'&&op.startsWith('recovery:')){
    if(session||!isAuthorized()||!localTest())throw Error('Recovery unavailable')
+   if(op.startsWith('recovery:goal-')||op==='recovery:handoff'){
+    const v=artifactView,p=pm.active(db)
+    if(internal||lightSession()||db.room?.enabled||!v||v.db!==db||v.renderer!==e?.sender||e.sender!==win()?.webContents||e.sender.isDestroyed()||v.epoch!==a.epoch||v.root!==db.root||a.root!==v.root||a.projectId!==v.projectId||p?.id!==v.projectId||a.chatId!==v.chatId||a.profile!==scheduleProfile||!db.chats.some(c=>c.id===v.chatId&&c.root===v.root&&c.projectId===v.projectId))throw Error('Исходный чат или проект изменились.')
+    const scope={profile:scheduleProfile,projectId:v.projectId,root:v.root,chatId:v.chatId}
+    const receipt=goal=>require('./task-goals').verifiedReceipt(scope,goal,db.chats.find(c=>c.id===scope.chatId&&c.root===scope.root&&c.projectId===scope.projectId),db.recoveryJournal||[])
+    const present=goal=>{if(!goal)return null;const verified=receipt(goal);return {...goal,verifiedResult:verified?{id:verified.recordId,completedAt:verified.completedAt}:null,steps:goal.steps.map(s=>({...s,evidence:s.evidence?{completedAt:s.evidence.completedAt}:null}))}}
+    if(op==='recovery:goal-get')return present(goals.get(scope))
+    if(op==='recovery:goal-add')return present(goals.add(scope,a))
+    if(op==='recovery:goal-confirm'){const proof=a.useVerifiedResult===true?receipt(goals.get(scope)):null;if(a.useVerifiedResult===true&&(!proof||a.receiptId!==proof.recordId||a.receiptCompletedAt!==proof.completedAt))throw Error('Подтверждённый результат изменился; откройте свежую карточку.');return present(goals.confirm(scope,a,proof))}
+    if(op==='recovery:goal-decision-open')return present(goals.openDecision(scope,a))
+    if(op==='recovery:goal-decision-resolve')return present(goals.resolveDecision(scope,a))
+    if(op==='recovery:goal-archive')return present(goals.archive(scope,a))
+    if(op==='recovery:handoff'){
+     const row=db.recoveryJournal?.find(x=>x.id===a.id&&x.revision===a.revision&&x.profile===scope.profile&&x.root===scope.root&&x.projectId===scope.projectId&&x.chatId===scope.chatId)
+     return require('./parachute').handoff(row,goals.get(scope))
+    }
+    throw Error('Неизвестная операция цели.')
+   }
    if(op==='recovery:list')return require('./recovery-explanation').decorate(recovery.list().filter(x=>x.root===db.root),db.recoveryJournal||[],db.recoveryExplanationPrefs||{})
    const row=db.recoveryJournal?.find(x=>x.id===a.id&&x.profile===scheduleProfile&&x.root===db.root)
    if(!row)throw Error('Recovery context unavailable')
@@ -1103,7 +1169,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(op==='recovery:abandon')return recovery.abandon(row.id,a)
    throw Error('Recovery operation unavailable')
   }
-  if(op==='codex:recovery-probe')throw Error('Internal operation')
+  if(['codex:recovery-probe','codex:capabilities'].includes(op))throw Error('Internal operation')
   if(typeof op==='string'&&op.startsWith('scheduled:')){
    if(session)throw Error('Расписание доступно только в локальном режиме Pro.')
    if(a.strictReceipt!==undefined||a.requestId!==undefined||a.trigger==='queue'||a.offsetMinutes!==undefined||a.missedPolicy!==undefined)throw Error('Используйте Командный центр для этого расписания.')
@@ -1217,18 +1283,21 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(op==='github:open'){
    if(!localTest()||session||db.room?.enabled||!isAuthorized())throw Error('Сначала включи локальный режим Codex')
    if(job||background.size||terminals.size||lab.busy())throw Error('Заверши текущие задачи')
-   const id=github.repo(a.repo),ctrl=importJob=new AbortController(),owner=db,here=db.root,profileId=workProfile.id
-   const child=env(),valid=()=>importJob===ctrl&&!ctrl.signal.aborted&&db===owner&&db.root===here&&workProfile.id===profileId&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&!lightSession()&&env().HTTPS_PROXY===child.HTTPS_PROXY
-   const progress=text=>{if(valid())inform({kind:'github',text})}
+   // Route validation may throw synchronously. Do not acquire the import lock until it succeeds.
+   const id=github.repo(a.repo),child=env(),owner=db,here=db.root,profileId=workProfile.id,ctrl=importJob=new AbortController()
+   const valid=()=>importJob===ctrl&&!ctrl.signal.aborted&&db===owner&&db.root===here&&workProfile.id===profileId&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&!lightSession()&&env().HTTPS_PROXY===child.HTTPS_PROXY
+   const progress=text=>{try{if(valid())inform({kind:'github',text});else ctrl.abort()}catch{ctrl.abort()}}
    try{
+    if(!github.bins().node)throw Error('Для GitHub MCP нужен Node.js. Установите Node.js и повторите.')
     progress('Проверяю рабочую копию · '+id)
-    const result=await github.checkout(profileDocuments,id,child,ctrl.signal)
+    const result=await github.checkout(profileDocuments,id,child,ctrl.signal,progress)
     if(!valid())throw Error('Подключение отменено')
-    if(!github.bins().node)throw Error('Установи Node.js для GitHub MCP')
     if(a.prepare===true){
      try{await github.prepare(result.root,id,child,ctrl.signal,progress)}
      catch(e){if(ctrl.signal.aborted)throw Error('Подключение отменено. Рабочая копия сохранена на диске.');result.warning=e.message}
     }
+    if(!valid())throw Error('Подключение отменено. Рабочая копия сохранена на диске.')
+    progress('Регистрирую локальный проект…')
     if(!valid())throw Error('Подключение отменено. Рабочая копия сохранена на диске.')
     const backup=structuredClone(db)
     try{const project=pm.activate(db,result.root);const previous=db.github?.[project.root];if(previous&&github.repo(previous).toLowerCase()!==id.toLowerCase())throw Error('Эта папка уже связана с другим репозиторием.')
@@ -1290,6 +1359,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(op==='codex:limits'&&(job||background.size||lab.busy()||codexCtl.busy()||terminals.size))throw Error('Лимиты будут обновлены после завершения задачи')
    if(['codex:login','codex:logout'].includes(op)){
     if(codexCtl.busy()||downloadCenter.busy()||subagentHarness.count()||subagentHarness.pending()||workflow.active()||worktrees?.isPending())throw Error('Сначала завершите активные операции.')
+    wind.shutdown();windAccountEpoch++
     resetQuota();stopEgo();clearControl();worktrees?.clear();plannerProof=null;planner.clearProposals();delete db.recoveryView;clearScheduleBinding();scheduler.pauseAll('Авторизация Codex изменяется. Подтвердите расписание заново.');for(const chat of db.chats){delete chat.codexThread}pm.suspendOnAccountChange(db);stopAssistant();save()
    }
    const result=await codexCtl.handle(op,a)
@@ -1853,7 +1923,8 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(windRef&&!windRef.guard())throw Error('Команда остановлена или изменился чат.')
     if(!internal&&(a.recovery||a.scheduledId||a.plannerRef||a.brokerRef))throw Error('Internal recovery operation')
     if(!resumed&&a.id&&recovery.list().some(x=>x.chatId===a.id&&x.root===origin&&!['completed','cancelled','error','abandoned'].includes(x.status)))throw Error('Review or abandon the interrupted task in the recovery card first.')
-    if(resumed){const row=db.recoveryJournal?.find(x=>x.id===resumed.recoveryId&&x.claim===resumed.attemptId&&x.status==='continuation-claimed');if(!row||!recoveryEligible(row).ok||recoveryEligible(row).busy)throw Error('Recovery claim unavailable')}
+    const resumeAccountStamp=resumed?childAccountStamp():null
+    if(resumed){const row=db.recoveryJournal?.find(x=>x.id===resumed.recoveryId&&x.claim===resumed.attemptId&&x.status==='continuation-claimed'),scope=row&&recoveryEligible(row,{allowClaim:true});if(!row||!require('./task-recovery').claimEligibilityMatches(row,resumed,scope)||scope.busy||!require('./task-recovery').sameScope(row,resumed)||scope.promptHash!==row.promptHash)throw Error('Recovery claim unavailable')}
     if(a.root&&a.root!==origin)throw Error('Проект изменился')
     await codexCtl.cancelLimits()
      if(workflow.active()&&!(internal&&plannerRef?.workflowOwned===true))throw Error('Выполняется цепочка агентов')
@@ -2037,7 +2108,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
          let checkpointBefore=null
          if(writable)try{checkpointBefore=require('./recovery-checkpoints').createRecoveryCheckpoints(userDir,safeStorage).saveBefore(cwd,before)}catch{}
          const row=recovery.prepare({profile:scheduleProfile,projectId:p.id,root:folder,chatId:chat.id,workMode:workMode||'code',provider:'codex',agent:a.agent||'codex',model:selected.model,effort:selected.effort,access:writable?'write':'read',economy,skipWorkspaceContext:a.skipWorkspaceContext===true,turnId,messageIndex:chat.messages.length-2,promptHash:digestRecovery(a.prompt),accountIdentity:snap.identity,threadId:thread,checkpointBefore,scheduledId:internal?a.scheduledId:null,label:chat.title,scopeStamp:digestRecovery(JSON.stringify([fs.realpathSync.native(folder),fs.statSync(folder).ino,cfg.agents.find(x=>x.id===a.agent)||null,db.github?.[origin]||null]))})
-         recoveryId=row.id;recovery.beforeDispatch(recoveryId)
+         recoveryId=row.id;recovery.beforeDispatch(recoveryId);try{if(Number.isFinite(snap.checkedAt)&&Math.abs(Date.now()-snap.checkedAt)<=120000)recovery.observeQuota(recoveryId,snap.rows)}catch{}
         }
          if((plannerRef||scheduledClaim?.strictReceipt||scheduledClaim?.receiptRequired)&&!recoveryId)throw Error('Не удалось сохранить поручение в журнале восстановления')
        }
@@ -2087,9 +2158,35 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
         }catch{/* Optional local tool absent; ordinary parent Codex still works. */}
        }
        if(windRef&&(stopped||!windRef.guard()))throw Error('Команда остановлена или изменился чат.')
+       if(resumed){
+        // The claim was persisted before this transport. Recheck the exact
+        // original scope and newly appended pair now that this turn owns the
+        // work lease. Never use a fresh footer or a different account to replay.
+        const recoveryModule=require('./task-recovery')
+        const claimNow=()=>{
+         const row=db===sendDB&&db.recoveryJournal?.find(x=>x.id===resumed.recoveryId&&x.claim===resumed.attemptId&&x.status==='continuation-claimed')
+         if(!row||row.profile!==scheduleProfile||row.attempts?.at(-1)?.id!==row.claim||!recoveryModule.sameScope(row,resumed)||!row.accountIdentity||!row.quota||!codex||parallel||overlap||stopped||!contextValid()||!localTest()||session||lightSession()||db.room?.enabled||job!==control||chatWork.count()!==1||chatWork.get(chat.id,turnId)!==activity||chatWork.get(chat.id,turnId)?.ended||childAccountStamp()!==resumeAccountStamp||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY||fs.realpathSync.native(origin)!==cwd||pm.active(db)?.id!==row.projectId||!db.chats.includes(chat)||chat.id!==row.chatId||chat.projectId!==row.projectId||chat.root!==row.root||chat.codexThread!==thread||thread!==row.threadId||selected.model!==row.model||selected.effort!==row.effort||(writable?'write':'read')!==row.access||chat.messages.at(-1)!==reply||chat.messages.at(-2)?.role!=='user'||chat.messages.at(-2)?.text!==resumed.prompt||reply.turnId!==turnId)throw Error('Контекст подтверждённого продолжения изменился. Запрос не отправлен.')
+         const current=recoveryEligible(row,{allowClaim:true,appended:true})
+         if(!recoveryModule.claimEligibilityMatches(row,resumed,current)||current.promptHash!==row.promptHash||!recoveryModule.sameScope(row,current.scope))throw Error('Исходное поручение или решение цели изменилось. Запрос не отправлен.')
+         return row
+        }
+        // Auth/config metadata only (no credential reads or persistence). A
+        // concurrent sign-in or profile change invalidates the fresh proof.
+        const authStamp=()=>['auth.json','config.toml'].map((name,i)=>{
+         const file=path.join(childEnv.CODEX_HOME,name),stat=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false})
+         if(!stat&&i===1)return 'absent'
+         if(!stat?.isFile()||stat.nlink!==1n||path.relative(fs.realpathSync.native(file),file)!=='')throw Error('Исходный аккаунт не подтверждён.')
+         return [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join('/')
+        }).join('|')
+        const pinned=claimNow(),auth=authStamp()
+        await verifyRoute()
+        if(claimNow()!==pinned||authStamp()!==auth||codexCtl.busy())throw Error('Контекст продолжения изменился. Запрос не отправлен.')
+        const fresh=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true})
+        if(claimNow()!==pinned||authStamp()!==auth||!recoveryModule.snapshotReady(fresh,pinned.quota,pinned.accountIdentity,Date.now()))throw Error('Аккаунт или восстановление лимита не подтверждены. Запрос не отправлен.')
+       }
        task=(codex?agents.codex:engine.start)({...(codex?{bin:cli.binary(userDir,childEnv),writable,images,effort:selected.effort,codexModel:selected.model,githubMcp:bridge?.config,subagentMcp:subagentBridge?.config}:{}),cwd,env:childEnv,model,prompt:makePrompt(),session:thread,emit:data=>{
        if(data.kind==='provider-quota-snapshot'){
-         try{if(codex&&activity&&chatWork.get(chat.id,turnId)===activity&&!activity.ended&&!stopped&&!providerEnd&&db===sendDB&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY)quotaRefresh.observe(data.rows)}catch{}
+         try{if(codex&&activity&&chatWork.get(chat.id,turnId)===activity&&!activity.ended&&!stopped&&!providerEnd&&db===sendDB&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY){quotaRefresh.observe(data.rows);if(recoveryId||resumed?.recoveryId)recovery.observeQuota(recoveryId||resumed.recoveryId,data.rows)}}catch{}
          return
         }
         if(data.kind==='live-work'||data.kind==='live-work-image'){try{liveDetail(data)}catch{}return}
@@ -2187,7 +2284,11 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
       return {ok,unknown:!verified,usage:reply.tokens,note:ok?'Итог в чате':verified?'Задача не завершена. Проверьте чат.':'Завершение Codex не подтверждено.'}
      }
       if(plannerRef){const r=db.recoveryJournal?.find(x=>x.id===recoveryId&&x.turnId===turnId&&x.chatId===chat.id&&x.profile===scheduleProfile);const confirmed=!!(r?.status==='completed'&&!reply.error&&!reply.cancelled&&providerEnd?.terminal===true&&providerEnd.status==='completed');return {profile:scheduleProfile,projectId:plannerRef.projectId,chatId:chat.id,turnId,verified:confirmed,status:confirmed?'completed':r?.status==='waiting-quota'?'waiting-quota':reply.cancelled?'cancelled':providerEnd?.terminal===true&&providerEnd.status==='failed'?'failed':'uncertain',summary:confirmed?reply.text:r?.status==='waiting-quota'?'Подтверждён лимит; продолжите исходный чат через карточку восстановления.':reply.error||'Результат не подтверждён.',artifacts:confirmed?plannerArtifacts(cwd,reply):[]}}
-     if(resumed)return {threadId:providerThread,turnId:providerTurn,terminal:providerEnd?.terminal===true,status:quotaEvidence?'quota':providerEnd?.status,resultHash:digestRecovery(reply.text),assistantMessageIndex:chat.messages.length-1,checkpointAfter:null,quotaEvidence}
+     if(resumed){
+      const verified=providerEnd?.terminal===true&&!!providerThread&&!!providerTurn&&providerEnd.threadId===providerThread&&providerEnd.turnId===providerTurn
+      const status=verified&&!stopped&&!reply.cancelled?(quotaEvidence&&providerEnd.status==='failed'?'quota':providerEnd.status==='completed'&&!reply.error?'completed':'uncertain'):'uncertain'
+      return {localTurnId:turnId,threadId:providerThread,turnId:providerTurn,terminal:verified,status,resultHash:digestRecovery(reply.text),assistantMessageIndex:chat.messages.length-1,checkpointAfter:null,quotaEvidence}
+     }
      if(brokerRef){const terminal=providerEnd?.terminal===true
       return {profileCommand:true,state:terminal?'finished':!task?'rejected':'unknown',code:terminal?reply.cancelled||stopped?'cancelled':reply.error||providerEnd.status!=='completed'?'provider-error':'completed':!task?'dispatch-rejected':'terminal-unverified'}
      }
