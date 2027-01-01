@@ -58,9 +58,9 @@ function createDeviceOwner29({adapter,owner,authorized,confirm,settings,saveSett
     await refresh(o);return finish()
    }
    if(kind==='pair'){
-    if(!exact(payload,['host','ssid','password','port'])||!ipv4(payload.host)||typeof payload.ssid!=='string'||Buffer.byteLength(payload.ssid)>32||!payload.ssid||typeof payload.password!=='string'||Buffer.byteLength(payload.password)>63||!/^COM[1-9][0-9]{0,2}$/.test(payload.port))throw Error('Invalid pairing fields')
+    if(!exact(payload,['host','ssid','password','port'])||!['host','ssid','password','port'].every(k=>typeof payload[k]==='string')||pairing!=='configured'&&(!ipv4(payload.host)||Buffer.byteLength(payload.ssid)>32||!payload.ssid||Buffer.byteLength(payload.password)>63||!/^COM[1-9][0-9]{0,2}$/.test(payload.port)))throw Error('Invalid pairing fields')
     if(module!=='installed'||pairing==='paired')throw Error('Install module and disconnect existing pairing first')
-    if(await confirm('pair',o,{host:payload.host,port:payload.port})!==true||!same(o))return finish()
+    if(await confirm('pair',o,{host:payload.host,port:payload.port,phase:pairing==='configured'?'verify':'usb'})!==true||!same(o))return finish()
     const base={owner:o,scopeBinding:digest(o),current:()=>same(o)}
     if(pairing==='unpaired'){const r=await adapter.provision({...base,host:payload.host,voicePort:18655});if(!same(o)||r?.pairing!=='pending')throw Error('Provisioning not confirmed');pairing='pending'}
     if(pairing==='pending'){const r=await adapter.configure({...base,port:payload.port,ssid:payload.ssid,password:payload.password});if(!same(o)||r?.pairing!=='configured')throw Error('Physical USB pairing not confirmed');pairing='configured'}

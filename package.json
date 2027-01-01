@@ -278,6 +278,10 @@
     },
     "extraResources": [
       {
+        "from": "build/ChatikDeviceStageNative.exe",
+        "to": "ChatikDeviceStageNative.exe"
+      },
+      {
         "from": "resource-tree.exe",
         "to": "resource-tree.exe"
       },

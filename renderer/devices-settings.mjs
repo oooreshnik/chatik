@@ -62,7 +62,9 @@ function ownerControls(doc,control,run){
  buttons.append(button('Обновить','status',true),button('Установить модуль','install',control.canInstall===true),button('Подключить','connect',control.canConnect===true),button('Отключить','disconnect',control.canDisconnect===true))
  panel.append(buttons)
  if(control.available!==true){panel.append(el(doc,'p','chatik-device-note','Проверенный DEV-модуль пока недоступен. Старый Dot Bridge продолжает работать отдельно.'));return panel}
- if(control.canPair===true){
+ if(control.canPair===true&&control.pairing==='configured'){
+  panel.append(el(doc,'p','chatik-device-note','USB уже подтверждён. Оставь M5 в режиме Chatik (APP) для проверки сети.'),button('Проверить TLS-подключение','pair',true,()=>({host:'',ssid:'',password:'',port:''})))
+ }else if(control.canPair===true){
   const form=el(doc,'div','chatik-device-fields'),field=(label,type,placeholder)=>{const box=el(doc,'label','chatik-device-field',label),i=el(doc,'input');i.type=type;i.placeholder=placeholder;i.autocomplete='off';box.append(i);form.append(box);return i}
   const host=field('IPv4 компьютера','text','192.168.1.10'),ssid=field('Имя Wi-Fi','text','SSID'),pwd=field('Пароль Wi-Fi','password',''),port=field('USB-порт M5','text','COM5')
   if(typeof control.suggestedHost==='string'&&/^[0-9.]+$/.test(control.suggestedHost))host.value=control.suggestedHost
@@ -81,7 +83,7 @@ export function renderDevicesSettings(host,input={}){
  if(!host||typeof host.replaceChildren!=='function')throw Error('Devices host required')
  const doc=host.ownerDocument||document,view=buildDevicesView(input)
  const wrap=el(doc,'div','chatik-devices'),summary=el(doc,'p','chatik-device-note','Устройства M5 в Чатике — отдельный дополнительный модуль. Этот экран показывает возможности и только подтверждённое состояние.')
- const detail=view.module.state==='unknown'?'В этой сборке управляющий модуль и проверка его состояния ещё не подключены. Данные об установке и связи недоступны.':view.module.state==='stale'?'Последняя проверка устарела. Состояние подключения неизвестно.':view.module.state==='installed'?'Установка подтверждена локальным модулем. Состояние каждого устройства проверяется отдельно.':'Отсутствие управляемого компонента подтверждено.'
+ const detail=view.module.state==='unknown'?'Состояние отдельного моста пока не подтверждено. Нажми «Обновить», чтобы проверить установку.':view.module.state==='stale'?'Последняя проверка устарела. Состояние подключения неизвестно.':view.module.state==='installed'?'Установка подтверждена локальным модулем. Состояние каждого устройства проверяется отдельно.':'Отсутствие управляемого компонента подтверждено.'
  wrap.append(summary,card(doc,'Chatik Bridge',view.module.state,detail),
   card(doc,'Dot Voice Bridge','unmanaged','Самостоятельная программа. Чатик не проверяет, не устанавливает, не останавливает и не перепрошивает её.'))
  for(const d of view.devices){
@@ -90,7 +92,7 @@ export function renderDevicesSettings(host,input={}){
   const voice=el(doc,'p','chatik-device-note',d.voiceDetail);voice.dataset.voiceCapability=d.voice
   node.append(conn,voice);wrap.append(node)
  }
- wrap.append(el(doc,'p','chatik-device-note','Установка, запуск моста, сопряжение и обновление прошивки появятся после реализации управляемого компонента. Никаких действий на устройствах здесь не выполняется.'))
+ wrap.append(el(doc,'p','chatik-device-note','Установка и подключение Chatik Bridge независимы от Dot. Сопряжение требует физического режима APP и отдельного подтверждения. Прошивка здесь не обновляется.'))
  const controls=ownerControls(doc,input.controls,input.onAction);if(controls)wrap.prepend(controls);
  host.replaceChildren(wrap);return view
 }
