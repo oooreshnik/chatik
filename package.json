@@ -118,6 +118,7 @@
       "main/github-broker.js",
       "main/orchestrator.js",
       "main/orchestrator-overview.js",
+      "main/orchestrator-plan-29.js",
       "main/task-pool-view.js",
       "main/quota-observer-29.js",
       "main/quota-roster-29.js",
