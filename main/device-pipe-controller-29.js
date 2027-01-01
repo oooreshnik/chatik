@@ -4,7 +4,7 @@
 // A release-specific owner must supply the live authorized scope and write
 // commands through its verified inherited pipe. PCM is forwarded only on a
 // complete authenticated PTT release, never on a disconnect or source switch.
-const {createM5DictationWindow,FRAME_BYTES}=require('./m5-pcm-ingress')
+const {createM5DictationWindow,FRAME_BYTES,MAX_FRAMES}=require('./m5-pcm-ingress')
 const MAX_CHUNK=65536,MAX_JSON=1024,MAX_LINE=4096
 const ID=/^[A-Za-z0-9._:-]{1,256}$/
 const FIELDS=['profileId','projectId','chatId','deviceSession','consumerSession','routeEpoch']
@@ -14,12 +14,14 @@ const eq=(a,b)=>scopeOk(a)&&scopeOk(b)&&FIELDS.every(k=>a[k]===b[k])
 const TASK_ID=/^m5-task:[0-9a-f]{64}$/;const TASK_TEXT=/^P[1-5] #[0-9A-F]{8} (?:RUNNING|THINKING|READING|EDITING|CHECKING|TOOL|CHECK PC|RESPONDING|PLANNING|TESTING|BUILDING|REVIEWING|DONE|ERROR)$/
 const TASK_RESULTS=new Set(['unavailable','busy','accepted','unconfirmed','full','conflict','invalid'])
 const QUOTA_RESULTS=new Set(['committed','failed','unconfirmed'])
-function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onStatus=()=>{},onClosed=()=>{},now=Date.now,maxFrames}={}){
- if(!scopeOk(scope)||![currentScope,authorized,writeLine,onPCM,onStatus,onClosed,now].every(x=>typeof x==='function'))throw Error('Invalid device pipe owner')
+function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onStatus=()=>{},onClosed=()=>{},captureVoiceScope,voiceAuthorized,now=Date.now,maxFrames}={}){
+ if(!scopeOk(scope)||![currentScope,authorized,writeLine,onPCM,onStatus,onClosed,now].every(x=>typeof x==='function')||(captureVoiceScope!==undefined&&typeof captureVoiceScope!=='function')||(voiceAuthorized!==undefined&&typeof voiceAuthorized!=='function')||((captureVoiceScope===undefined)!==(voiceAuthorized===undefined)))throw Error('Invalid device pipe owner')
  const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}, retired={task:new Set(),quota:new Set()}
- let closed=false,listening=false,buf=Buffer.alloc(0),window=null,lastTask=0,lastQuota=-1
+ let closed=false,listening=false,buf=Buffer.alloc(0),window=null,capture=null,discarding=false,frameCount=0,lastTask=0,lastQuota=-1
  function permitted(){try{return !closed&&eq(currentScope(),bound)&&authorized(bound)===true}catch{return false}}
- function abort(){window?.abort();window=null}
+ function abort(){window?.abort();window=null;capture=null;discarding=false;frameCount=0}
+ function canVoice(){try{return permitted()&&capture!==null&&(voiceAuthorized===undefined||voiceAuthorized(capture,bound)===true)}catch{return false}}
+ function discardVoice(){window?.abort();window=null;capture=null;discarding=true}
  function stop(reason='closed'){if(closed)return;closed=true;abort();buf.fill(0);buf=Buffer.alloc(0);pending.task=null;pending.quota=null;try{onClosed(reason)}catch{}}
  function fail(reason){stop(reason);return false}
  function status(obj){
@@ -49,15 +51,17 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
   if(!permitted())return false
   if(tag===0x4a){try{const s=new TextDecoder('utf-8',{fatal:true}).decode(data),obj=JSON.parse(s);return JSON.stringify(obj)===s&&status(obj)}catch{return false}}
   if(!listening||!channels.voice)return false
-  if(tag===0x42){if(window)return false;window=createM5DictationWindow({authorized:permitted,...(maxFrames===undefined?{}:{maxFrames})});return true}
+  if(tag===0x42){if(window||discarding)return false;frameCount=0;try{capture=captureVoiceScope?captureVoiceScope(bound):bound}catch{capture=null}if(!canVoice()){discardVoice();return true}window=createM5DictationWindow({authorized:canVoice,...(maxFrames===undefined?{}:{maxFrames})});return true}
   if(tag===0x41){abort();return true}
-  if(tag===0x46)return !!window&&window.push(data)
+  if(tag===0x46){if(!window&&!discarding)return false;if(++frameCount>(maxFrames??MAX_FRAMES))return false;if(discarding)return true;if(!canVoice()){discardVoice();return true}return window.push(data)}
   if(tag===0x45){
+   if(discarding){abort();return true}
    if(!window)return false
-   const pcm=window.finish({releaseConfirmed:true});window=null
+   if(!canVoice()){abort();return true}
+   const voiced=capture,pcm=window.finish({releaseConfirmed:true});abort()
    if(!pcm)return true // too short, no captured audio delivery
    if(!permitted()){new Float32Array(pcm).fill(0);return false}
-   try{const accepted=onPCM(pcm,bound);if(accepted!==true){new Float32Array(pcm).fill(0);return false}return true}catch{new Float32Array(pcm).fill(0);return false}
+   try{const accepted=onPCM(pcm,bound,voiced);if(accepted!==true){new Float32Array(pcm).fill(0);return false}return true}catch{new Float32Array(pcm).fill(0);return false}
   }
   return false
  }
@@ -77,7 +81,7 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
   }finally{data.fill(0)}
  }
  function send(record){
-  if(!permitted()||!listening||!channels.control||!record||window)return false
+  if(!permitted()||!listening||!channels.control||!record||window||discarding)return false
   const task=record.kind==='task',quota=record.kind==='quota'
   if(task){
    if(pending.task!==null||!exact(record,['kind','attempt_id','event_id','text','state'])||!Number.isSafeInteger(record.attempt_id)||record.attempt_id<=lastTask||
@@ -100,7 +104,7 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
   try{if(writeLine(line)===true)return true}catch{}
   return fail('uncertain-write')
  }
- function snapshot(){if(!permitted()){stop('scope-revoked');return {state:'unknown'}}return {state:listening?'listening':'starting',voice:channels.voice,control:channels.control,recording:!!window}}
+ function snapshot(){if(!permitted()){stop('scope-revoked');return {state:'unknown'}}return {state:listening?'listening':'starting',voice:channels.voice,control:channels.control,recording:!!window||discarding}}
  return Object.freeze({read,send,stop,snapshot})
 }
 module.exports={createDevicePipe29}

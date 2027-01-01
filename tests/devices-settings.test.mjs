@@ -67,7 +67,7 @@ test('renderer view neither trusts/injects raw device text nor contains action p
  assert.equal(walk(host).some(x=>['BUTTON','A','INPUT','SELECT'].includes(x.tagName)),false)
  renderDevicesSettings(host);assert.equal(host.children.length,1);assert.ok(txt(host).includes('Неизвестно'));assert.ok(!txt(host).includes('PRIVATE'))
 })
-test('Settings entry point is wired to read-only Devices tab',()=>{
+test('Settings entry point is wired to owner Devices tab',()=>{
  const html=readFileSync(new URL('../renderer/index.html',import.meta.url),'utf8'),js=readFileSync(new URL('../ui.mjs',import.meta.url),'utf8')
  assert.match(html,/data-settings-tab="devices" aria-controls="settingsDevicesPane"/)
  assert.match(html,/id="settingsDevicesPane" data-settings-page="devices" role="tabpanel" hidden/)

@@ -52,6 +52,31 @@ function card(doc,title,state,detail){
  const pill=el(doc,'span','chatik-device-state',stateText[state]||stateText.unknown);pill.dataset.state=state
  head.append(el(doc,'h4','',title),pill);node.append(head,el(doc,'p','chatik-device-note',detail));return node
 }
+
+function ownerControls(doc,control,run){
+ if(!control||typeof run!=='function'||typeof control.available!=='boolean')return null
+ const panel=el(doc,'article','chatik-device-card'),buttons=el(doc,'div','chatik-device-actions')
+ const labels={unknown:'Не проверен',installed:'Установлен','not-installed':'Не установлен',unpaired:'Не сопряжён',pending:'Ожидает USB',configured:'Ожидает TLS',paired:'Сопряжён'}
+ panel.append(el(doc,'h4','','Управление Chatik Bridge'),el(doc,'p','chatik-device-note','Модуль: '+(labels[control.module]||'Неизвестно')+' · '+(labels[control.pairing]||'Неизвестно')+(control.connected===true?' · Связь подтверждена':' · Нет подтверждённого подключения')))
+ const button=(label,kind,enabled,payload=()=>({}))=>{const b=el(doc,'button','chatik-device-button',label);b.type='button';b.disabled=!enabled;b.onclick=()=>{if(b.disabled)return;const value=payload();b.disabled=true;void run(kind,value)};return b}
+ buttons.append(button('Обновить','status',true),button('Установить модуль','install',control.canInstall===true),button('Подключить','connect',control.canConnect===true),button('Отключить','disconnect',control.canDisconnect===true))
+ panel.append(buttons)
+ if(control.available!==true){panel.append(el(doc,'p','chatik-device-note','Проверенный DEV-модуль пока недоступен. Старый Dot Bridge продолжает работать отдельно.'));return panel}
+ if(control.canPair===true){
+  const form=el(doc,'div','chatik-device-fields'),field=(label,type,placeholder)=>{const box=el(doc,'label','chatik-device-field',label),i=el(doc,'input');i.type=type;i.placeholder=placeholder;i.autocomplete='off';box.append(i);form.append(box);return i}
+  const host=field('IPv4 компьютера','text','192.168.1.10'),ssid=field('Имя Wi-Fi','text','SSID'),pwd=field('Пароль Wi-Fi','password',''),port=field('USB-порт M5','text','COM5')
+  if(typeof control.suggestedHost==='string'&&/^[0-9.]+$/.test(control.suggestedHost))host.value=control.suggestedHost
+  if(typeof control.suggestedPort==='string'&&/^COM[1-9][0-9]{0,2}$/.test(control.suggestedPort))port.value=control.suggestedPort
+  const pair=button('Выполнить USB-сопряжение','pair',true,()=>{const v={host:host.value,ssid:ssid.value,password:pwd.value,port:port.value.toUpperCase()};pwd.value='';return v})
+  panel.append(el(doc,'p','chatik-device-note','На M5 выбери Chatik (APP), затем открой USB pairing удержанием B. Не держи A. Пароль не сохраняется в приложении.'),form,pair)
+ }
+ const settings=el(doc,'div','chatik-device-fields'),check=(label,flag)=>{const line=el(doc,'label','chatik-device-toggle'),i=el(doc,'input');i.type='checkbox';i.checked=flag===true;line.append(i,el(doc,'span','',label));settings.append(line);return i}
+ const quota=check('Показывать разрешённые лимиты Codex на M5',control.localQuotaEnabled),notice=check('Уведомлять о подтверждённом восстановлении лимитов',control.notifyQuotaRestored)
+ notice.disabled=!quota.checked;quota.onchange=()=>{notice.disabled=!quota.checked;if(!quota.checked)notice.checked=false}
+ panel.append(settings,button('Сохранить настройки','consent',true,()=>({localQuotaEnabled:quota.checked,notifyQuotaRestored:quota.checked&&notice.checked})))
+ return panel
+}
+
 export function renderDevicesSettings(host,input={}){
  if(!host||typeof host.replaceChildren!=='function')throw Error('Devices host required')
  const doc=host.ownerDocument||document,view=buildDevicesView(input)
@@ -66,5 +91,6 @@ export function renderDevicesSettings(host,input={}){
   node.append(conn,voice);wrap.append(node)
  }
  wrap.append(el(doc,'p','chatik-device-note','Установка, запуск моста, сопряжение и обновление прошивки появятся после реализации управляемого компонента. Никаких действий на устройствах здесь не выполняется.'))
+ const controls=ownerControls(doc,input.controls,input.onAction);if(controls)wrap.prepend(controls);
  host.replaceChildren(wrap);return view
 }

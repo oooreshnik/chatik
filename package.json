@@ -134,6 +134,8 @@
       "main/m5-task-projection.js",
       "main/m5-pcm-ingress.js",
       "main/device-pipe-controller-29.js",
+      "main/device-owner-29.js",
+      "main/m5-quota-output-29.js",
       "main/task-meter.js",
       "main/assistant-live.js",
       "main/assistant-ws.js",

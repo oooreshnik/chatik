@@ -138,6 +138,7 @@ function createQuotaPeerService29({base,home,profileId,safe,profiles,authorized,
   check(Number.isInteger(slot)&&slot>=0&&slot<5)
   const c=settings.config();return c.available&&c.receiveEnabled&&receiver?receiver.deviceRow(owner,slot):{slot,observed_at:0,status:'U',five_remaining:null,five_reset:null,week_remaining:null,week_reset:null}
  }
- return Object.freeze({config,configure,tick,revokeShare,readAll,deviceRow,disconnect})
+ const deviceViews=()=>{const c=settings.config();return c.available&&c.receiveEnabled&&receiver?receiver.deviceViews():[]}
+ return Object.freeze({config,configure,tick,revokeShare,readAll,deviceRow,deviceViews,disconnect})
 }
 module.exports={createQuotaPeerSettings29,createQuotaPeerService29}

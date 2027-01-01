@@ -163,34 +163,46 @@ function createQuotaPeerReceiver29({profileId,transportSafe,store,profiles,autho
   seen.set(owner,{...old,epoch:d.epoch,revision:d.publicationRevision,consent:d.consent.revision,consentHash:hash(d.consent),at:d.at,sig,conflict:false})
   return true
  }
- function read(owner){
-  if(!profile(owner)||!available(owner))return unknown(profile(owner)?owner:null)
+ function inspect(owner){
+  const none=id=>({view:unknown(id),deviceScope:null})
+  if(!profile(owner)||!available(owner))return none(profile(owner)?owner:null)
   try{
    const at=now();check(tick(at)&& (lastClock===null||at>=lastClock));lastClock=at
    const {d,key,sig}=descriptor(owner,at)
-   if(!fence(d,sig)||!d.consent.enabled||!d.consent.recipients.includes(profileId))return unknown(owner)
+   if(!fence(d,sig)||!d.consent.enabled||!d.consent.recipients.includes(profileId))return none(owner)
    const item=unseal(store.read(owner,'snapshot'),transportSafe),b=item.body
    check(signedOK(item,key)&&validSnapshot(b,d,at)&&hash(b)===d.snapshotHash)
    // Read the current consent again to avoid exposing a previously authorized
    // row after opt-out/rotation during collection. No local peer DB involved.
    const again=descriptor(owner,now()),finalNow=now()
-   if(!tick(finalNow)||finalNow<at||d.expiresAt<=finalNow||again.sig!==sig||!available(owner)||!fence(again.d,again.sig))return unknown(owner)
+   if(!tick(finalNow)||finalNow<at||d.expiresAt<=finalNow||again.sig!==sig||!available(owner)||!fence(again.d,again.sig))return none(owner)
    lastClock=finalNow
-   if(b.state!=='observed'||finalNow-b.checkedAt>FRESH||b.windows.some(w=>w.resetAt!==null&&w.resetAt<=finalNow))return unknown(owner)
-   return {profileId:owner,state:'observed',checkedAt:b.checkedAt,windows:b.windows.map(w=>({...w})),deviceAllowed:d.consent.deviceRecipients.includes(profileId)}
-  }catch{return unknown(owner)}
+   const deviceScope=d.consent.deviceRecipients.includes(profileId)?hash([d.profileId,d.epoch,d.publicKey,d.consent.revision,profileId]):null
+   if(b.state!=='observed'||finalNow-b.checkedAt>FRESH||b.windows.some(w=>w.resetAt!==null&&w.resetAt<=finalNow))return {view:unknown(owner),deviceScope}
+   return {view:{profileId:owner,state:'observed',checkedAt:b.checkedAt,windows:b.windows.map(w=>({...w})),deviceAllowed:!!deviceScope},deviceScope}
+  }catch{return none(owner)}
  }
+ const read=owner=>inspect(owner).view
  function readAll(){return members(profiles).filter(p=>p.id!==profileId&&p.status==='active').map(p=>read(p.id))}
  // For use by a future authorized Chatik device publication, not Dot.
  // Re-read consent on each call; caller must also revalidate at wire commit.
- function deviceRow(owner,slot){
+ const emptySlot=slot=>({slot,observed_at:0,status:'U',five_remaining:null,five_reset:null,week_remaining:null,week_reset:null})
+ function deviceView(owner,slot=0){
   check(Number.isInteger(slot)&&slot>=0&&slot<MAX_PROFILES)
-  const v=read(owner),empty={slot,observed_at:0,status:'U',five_remaining:null,five_reset:null,week_remaining:null,week_reset:null}
+  const {view:v,deviceScope}=inspect(owner)
+  if(!deviceScope)return null
   const sec=ms=>Number.isSafeInteger(ms)&&ms>=1704067200000&&ms<2147483648000?Math.floor(ms/1000):null
-  if(v.state!=='observed'||!v.deviceAllowed||sec(v.checkedAt)===null)return empty
-  const a=v.windows.find(w=>w.durationMins===300),b=v.windows.find(w=>w.durationMins===10080)
-  return {slot,observed_at:sec(v.checkedAt),status:'F',five_remaining:a?.remainingPercent??null,five_reset:a?.resetAt%1000===0?sec(a.resetAt):null,week_remaining:b?.remainingPercent??null,week_reset:b?.resetAt%1000===0?sec(b.resetAt):null}
+  let row=emptySlot(slot)
+  if(v.state==='observed'&&sec(v.checkedAt)!==null){
+   const a=v.windows.find(w=>w.durationMins===300),b=v.windows.find(w=>w.durationMins===10080)
+   row={slot,observed_at:sec(v.checkedAt),status:'F',five_remaining:a?.remainingPercent??null,five_reset:a?.resetAt%1000===0?sec(a.resetAt):null,week_remaining:b?.remainingPercent??null,week_reset:b?.resetAt%1000===0?sec(b.resetAt):null}
+  }
+  // Internal binding for the main publisher only; never send owner ID or
+  // consent scope on the device wire.
+  return {profileId:owner,scopeTag:deviceScope,row}
  }
- return Object.freeze({read,readAll,deviceRow})
+ const deviceRow=(owner,slot)=>deviceView(owner,slot)?.row??emptySlot(slot)
+ const deviceViews=()=>members(profiles).filter(p=>p.id!==profileId&&p.status==='active').map(p=>deviceView(p.id)).filter(Boolean)
+ return Object.freeze({read,readAll,deviceRow,deviceViews})
 }
 module.exports={createQuotaPeerStore29,createQuotaPeerPublisher29,createQuotaPeerReceiver29,DESCRIPTOR,SNAPSHOT,FRESH}

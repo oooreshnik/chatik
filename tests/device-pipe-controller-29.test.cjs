@@ -55,3 +55,9 @@ test('disconnect fences delayed quota and task acknowledgements; exact new revis
  assert.equal(f.pipe.send(task),true);assert.equal(f.pipe.send(quota),true);f.pipe.read(j({kind:'channel',role:'control',state:'disconnected'}));f.pipe.read(j({kind:'channel',role:'control',state:'connected'}));
  assert.equal(f.pipe.send({...quota,roster_revision:2}),true);assert.equal(f.pipe.read(j({kind:'quota-result',roster_revision:1,result:'committed'})),true);assert.equal(f.pipe.read(j({kind:'task-result',attempt_id:1,result:'accepted'})),true);assert.equal(f.events.filter(e=>e.kind.endsWith('-result')).length,0);assert.equal(f.pipe.read(j({kind:'quota-result',roster_revision:2,result:'committed'})),true);assert.equal(f.events.filter(e=>e.kind.endsWith('-result')).length,1)
 })
+
+test('dashboard without voice consent discards physical PTT, and scope change during capture never forwards',()=>{
+ const s={profileId:'p1',projectId:'dashboard',chatId:'dashboard',deviceSession:'d1',consumerSession:'dashboard',routeEpoch:'e1'};let active=null;const pcm=[]
+ const p=createDevicePipe29({scope:s,currentScope:()=>s,authorized:()=>true,writeLine:()=>true,captureVoiceScope:()=>active,voiceAuthorized:v=>active===v,onPCM:(b,d,v)=>(pcm.push(v),true),maxFrames:6});p.read(ready)
+ const phrase=()=>Buffer.concat([packet('B'),...Array.from({length:5},()=>packet('F',Buffer.alloc(640))),packet('E')]);assert.equal(p.read(phrase()),true);assert.equal(pcm.length,0);active={id:'voice-1'};p.read(packet('B'));p.read(packet('F',Buffer.alloc(640)));active={id:'voice-2'};p.read(packet('F',Buffer.alloc(640)));p.read(packet('E'));assert.equal(pcm.length,0);assert.equal(p.read(phrase()),true);assert.equal(pcm.length,1);assert.equal(pcm[0].id,'voice-2')
+})

@@ -1759,7 +1759,7 @@ async function checkAuth(){
  if(state?.localTest){$('authStatus').textContent='Локальный режим · Codex через штатный прокси. WSL-изоляция не используется.';return}
  if(checking)return
  checking=true
- 
+
  try{auth=await call('auth')}catch{auth=null}
  checking=false
  headerProvider?.sync()
@@ -1797,6 +1797,18 @@ $('login').onclick=async()=>{
 $('authCheck').onclick=checkAuth
 let settingsPage='account',settingsVoiceRead=0
 const integrationsPanel=egoIntegrationsPanel=mountIntegrationsPanel({host:$('settingsModelsPane'),call,notify,confirm:decide})
+
+let deviceRead=0
+async function refreshDevices(action='status',payload={}){
+ const seq=++deviceRead
+ try{
+  const c=await call('devices:'+action,payload)
+  if(seq!==deviceRead||settingsPage!=='devices')return
+  const observed=c?.observedAt&&c?.profileId&&['installed','not-installed'].includes(c.module)?{version:1,source:'chatik-main-devices',profileId:c.profileId,observedAt:c.observedAt,module:{managed:true,installed:c.module==='installed'},devices:c.connected===true&&c.model==='m5stickc-plus2'?[{model:c.model,profileId:c.profileId,mode:'chatik',verified:true,observedAt:c.observedAt,support:'supported',pairing:'chatik-confirmed',session:'chatik-confirmed',firmwareCapability:'chatik-compatible',connection:'connected'}]:[]}:null
+  renderDevicesSettings($('settingsDevicesView'),{profileId:c?.profileId,observation:observed,trustedMain:true,controls:c,onAction:(kind,value)=>refreshDevices(kind,value)})
+ }catch(e){if(seq===deviceRead&&settingsPage==='devices'){renderDevicesSettings($('settingsDevicesView'),{controls:{available:false},onAction:(kind,value)=>refreshDevices(kind,value)});if(action!=='status')notify(error(e))}}
+}
+
 function showSettingsPage(page='account'){
  if($('workProfilesOption')){const pro=state?.license?.plan==='pro'&&Date.now()<Date.parse(state.license.expires_at);$('workProfilesOption').hidden=!pro;$('workProfileLabel').textContent=db?.workProfile?.name||'Основной'}
  const target=document.querySelector('[data-settings-page="'+page+'"]');if(!target)return

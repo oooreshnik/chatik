@@ -8,3 +8,12 @@
 #settingsDevicesPane .chatik-device-connection{justify-self:start}
 #settingsDevicesPane .chatik-device-state[data-state='supported'],#settingsDevicesPane .chatik-device-connection[data-state='connected']{color:var(--accent);border-color:var(--accent)}
 @media(max-width:480px){#settingsDevicesPane .chatik-device-card{padding:10px}#settingsDevicesPane .chatik-device-card-head{display:grid;justify-content:stretch;justify-items:start}}
+
+#settingsDevicesPane .chatik-device-actions{display:flex;gap:8px;flex-wrap:wrap}
+#settingsDevicesPane .chatik-device-button{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+#settingsDevicesPane .chatik-device-button:disabled{opacity:.45;cursor:default}
+#settingsDevicesPane .chatik-device-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#settingsDevicesPane .chatik-device-field{display:grid;gap:4px;color:var(--muted);font-size:12px}
+#settingsDevicesPane .chatik-device-field input{min-width:0;width:100%;padding:7px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+#settingsDevicesPane .chatik-device-toggle{grid-column:1/-1;display:flex;gap:7px;align-items:center;font-size:12px;color:var(--ink)}
+@media(max-width:480px){#settingsDevicesPane .chatik-device-fields{grid-template-columns:1fr}}

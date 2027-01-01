@@ -55,7 +55,7 @@ function createQuotaObserver29({scope,request,now=Date.now,timeoutMs=15000}={}){
  function ownerProof(){
   const s=current(),v=project(s)
   return s&&lastOutcome==='success'&&observation?.identity&&['available','blocked'].includes(v.state)
-   ?{profileId:s.profileId,identity:observation.identity,checkedAt:observation.checkedAt}:null
+   ?{profileId:s.profileId,identity:observation.identity,checkedAt:observation.checkedAt,observation:structuredClone(observation)}:null
  }
  async function rpc(expected,revision,abort,method,params){
   if(abort.signal.aborted||!stillBound(expected,revision))throw INVALID_SCOPE
