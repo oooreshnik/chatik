@@ -118,11 +118,31 @@ class Controller:
     def __init__(self,sink):
         self.sink=sink
         self.snapshot=None;self.last_revision=-1;self.last_attempt=0;self.lock=threading.RLock();self.revisions={}
+        self.control_connected=False
     def quota(self):
-        with self.lock:return self.snapshot
+        with self.lock:
+            if not self.control_connected:return None
+            snapshot,self.snapshot=self.snapshot,None
+            return snapshot # one logical attempt; no replay on reconnect
     def quota_result(self,snapshot,result):
-        with self.lock:revision=self.revisions.pop(snapshot.generation,None)
-        if revision is not None:self.sink.status("quota-result",roster_revision=revision,result=result)
+        with self.lock:
+            revision=self.revisions.pop(snapshot.generation,None)
+            if revision is not None:self.sink.status("quota-result",roster_revision=revision,result=result if self.control_connected else "unconfirmed")
+    def channel(self,role,state,bridge=None):
+        with self.lock:
+            if role=="control":
+                self.control_connected=state=="connected"
+                if not self.control_connected:
+                    # Even a roster never selected by the control worker is
+                    # invalidated. Resolve all correlations BEFORE disconnect
+                    # status so parent never sees stale committed on reconnect.
+                    self.snapshot=None
+                    stale=tuple(self.revisions.values());self.revisions.clear()
+                    for revision in stale:self.sink.status("quota-result",roster_revision=revision,result="unconfirmed")
+                    # Catch a task enqueued in the narrow interval after the
+                    # control worker's own finally but before this callback.
+                    if bridge is not None:bridge._finish_task("unconfirmed")
+            return self.sink.status("channel",role=role,state=state)
     def consume(self,record,bridge,*,now=None):
         if type(record) is not dict:raise ValueError("Invalid private controller frame")
         if record=={"kind":"stop"}:return False
@@ -136,9 +156,14 @@ class Controller:
             if any(type(x) is not dict or set(x)!=names for x in record["rows"]):raise ValueError("Invalid public quota row")
             snap=QuotaSnapshot.from_rows([QuotaRow(**x) for x in record["rows"]],confirmed_at=at)
             with self.lock:
-                self.snapshot=snap;self.last_revision=record["roster_revision"]
+                self.last_revision=record["roster_revision"]
+                if not self.control_connected:
+                    # Parent may have written before seeing disconnect packet.
+                    self.sink.status("quota-result",roster_revision=self.last_revision,result="unconfirmed")
+                    return True
+                if self.revisions:raise ValueError("One quota correlation at a time")
+                self.snapshot=snap
                 self.revisions[snap.generation]=self.last_revision
-                while len(self.revisions)>8:self.revisions.pop(next(iter(self.revisions)))
             return True # host accepted data, NOT device ACK
         if record.get("kind")=="task":
             if set(record)!={"kind","attempt_id","event_id","text","state"} or type(record["attempt_id"]) is not int or record["attempt_id"]<=self.last_attempt:
@@ -146,8 +171,10 @@ class Controller:
             attempt=record["attempt_id"];self.last_attempt=attempt
             command=TaskCommand(record["event_id"],record["text"],record["state"])
             report=lambda result:self.sink.status("task-result",attempt_id=attempt,result=result)
-            result=bridge.submit_task(command,report)
-            if result!="pending":report(result)
+            with self.lock:
+                if not self.control_connected:report("unavailable");return True
+                result=bridge.submit_task(command,report)
+                if result!="pending":report(result)
             return True
         raise ValueError("Unsupported private controller event")
 
@@ -160,10 +187,9 @@ def serve():
     context=load_context(password=password,app_private_root=Path(local)/"Chatik"/"Devices")
     del password
     sink=PipeSink(dest);controller=Controller(sink)
-    bridge=ChatikBridge(pair,context,sink,authorized=sink.ready,quota_source=controller.quota,quota_result=controller.quota_result,channel_status=lambda role,state:sink.status("channel",role=role,state=state))
+    bridge=ChatikBridge(pair,context,sink,authorized=sink.ready,quota_source=controller.quota,quota_result=controller.quota_result,channel_status=lambda role,state:controller.channel(role,state,bridge))
     try:
-        bridge.start(owner_confirmed=True,owner_mode="chatik")
-        if not sink.status("listening"):raise OSError("Private pipe backpressure")
+        bridge.start(owner_confirmed=True,owner_mode="chatik",before_workers=lambda:sink.status("listening"))
         while sink.ready():
             record=safe_line(source)
             if record is None or not controller.consume(record,bridge):break
@@ -183,7 +209,7 @@ def main(argv=None):
         import test_service
         import test_inbox
         suite=unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromModule(x) for x in (test_protocol,test_service,test_inbox)])
-        if suite.countTestCases()<28:return 1
+        if suite.countTestCases()<31:return 1
         return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
     try:serve();return 0
     except Exception:

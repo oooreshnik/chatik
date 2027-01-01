@@ -101,6 +101,28 @@ class ServiceTests(unittest.TestCase):
                 self.assertIsNone(bridge._task)
         finally:bridge.stop()
 
+    def test_startup_barrier_both_binds_before_any_worker_or_status(self):
+        bridge=self.make_bridge();observed=[]
+        def barrier():
+            observed.append(([x[0] for x in self.calls],len(bridge._threads)))
+            return True
+        bridge.start(owner_confirmed=True,owner_mode="chatik",before_workers=barrier)
+        try:self.assertEqual(observed,[(["voice","control"],0)])
+        finally:bridge.stop()
+        first=FakeListener()
+        def bad_listener(pair,role):
+            if role=="control":raise OSError("Synthetic bind fail")
+            return first
+        failed=self.make_bridge(listen=bad_listener)
+        with self.assertRaises(OSError):
+            failed.start(owner_confirmed=True,owner_mode="chatik",before_workers=lambda:self.fail("No false listening"))
+        self.assertTrue(first.closed.is_set())
+        blocked=self.make_bridge()
+        with self.assertRaises(OSError):
+            blocked.start(owner_confirmed=True,owner_mode="chatik",before_workers=lambda:False)
+        self.assertTrue(all(x[2].closed.is_set() for x in self.calls))
+        self.assertEqual(blocked._threads,[])
+
     def test_pair_conflict_closes_only_opened_listener(self):
         first=FakeListener()
         def listen(pair,role):
@@ -210,7 +232,8 @@ class ControllerTests(unittest.TestCase):
     def record(self):
         return {"kind":"quota","roster_revision":1,"confirmed_at":NOW,"rows":[{"slot":0,"observed_at":NOW,"status":"F","five_remaining":10,"five_reset":NOW+3600,"week_remaining":None,"week_reset":None}]}
     def test_quota_only_ack_after_commit_current_revision(self):
-        sink=Sink();controller=Controller(sink)
+        sink=Sink();controller=Controller(sink);controller.channel("control","connected")
+        sink.events.clear()
         record=self.record()
         self.assertTrue(controller.consume(record,None,now=NOW))
         self.assertEqual(sink.events,[])
@@ -225,6 +248,60 @@ class ControllerTests(unittest.TestCase):
         record["rows"][0]["private_id"]="NOT ALLOWED"
         with self.assertRaises(ValueError):controller.consume(record,None,now=NOW)
         self.assertFalse(controller.consume({"kind":"stop"},None))
+    def test_control_disconnect_discards_unsent_and_inflight_rosters(self):
+        sink=Sink();controller=Controller(sink);controller.channel("control","connected")
+        a=self.record()
+        controller.consume(a,None,now=NOW)
+        unsent=controller.snapshot
+        controller.channel("control","disconnected")
+        self.assertEqual(sink.events[-2:],[("quota-result",{"roster_revision":1,"result":"unconfirmed"}),("channel",{"role":"control","state":"disconnected"})])
+        self.assertIsNone(controller.quota());self.assertIsNone(controller.snapshot)
+        controller.quota_result(unsent,"committed")
+        self.assertEqual(len([v for v in sink.events if v[0]=="quota-result"]),1)
+        # Input arrives before parent notices disconnect: explicit unconfirmed,
+        # no caching and no future physical delivery under old revision.
+        a["roster_revision"]=2
+        controller.consume(a,None,now=NOW)
+        self.assertIsNone(controller.snapshot)
+        self.assertEqual(sink.events[-1],("quota-result",{"roster_revision":2,"result":"unconfirmed"}))
+        controller.channel("control","connected")
+        self.assertIsNone(controller.quota())
+        a["roster_revision"]=3
+        controller.consume(a,None,now=NOW);inflight=controller.quota()
+        self.assertIsNotNone(inflight);self.assertIsNone(controller.quota())
+        controller.channel("control","disconnected")
+        controller.quota_result(inflight,"committed")
+        self.assertEqual(sink.events[-2],("quota-result",{"roster_revision":3,"result":"unconfirmed"}))
+        controller.channel("control","connected")
+        a["roster_revision"]=4;controller.consume(a,None,now=NOW)
+        fresh=controller.quota()
+        self.assertNotEqual(fresh.generation,inflight.generation)
+        controller.quota_result(fresh,"committed")
+        self.assertEqual(sink.events[-1],("quota-result",{"roster_revision":4,"result":"committed"}))
+
+    def test_disconnect_flushes_task_accepted_in_worker_exit_interval(self):
+        sink=Sink();controller=Controller(sink)
+        class FakeBridge:
+            pending=None
+            def submit_task(self,command,report):
+                self.pending=report;return "pending"
+            def _finish_task(self,result):
+                p,self.pending=self.pending,None
+                if p:p(result)
+        bridge=FakeBridge()
+        task={"kind":"task","attempt_id":1,"event_id":"m5-task:"+"a"*64,"text":"P1 #AAAAAAAA TESTING","state":"R"}
+        controller.consume(task,bridge)
+        self.assertIsNone(bridge.pending)
+        self.assertEqual(sink.events[-1],("task-result",{"attempt_id":1,"result":"unavailable"}))
+        controller.channel("control","connected");task["attempt_id"]=2
+        controller.consume(task,bridge);self.assertIsNotNone(bridge.pending)
+        controller.channel("control","disconnected",bridge=bridge)
+        self.assertIsNone(bridge.pending)
+        self.assertEqual(sink.events[-2],("task-result",{"attempt_id":2,"result":"unconfirmed"}))
+        controller.channel("control","connected");task["attempt_id"]=3
+        controller.consume(task,bridge);bridge._finish_task("accepted")
+        self.assertEqual(sink.events[-1],("task-result",{"attempt_id":3,"result":"accepted"}))
+
     def test_private_status_output_explicit_finite_allowlist(self):
         stream=io.BytesIO()
         sink=PipeSink(stream)

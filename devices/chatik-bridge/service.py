@@ -114,8 +114,8 @@ class ChatikBridge:
     def running(self):
         with self._lock:return len(self._listeners)==2 and not self._stop.is_set() and self.allowed()
 
-    def start(self,*,owner_confirmed=False,owner_mode=""):
-        if owner_confirmed is not True or owner_mode!="chatik" or not self.allowed() or self.sink.ready() is not True:
+    def start(self,*,owner_confirmed=False,owner_mode="",before_workers=lambda:True):
+        if owner_confirmed is not True or owner_mode!="chatik" or not self.allowed() or self.sink.ready() is not True or not callable(before_workers):
             raise PermissionError("Explicit Devices Chatik enable and ready audio consumer required")
         with self._lock:
             if self._closed:raise PermissionError("Stopped bridge cannot be restarted")
@@ -125,6 +125,11 @@ class ChatikBridge:
                 # Reserve both ports before any worker starts. Conflict fails
                 # closed; never stop another program, search or change ports.
                 for role in ("voice","control"):opened[role]=self._listen(self.pairing,role)
+                # Queue the parent listening event after BOTH binds but before
+                # any voice/control worker can emit a connected or B/F frame.
+                # Failure/backpressure rolls back both own listeners.
+                if not self.allowed() or self.sink.ready() is not True or before_workers() is not True:
+                    raise OSError("Private listener startup barrier failed")
             except BaseException:
                 for s in opened.values():close_socket(s)
                 raise
