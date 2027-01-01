@@ -52,8 +52,8 @@ class CandidatePackageTests(unittest.TestCase):
 
     def test_self_test_counts_fail_closed_for_zero_failure_missing_summary_or_partial(self):
         def result(status,stderr):return subprocess.CompletedProcess([],status,b"",stderr)
-        self.assertEqual(verified_test_count(result(0,b"Ran 28 tests in 0.1s\n\nOK\n")),28)
-        for report in (result(0,b"Ran 0 tests in 0.1s\n\nOK\n"),result(0,b"OK\n"),result(0,b"Ran 27 tests in 0.1s\n\nOK\n"),result(1,b"Ran 28 tests in 0.1s\nFAIL\n"),result(0,b"Ran 28 tests in 0.1s\n"),result(0,b"Ran 28 tests in 0.1s\nRan 28 tests in 0.2s\nOK\n")):
+        self.assertEqual(verified_test_count(result(0,b"Ran 31 tests in 0.1s\n\nOK\n")),31)
+        for report in (result(0,b"Ran 0 tests in 0.1s\n\nOK\n"),result(0,b"OK\n"),result(0,b"Ran 30 tests in 0.1s\n\nOK\n"),result(1,b"Ran 31 tests in 0.1s\nFAIL\n"),result(0,b"Ran 31 tests in 0.1s\n"),result(0,b"Ran 31 tests in 0.1s\nRan 31 tests in 0.2s\nOK\n")):
             with self.assertRaises(BuildBlocked):verified_test_count(report)
 
     @unittest.skipUnless(shutil.which("node"),"Node runtime not available for cross-language fixture")

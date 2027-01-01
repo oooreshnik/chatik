@@ -192,7 +192,7 @@ def run_command(args, *, cwd, env, timeout):
 def verified_test_count(result):
     combined = result.stdout + b"\n" + result.stderr
     matches = TEST_COUNT.findall(combined)
-    if result.returncode or len(matches) != 1 or int(matches[0]) < 28 or not re.search(rb"(?m)^OK\s*$", combined):
+    if result.returncode or len(matches) != 1 or int(matches[0]) < 31 or not re.search(rb"(?m)^OK\s*$", combined):
         raise BuildBlocked("Synthetic self-test failed or no nonzero test count")
     return int(matches[0])
 
