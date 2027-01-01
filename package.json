@@ -119,6 +119,7 @@
       "main/orchestrator.js",
       "main/orchestrator-overview.js",
       "main/orchestrator-plan-29.js",
+      "main/orchestrator-plan-controller-29.js",
       "main/task-pool-view.js",
       "main/quota-observer-29.js",
       "main/owner-quota-idle-29.js",
