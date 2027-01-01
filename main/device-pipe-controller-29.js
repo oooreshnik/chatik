@@ -14,15 +14,18 @@ const eq=(a,b)=>scopeOk(a)&&scopeOk(b)&&FIELDS.every(k=>a[k]===b[k])
 const TASK_ID=/^m5-task:[0-9a-f]{64}$/;const TASK_TEXT=/^P[1-5] #[0-9A-F]{8} (?:RUNNING|THINKING|READING|EDITING|CHECKING|TOOL|CHECK PC|RESPONDING|PLANNING|TESTING|BUILDING|REVIEWING|DONE|ERROR)$/
 const TASK_RESULTS=new Set(['unavailable','busy','accepted','unconfirmed','full','conflict','invalid'])
 const QUOTA_RESULTS=new Set(['committed','failed','unconfirmed'])
+const NOTICE_RESULTS=new Set(['queued','delivered','read','unconfirmed','expired','revoked','conflict','full','busy','denied','invalid','storage_error','ignored'])
+const NOTICE_ID=/^m5-(task|quota):[a-f0-9]{64}$/
 function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onStatus=()=>{},onClosed=()=>{},captureVoiceScope,voiceAuthorized,now=Date.now,maxFrames}={}){
  if(!scopeOk(scope)||![currentScope,authorized,writeLine,onPCM,onStatus,onClosed,now].every(x=>typeof x==='function')||(captureVoiceScope!==undefined&&typeof captureVoiceScope!=='function')||(voiceAuthorized!==undefined&&typeof voiceAuthorized!=='function')||((captureVoiceScope===undefined)!==(voiceAuthorized===undefined)))throw Error('Invalid device pipe owner')
- const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}, retired={task:new Set(),quota:new Set()}
+ const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}, retired={task:new Set(),quota:new Set()},notices=new Map(),retiredNotices=new Set(),noticeConsent={tasks:false,quota:false}
  let closed=false,listening=false,buf=Buffer.alloc(0),window=null,capture=null,discarding=false,frameCount=0,lastTask=0,lastQuota=-1
  function permitted(){try{return !closed&&eq(currentScope(),bound)&&authorized(bound)===true}catch{return false}}
  function abort(){window?.abort();window=null;capture=null;discarding=false;frameCount=0}
  function canVoice(){try{return permitted()&&capture!==null&&(voiceAuthorized===undefined||voiceAuthorized(capture,bound)===true)}catch{return false}}
  function discardVoice(){window?.abort();window=null;capture=null;discarding=true}
- function stop(reason='closed'){if(closed)return;closed=true;abort();buf.fill(0);buf=Buffer.alloc(0);pending.task=null;pending.quota=null;try{onClosed(reason)}catch{}}
+ function retireNotice(id){notices.delete(id);retiredNotices.add(id);if(retiredNotices.size>128)retiredNotices.delete(retiredNotices.values().next().value)}
+ function stop(reason='closed'){if(closed)return;closed=true;abort();notices.clear();retiredNotices.clear();buf.fill(0);buf=Buffer.alloc(0);pending.task=null;pending.quota=null;try{onClosed(reason)}catch{}}
  function fail(reason){stop(reason);return false}
  function status(obj){
   if(!obj||typeof obj.kind!=='string')return false
@@ -33,7 +36,7 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
    if(!listening||!exact(obj,['kind','role','state'])||!Object.hasOwn(channels,obj.role)||!['connected','disconnected'].includes(obj.state))return false
    channels[obj.role]=obj.state==='connected'
    if(obj.role==='voice'&&!channels.voice)abort()
-   if(obj.role==='control'&&!channels.control){for(const k of ['task','quota']){if(pending[k]!==null){retired[k].add(pending[k]);if(retired[k].size>32)retired[k].delete(retired[k].values().next().value)}pending[k]=null}}
+   if(obj.role==='control'&&!channels.control){for(const k of ['task','quota']){if(pending[k]!==null){retired[k].add(pending[k]);if(retired[k].size>32)retired[k].delete(retired[k].values().next().value)}pending[k]=null}for(const id of notices.keys())retireNotice(id)}
   }else if(obj.kind==='task-result'){
    if(!exact(obj,['kind','attempt_id','result'])||!Number.isSafeInteger(obj.attempt_id)||!TASK_RESULTS.has(obj.result))return false
    if(retired.task.has(obj.attempt_id))return true // expired connection: never report success
@@ -44,6 +47,11 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
    if(retired.quota.has(obj.roster_revision))return true // old connection result cannot acknowledge current roster
    if(pending.quota!==obj.roster_revision)return false
    pending.quota=null
+  }else if(obj.kind==='notice-result'){
+   if(!exact(obj,['kind','event_id','result'])||typeof obj.event_id!=='string'||!NOTICE_ID.test(obj.event_id)||!NOTICE_RESULTS.has(obj.result))return false
+   if(retiredNotices.has(obj.event_id))return true
+   if(!notices.has(obj.event_id))return false
+   if(!['queued','delivered'].includes(obj.result))retireNotice(obj.event_id)
   }else return false
   try{onStatus(Object.freeze({...obj}),bound);return true}catch{return false}
  }
@@ -81,7 +89,20 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
   }finally{data.fill(0)}
  }
  function send(record){
-  if(!permitted()||!listening||!channels.control||!record||window||discarding)return false
+  if(!permitted()||!listening||!record)return false
+  if(record.kind==='notice-consent'){
+   if(!exact(record,['kind','tasks','quota'])||typeof record.tasks!=='boolean'||typeof record.quota!=='boolean')return false
+   for(const [id,type] of notices)if(!record[type])retireNotice(id)
+   noticeConsent.tasks=record.tasks;noticeConsent.quota=record.quota
+   try{if(writeLine(JSON.stringify(record)+'\n')===true)return true}catch{};return fail('uncertain-consent-write')
+  }
+  if(!channels.control||window||discarding)return false
+  if(record.kind==='notice'){
+   if(!exact(record,['kind','event_id','notice_type','slot','at','expires','roster_revision'])||typeof record.event_id!=='string'||!NOTICE_ID.test(record.event_id)||notices.size>=128||notices.has(record.event_id)||retiredNotices.has(record.event_id)||!Number.isInteger(record.slot)||record.slot<0||record.slot>4||!Number.isSafeInteger(record.at)||!Number.isSafeInteger(record.expires)||record.at<1704067200||record.expires<=Math.floor(now()/1000)||record.expires>2147483647||record.expires-record.at>86400)return false
+   const type=record.notice_type==='quota-restored'&&record.event_id.startsWith('m5-quota:')&&Number.isSafeInteger(record.roster_revision)&&record.roster_revision>=0?'quota':record.notice_type==='task-completed'&&record.event_id.startsWith('m5-task:')&&record.roster_revision===null?'tasks':null
+   if(!type||!noticeConsent[type]||!permitted())return false
+   notices.set(record.event_id,type);try{if(writeLine(JSON.stringify(record)+'\n')===true)return true}catch{};return fail('uncertain-notice-write')
+  }
   const task=record.kind==='task',quota=record.kind==='quota'
   if(task){
    if(pending.task!==null||!exact(record,['kind','attempt_id','event_id','text','state'])||!Number.isSafeInteger(record.attempt_id)||record.attempt_id<=lastTask||

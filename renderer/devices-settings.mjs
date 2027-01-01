@@ -71,9 +71,9 @@ function ownerControls(doc,control,run){
   panel.append(el(doc,'p','chatik-device-note','На M5 выбери Chatik (APP), затем открой USB pairing удержанием B. Не держи A. Пароль не сохраняется в приложении.'),form,pair)
  }
  const settings=el(doc,'div','chatik-device-fields'),check=(label,flag)=>{const line=el(doc,'label','chatik-device-toggle'),i=el(doc,'input');i.type='checkbox';i.checked=flag===true;line.append(i,el(doc,'span','',label));settings.append(line);return i}
- const quota=check('Показывать разрешённые лимиты Codex на M5',control.localQuotaEnabled),notice=check('Уведомлять о подтверждённом восстановлении лимитов',control.notifyQuotaRestored)
+ const quota=check('Показывать разрешённые лимиты Codex на M5',control.localQuotaEnabled),notice=check('Уведомлять о подтверждённом восстановлении лимитов',control.notifyQuotaRestored),tasks=check('Показывать состояние моих задач на M5',control.shareTasksEnabled)
  notice.disabled=!quota.checked;quota.onchange=()=>{notice.disabled=!quota.checked;if(!quota.checked)notice.checked=false}
- panel.append(settings,button('Сохранить настройки','consent',true,()=>({localQuotaEnabled:quota.checked,notifyQuotaRestored:quota.checked&&notice.checked})))
+ panel.append(settings,button('Сохранить настройки','consent',true,()=>({localQuotaEnabled:quota.checked,notifyQuotaRestored:quota.checked&&notice.checked,shareTasksEnabled:tasks.checked})))
  return panel
 }
 
