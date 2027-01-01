@@ -8,18 +8,23 @@ html.ambienceReady #startup::before,html.ambienceReady body #gate .wizard::befor
 html body #gate,#rail,#code{position:relative;isolation:isolate}
 .ambienceRaster[hidden]{display:none!important}
 .ambienceRaster{position:absolute;display:block;inset:auto;z-index:-1;pointer-events:none;user-select:none;opacity:.135;max-width:none;max-height:none;contain:strict;background:transparent}
-#startup>.ambienceRaster,html body #gate>.ambienceRaster{opacity:.27}
+#startup>.ambienceRaster,html body #gate>.ambienceRaster{opacity:.52}
 /* The gate's transparent grid panel sits above its own raster; do not
    rely on the inherited wizard's fixed pseudo-background stacking. */
 html body #gate>.ambienceRaster{z-index:0}
 html body #gate .wizard{position:relative;z-index:1}
-#rail>.ambienceRaster{opacity:.10}
-body[data-theme=light] #code>.ambienceRaster{opacity:.135}
-body[data-theme=light] #rail>.ambienceRaster{opacity:.095}
-html:not([data-pixel-motion=still]) body #code>.ambienceRaster{opacity:.195}
-html:not([data-pixel-motion=still]) body[data-theme=light] #code>.ambienceRaster{opacity:.155}
-html[data-pixel-motion=still] .ambienceGlow::before{animation:none}
-html[data-pixel-motion=still] .ambienceGlow[data-scoped]{transition:none}
+#code>.ambienceRaster{opacity:var(--field-strength,.055)}
+#rail>.ambienceRaster{opacity:var(--rail-strength,.03)}
+.layout[data-ambience=working]{--field-strength:.158;--rail-strength:.065}
+body[data-theme=light] .layout[data-ambience=working]{--field-strength:.125;--rail-strength:.05}
+.layout[data-ambience=waiting]{--field-strength:.087;--rail-strength:.04}
+html[data-pixel-motion=winter] .layout{--field-strength:.195;--rail-strength:.10}
+html[data-pixel-motion=winter] body[data-theme=light] .layout{--field-strength:.155;--rail-strength:.095}
+html[data-pixel-motion=winter] .layout[data-ambience=working]{--field-strength:.24}
+html[data-pixel-motion=winter] body[data-theme=light] .layout[data-ambience=working]{--field-strength:.19}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-pixel-motion=still]) :is(#rail,#code)>.ambienceRaster{transition:opacity .55s ease}
+}
 html[data-pixel-motion=winter] #rail .brand{position:relative}
 html[data-pixel-motion=winter] #rail .brand::after{
  content:"";position:absolute;inset:auto 0 0;height:5px;pointer-events:none;
@@ -33,50 +38,28 @@ html[data-pixel-motion=winter] #rail #brandVoiceOpen::after{
  border-bottom:4px solid #fff9ee;border-radius:90% 50% 12% 12%;transform:rotate(-17deg);pointer-events:none
 }
 
-/* A glow is never the permanent border. It exists only for a provider turn,
-   with its strongest pooled accent just below the window. */
+/* Light falls off before the input text. Keep the centre brighter than the corners. */
 .ambienceGlow{
- position:fixed;inset:auto 0 0;height:min(126px,19vh);overflow:hidden;
+ --ambience-accent:34,137,255;
+ position:fixed;inset:auto 0 0;height:min(252px,38vh);overflow:hidden;
  pointer-events:none;user-select:none;z-index:20;opacity:0;
- transition:opacity .55s cubic-bezier(.36,.1,.25,1);
  background:
-  radial-gradient(ellipse 20% 67px at 0% 111%,#0b7fff5c,transparent 95%),
-  radial-gradient(ellipse 18% 70px at 100% 115%,#148fff43,transparent 96%);
+  radial-gradient(ellipse 23% 55% at 0% 110%,rgba(var(--ambience-accent),.39),transparent 96%),
+  radial-gradient(ellipse 22% 57% at 100% 113%,rgba(var(--ambience-accent),.32),transparent 96%)
 }
 .ambienceGlow::before{
  content:"";position:absolute;inset:0 -16%;pointer-events:none;
  background:
-  radial-gradient(ellipse 42% 72px at 42% 113%,#087bff91 0%,#148fff31 40%,transparent 100%),
-  radial-gradient(ellipse 30% 86px at 65% 116%,#0089f968 0%,#087bff26 48%,transparent 100%);
+  radial-gradient(ellipse 42% 60% at 42% 112%,rgba(var(--ambience-accent),.59),rgba(var(--ambience-accent),.21) 40%,transparent 100%),
+  radial-gradient(ellipse 32% 69% at 65% 115%,rgba(var(--ambience-accent),.44),rgba(var(--ambience-accent),.16) 48%,transparent 100%)
 }
-.ambienceGlow[data-active=true]{opacity:.85;transition-duration:.25s}
-.ambienceGlow[data-active=true][data-waiting=true]{opacity:.42}
-body[data-theme=light] .ambienceGlow[data-active=true]{opacity:.55}
-body[data-theme=light] .ambienceGlow[data-active=true][data-waiting=true]{opacity:.27}
+.ambienceGlow[data-active=true]{opacity:.92}
+.ambienceGlow[data-active=true][data-waiting=true]{opacity:.41}
+body[data-theme=light] .ambienceGlow[data-active=true]{opacity:.62}
+body[data-theme=light] .ambienceGlow[data-active=true][data-waiting=true]{opacity:.29}
 @media(prefers-reduced-motion:no-preference){
- .ambienceGlow[data-active=true]::before{animation:ambienceTide 5.3s ease-in-out infinite alternate}
- .ambienceGlow[data-document-hidden=true]::before{animation-play-state:paused}
- @keyframes ambienceTide{from{transform:translateX(-7%);opacity:.73}to{transform:translateX(7%);opacity:1}}
+ html:not([data-pixel-motion=still]) .ambienceGlow{transition:opacity .55s ease}
+ html:not([data-pixel-motion=still]) .ambienceGlow[data-active=true]::before{animation:ambienceTide 4.8s ease-in-out infinite alternate}
+ html:not([data-pixel-motion=still]) .ambienceGlow:is([data-document-hidden=true],[data-waiting=true])::before{animation-play-state:paused}
+ @keyframes ambienceTide{from{transform:translateX(-7%);opacity:.81}to{transform:translateX(7%);opacity:1}}
 }
-@media(prefers-reduced-motion:reduce){.ambienceGlow{transition:none}.ambienceGlow::before{animation:none!important}}
-
-
-/* Chat-scoped turn glow: same quiet silhouette, restrained accent colour.
-   Strictly decorative, never receives mouse or keyboard input. */
-.ambienceGlow[data-scoped=true]{
- --ambience-accent:34,137,255;
- transition-duration:.6s;
- background:
-  radial-gradient(ellipse 20% 67px at 0% 111%,rgba(var(--ambience-accent),.31),transparent 95%),
-  radial-gradient(ellipse 18% 70px at 100% 115%,rgba(var(--ambience-accent),.23),transparent 96%);
-}
-.ambienceGlow[data-scoped=true]::before{
- background:
-  radial-gradient(ellipse 42% 72px at 42% 113%,rgba(var(--ambience-accent),.52),rgba(var(--ambience-accent),.16) 40%,transparent 100%),
-  radial-gradient(ellipse 30% 86px at 65% 116%,rgba(var(--ambience-accent),.36),rgba(var(--ambience-accent),.13) 48%,transparent 100%)
-}
-.ambienceGlow[data-scoped=true][data-active=true]{opacity:.60;transition-duration:.6s}
-.ambienceGlow[data-scoped=true][data-active=true][data-waiting=true]{opacity:.30}
-body[data-theme=light] .ambienceGlow[data-scoped=true][data-active=true]{opacity:.40}
-body[data-theme=light] .ambienceGlow[data-scoped=true][data-active=true][data-waiting=true]{opacity:.21}
-@media(prefers-reduced-motion:reduce){.ambienceGlow[data-scoped=true]{transition:none}}

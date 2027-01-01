@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path')
 module.exports=async({win,q,click,until,wait,ok,repo,packed})=>{
- const dir=path.join(repo,'qa',packed?'packed28':'source28')
+ const dir=path.join(repo,'qa',packed?'packed281':'source281')
  fs.mkdirSync(dir,{recursive:true})
  const shot=async(name,w=1280,h=820)=>{
   win.setContentSize(w,h)
@@ -14,6 +14,7 @@ module.exports=async({win,q,click,until,wait,ok,repo,packed})=>{
  await until('!!document.querySelector(".pro-welcome[open]")','onboarding')
  win.setMinimumSize(360,580)
  await shot('profile')
+ ok(await q("getComputedStyle(document.querySelector('.pa-sample'),'::before').animationName==='pwSky'"),'profile sky shimmers')
  ok(await q("[...document.querySelectorAll('.po-provider-icon svg')].length===3&&document.querySelector('.po-provider-box').getBoundingClientRect().bottom<document.querySelector('#pw-name').getBoundingClientRect().top"),'platform logos first')
  await click('.po-provider-choice[data-provider=antigravity]')
  ok(await q("document.querySelector('[data-provider=antigravity] .po-provider-badge').textContent.includes('планах')"),'planned integration labelled')
@@ -35,6 +36,7 @@ module.exports=async({win,q,click,until,wait,ok,repo,packed})=>{
  try{
   await dev.sendCommand('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
   await until("!document.querySelector('.pw-orbit .pa-motion-player')",'reduced motion stops Studio player')
+  ok(await q("getComputedStyle(document.querySelector('.pa-sample'),'::before').animationName==='none'"),'profile sky respects reduced motion')
   ok(await q("getComputedStyle(document.querySelector('.pw-orbit .pi-mascot>svg')).visibility==='visible'"),'poster visible')
  }finally{dev.detach()}
  await shot('profile-small',360,800)
@@ -48,6 +50,9 @@ module.exports=async({win,q,click,until,wait,ok,repo,packed})=>{
  await click('#pw-next')
  await shot('route')
  await click('#pw-next')
+ await until("!document.querySelector('#pw-verify').disabled",'verification available')
+ if(await q("document.querySelector('#pw-confirm').disabled"))await click('#pw-verify')
+ await until("!document.querySelector('#pw-confirm').disabled",'fixture route verified')
  await shot('proof')
  await shot('proof-small',360,760)
  ok(await q("document.querySelector('#pw-next').disabled"),'no implicit consent')

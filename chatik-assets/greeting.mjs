@@ -6,7 +6,7 @@ export function greeting(){
  const gate=$('gate'),robot=$('helloRobot'),art=$('giftArt'),field=$('activation'),toggle=$('showKey')
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  const captions={
-  idle:['Привет, я ','Чатик!','Что создадим вместе?'],
+  idle:['Привет, я ','ЧатикGPT!','Что создадим вместе?'],
   hide:['Я не ','подглядываю!','Вводи ключ, я закрыл глаза.'],
   open:['Я снова ','здесь!','Ключ сейчас виден на экране.'],
   tap:['Лови ','звезду!','Загадай желание.'],

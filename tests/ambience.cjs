@@ -28,9 +28,11 @@ fs.writeFileSync(path.join(temp,'index.html'),html)
 const delay=ms=>new Promise(r=>setTimeout(r,ms))
 let count=0
 app.whenReady().then(async()=>{
- const w=new BrowserWindow({show:false,width:1280,height:720,useContentSize:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
+ const w=new BrowserWindow({show:false,width:1280,height:720,useContentSize:true,webPreferences:{contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,offscreen:true}})
+ w.webContents.on('paint',()=>{})
+ w.webContents.setFrameRate(60)
  const js=(s)=>w.webContents.executeJavaScript(s,true)
- const until=async(s,ms=5500)=>{const end=Date.now()+ms;while(Date.now()<end){if(await js(s))return;await delay(35)}throw Error('timed out '+s)}
+ const until=async(s,ms=5500)=>{const end=Date.now()+ms;while(Date.now()<end){if(await js(s))return;await delay(35)}throw Error('timed out '+s+' '+JSON.stringify(await js('fixture.state()')))}
  const shot=async n=>{await delay(200);await w.webContents.capturePage();await delay(90);const im=await w.webContents.capturePage();fs.writeFileSync(path.join(root,'fixture-ambience-'+n+'.png'),im.toPNG())}
  const state=()=>js('fixture.state()')
  const emit=(phase,turnId,status)=>js('fixture.emit('+JSON.stringify({kind:'agent-work',phase,turnId,status})+')')
@@ -76,8 +78,16 @@ app.whenReady().then(async()=>{
  await scoped('start','selected-turn','selected','reading')
  await scoped('start','background-turn','other','editing')
  assert.equal((await state()).selected.state,'reading')
+ await until('fixture.state().rate>2.3')
+ assert.equal(await js("document.querySelector('.layout').dataset.ambience"),'working')
+ assert.equal(await js("document.querySelector('.ambienceGlow').offsetHeight"),252)
+ assert.ok((await js('fixture.glow()')).opacity>.85)
+ await until("Number(getComputedStyle(document.querySelector('#code>.ambienceRaster')).opacity)>.14")
  await scoped('status','selected-turn','selected','approval')
  assert.equal((await state()).selected.state,'approval');assert.equal((await js('fixture.glow()')).waiting,'true')
+ await until('fixture.state().rate<1.15')
+ assert.equal(await js("document.querySelector('.layout').dataset.ambience"),'waiting')
+ assert.ok((await js('fixture.glow()')).opacity<.5)
  await js("fixture.select({root:'project',chatId:'other'})")
  assert.equal((await state()).selected.state,'editing')
  await scoped('end','selected-turn','selected','completed')
@@ -86,6 +96,7 @@ app.whenReady().then(async()=>{
  assert.equal((await state()).selected.state,'completed');assert.equal((await js('fixture.glow()')).active,'false');count++
  await scoped('start','turn-C','other','running');assert.equal((await state()).active,1)
  await scoped('end','turn-C','other','cancelled');await scoped('end','turn-C','other','cancelled');assert.equal((await state()).active,0);count++
+ assert.equal(await js("document.querySelector('.layout').dataset.ambience"),'idle')
  const moving=await state()
  await delay(240);const t2=await state();const motionAdvanced=t2.frames>moving.frames
  // Validate deterministic motion directly even if a hidden test window
