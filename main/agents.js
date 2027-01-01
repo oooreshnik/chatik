@@ -39,8 +39,20 @@ function serverArgs(env,githubMcp,subagentMcp){
  if(process.platform==='win32')args.push(...windowsDefaults(env.CODEX_HOME))
  return args
 }
-function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,images=[],effort,codexModel,githubMcp,subagentMcp,ephemeral=false}){
+function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,images=[],effort,codexModel,githubMcp,subagentMcp,ephemeral=false,executionGate29}){
  if(!bin)throw Error('Сначала проверьте Codex CLI в настройках этого профиля.')
+ // Only the main owner may supply a branded, single-use gate. Claim
+ // before spawning so a replay/invalid token cannot start even a child.
+ const pipeSession=Object.freeze({})
+ let executionGate=null
+ if(executionGate29!==undefined){
+  const proof=require('./owner-execution-proof-29')
+  const turnBinding=proof.executionTurnBinding29({cwd,env,bin,prompt,session,writable,images,effort,codexModel,githubMcp,subagentMcp,ephemeral})
+  executionGate=proof.claimExecutionGate29(executionGate29,{session:pipeSession,turnBinding,request:(pipe,method,params,signal)=>{
+   if(pipe!==pipeSession||signal.aborted||ended)throw Error('Codex owner execution proof unavailable')
+   return rpc(method,params)
+  }})
+ }
  const args=serverArgs(env,githubMcp,subagentMcp)
  const child=launch(bin,args,{cwd,env,windowsHide:true,shell:false})
  require('./resources').track(child,'Codex')
@@ -65,6 +77,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  function finish(error=''){
   if(ended)return
   ended=true
+  executionGate?.invalidate()
   for(const p of pending.values()){clearTimeout(p.timeout);p.reject(Error('Запрос завершён'))}
   pending.clear()
   for(const id of asks.keys())emit({kind:'cancel',id})
@@ -99,6 +112,11 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
    return
   }
   const p=m.params||{},item=p.item||{},method=m.method
+  // Identity changes or unexpected pre-turn server requests revoke the
+  // owner gate. A consumed gate never interrupts an already started turn.
+  if(executionGate&&(['account/updated','account/login/completed'].includes(method)||m.id!=null||method==='account/rateLimits/updated'&&providerQuota.codexSnapshot(p)?.blocked===true)&&executionGate.invalidate()){
+   finish('Codex owner execution proof changed; no prompt sent');return
+  }
   if(m.id!=null){
    const cmd=method==='item/commandExecution/requestApproval',file=method==='item/fileChange/requestApproval'
    if(!cmd&&!file){send({id:m.id,error:{code:-32601,message:'Unsupported request'}});return}
@@ -158,11 +176,13 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  async function start(){
   await rpc('initialize',{clientInfo:{name:'nestdesk',title:'Чатик',version:'1.8.8'}})
   send({method:'initialized',params:{}})
+  if(executionGate){await executionGate.beforeThread();executionGate.allowThread()}
   const options={cwd,...(typeof codexModel==='string'&&/^[a-zA-Z0-9._-]{1,120}$/.test(codexModel)?{model:codexModel}:{}),sandbox:writable?'workspace-write':'read-only',approvalPolicy:writable?'on-request':'never'}
   const result=session?await rpc('thread/resume',{...options,threadId:session}):await rpc('thread/start',ephemeral?{...options,ephemeral:true}:options)
   confirmThread(result,options,session)
   threadId=result.thread.id
   emit({kind:'session',value:threadId})
+  if(executionGate){await executionGate.beforeTurn(threadId);executionGate.allowTurn(threadId)}
   const resultTurn=await rpc('turn/start',{threadId,...(efforts.includes(effort)?{effort}:{}),input:[...input(prompt),...images.map(path=>({type:'localImage',path}))]})
   if(turnId&&turnId!==resultTurn.turn.id)throw Error('Turn mismatch')
   turnId=resultTurn.turn.id

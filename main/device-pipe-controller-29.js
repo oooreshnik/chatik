@@ -1,0 +1,101 @@
+'use strict'
+// Trusted main-only consumer of the private, pinned Chatik Bridge child.
+// No spawn, network, automatic installation, provider calls or renderer input.
+// A release-specific owner must supply the live authorized scope and write
+// commands through its verified inherited pipe. PCM is forwarded only on a
+// complete authenticated PTT release, never on a disconnect or source switch.
+const {createM5DictationWindow,FRAME_BYTES}=require('./m5-pcm-ingress')
+const MAX_CHUNK=65536,MAX_JSON=1024,MAX_LINE=4096
+const ID=/^[A-Za-z0-9._:-]{1,256}$/
+const FIELDS=['profileId','projectId','chatId','deviceSession','consumerSession','routeEpoch']
+const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
+const scopeOk=v=>exact(v,FIELDS)&&FIELDS.every(k=>typeof v[k]==='string'&&ID.test(v[k]))
+const eq=(a,b)=>scopeOk(a)&&scopeOk(b)&&FIELDS.every(k=>a[k]===b[k])
+const TASK_RESULTS=new Set(['unavailable','busy','accepted','unconfirmed','full','conflict','invalid'])
+const QUOTA_RESULTS=new Set(['committed','failed','unconfirmed'])
+function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onStatus=()=>{},onClosed=()=>{},now=Date.now,maxFrames}={}){
+ if(!scopeOk(scope)||![currentScope,authorized,writeLine,onPCM,onStatus,onClosed,now].every(x=>typeof x==='function'))throw Error('Invalid device pipe owner')
+ const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}
+ let closed=false,listening=false,buf=Buffer.alloc(0),window=null,lastTask=0,lastQuota=-1
+ function permitted(){try{return !closed&&eq(currentScope(),bound)&&authorized(bound)===true}catch{return false}}
+ function abort(){window?.abort();window=null}
+ function stop(reason='closed'){if(closed)return;closed=true;abort();buf.fill(0);buf=Buffer.alloc(0);pending.task=null;pending.quota=null;try{onClosed(reason)}catch{}}
+ function fail(reason){stop(reason);return false}
+ function status(obj){
+  if(!obj||typeof obj.kind!=='string')return false
+  if(obj.kind==='listening'){
+   if(!exact(obj,['kind'])||listening)return false
+   listening=true
+  }else if(obj.kind==='channel'){
+   if(!listening||!exact(obj,['kind','role','state'])||!Object.hasOwn(channels,obj.role)||!['connected','disconnected'].includes(obj.state))return false
+   channels[obj.role]=obj.state==='connected'
+   if(obj.role==='voice'&&!channels.voice)abort()
+   if(obj.role==='control'&&!channels.control){pending.task=null;pending.quota=null}
+  }else if(obj.kind==='task-result'){
+   if(!exact(obj,['kind','attempt_id','result'])||!Number.isSafeInteger(obj.attempt_id)||pending.task!==obj.attempt_id||!TASK_RESULTS.has(obj.result))return false
+   pending.task=null
+  }else if(obj.kind==='quota-result'){
+   if(!exact(obj,['kind','roster_revision','result'])||!Number.isSafeInteger(obj.roster_revision)||pending.quota!==obj.roster_revision||!QUOTA_RESULTS.has(obj.result))return false
+   pending.quota=null
+  }else return false
+  try{onStatus(Object.freeze({...obj}),bound);return true}catch{return false}
+ }
+ function packet(tag,data){
+  if(!permitted())return false
+  if(tag===0x4a){try{const s=new TextDecoder('utf-8',{fatal:true}).decode(data),obj=JSON.parse(s);return JSON.stringify(obj)===s&&status(obj)}catch{return false}}
+  if(!listening||!channels.voice)return false
+  if(tag===0x42){if(window)return false;window=createM5DictationWindow({authorized:permitted,...(maxFrames===undefined?{}:{maxFrames})});return true}
+  if(tag===0x41){abort();return true}
+  if(tag===0x46)return !!window&&window.push(data)
+  if(tag===0x45){
+   if(!window)return false
+   const pcm=window.finish({releaseConfirmed:true});window=null
+   if(!pcm)return true // too short, no captured audio delivery
+   if(!permitted()){new Float32Array(pcm).fill(0);return false}
+   try{const accepted=onPCM(pcm,bound);if(accepted!==true){new Float32Array(pcm).fill(0);return false}return true}catch{new Float32Array(pcm).fill(0);return false}
+  }
+  return false
+ }
+ function read(chunk){
+  if(!permitted()||!Buffer.isBuffer(chunk)||chunk.length>MAX_CHUNK)return fail('pipe-scope-or-bounds')
+  // Only retain a bounded partial frame; incoming chunks are bounded first.
+  let data=Buffer.concat([buf,chunk]);buf.fill(0);buf=Buffer.alloc(0)
+  try{
+   while(data.length>=3){
+    const tag=data[0],n=data.readUInt16BE(1)
+    if(tag===0x46?n!==FRAME_BYTES:tag===0x4a?n<1||n>MAX_JSON:![0x42,0x45,0x41].includes(tag)||n!==0)return fail('invalid-frame')
+    if(data.length<3+n)break
+    if(!packet(tag,data.subarray(3,3+n)))return fail('invalid-or-revoked-event')
+    data.fill(0,0,3+n);data=data.subarray(3+n)
+   }
+   buf=Buffer.from(data);return true
+  }finally{data.fill(0)}
+ }
+ function send(record){
+  if(!permitted()||!listening||!channels.control||!record||window)return false
+  const task=record.kind==='task',quota=record.kind==='quota'
+  if(task){
+   if(pending.task!==null||!exact(record,['kind','attempt_id','event_id','text','state'])||!Number.isSafeInteger(record.attempt_id)||record.attempt_id<=lastTask||
+    typeof record.event_id!=='string'||!/^[A-Za-z0-9._:-]{1,128}$/.test(record.event_id)||typeof record.text!=='string'||[...record.text].length>48||Buffer.byteLength(record.text)>96||!/^[\x20-\x7e\u0401\u0410-\u044f\u0451]+$/u.test(record.text)||!['R','D','E'].includes(record.state))return false
+  }else if(quota){
+   if(pending.quota!==null||!exact(record,['kind','roster_revision','confirmed_at','rows'])||!Number.isSafeInteger(record.roster_revision)||record.roster_revision<=lastQuota||!Number.isSafeInteger(record.confirmed_at)||Math.floor(now()/1000)-record.confirmed_at>5||Math.floor(now()/1000)<record.confirmed_at||!Array.isArray(record.rows)||record.rows.length>5)return false
+   const seen=new Set()
+   for(const r of record.rows){
+    if(!exact(r,['slot','observed_at','status','five_remaining','five_reset','week_remaining','week_reset'])||!Number.isInteger(r.slot)||r.slot<0||r.slot>4||seen.has(r.slot)||!['F','S','U'].includes(r.status)||!Number.isSafeInteger(r.observed_at)||r.observed_at<0)return false
+    seen.add(r.slot)
+    for(const k of ['five_remaining','week_remaining'])if(r[k]!==null&&(!Number.isInteger(r[k])||r[k]<0||r[k]>100))return false
+    for(const k of ['five_reset','week_reset'])if(r[k]!==null&&(!Number.isSafeInteger(r[k])||r[k]<1704067200||r[k]>2147483647))return false
+    if(r.status==='U'&&(r.observed_at!==0||[r.five_remaining,r.week_remaining,r.five_reset,r.week_reset].some(x=>x!==null)))return false
+    if(r.status!=='U'&&(r.observed_at<1704067200||r.observed_at>Math.min(record.confirmed_at,2147483647)))return false
+    if(r.status==='F'&&(record.confirmed_at-r.observed_at>90||r.five_remaining===null&&r.week_remaining===null))return false
+   }
+  }else return false
+  const line=JSON.stringify(record)+'\n';if(Buffer.byteLength(line)>MAX_LINE||!permitted())return false
+  if(task){lastTask=record.attempt_id;pending.task=lastTask}else{lastQuota=record.roster_revision;pending.quota=lastQuota}
+  try{if(writeLine(line)===true)return true}catch{}
+  return fail('uncertain-write')
+ }
+ function snapshot(){if(!permitted()){stop('scope-revoked');return {state:'unknown'}}return {state:listening?'listening':'starting',voice:channels.voice,control:channels.control,recording:!!window}}
+ return Object.freeze({read,send,stop,snapshot})
+}
+module.exports={createDevicePipe29}
