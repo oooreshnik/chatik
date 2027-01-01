@@ -7,7 +7,7 @@ const base='C:\\Users\\Synthetic\\AppData\\Local',profileId='primary',now=170000
 const request={moduleId:'chatik-bridge',version:'0.1.0-candidate',platform:'win32-x64'};
 const binary=Buffer.from('synthetic executable bytes'),archive=Buffer.from('synthetic package archive'),license=Buffer.from('synthetic license');
 const file=(name,b)=>({name,bytes:b.length,sha256:sha(b)});
-const modelManifest=()=>({schema:1,...request,protocol:'chatik-v10/1',entrypoint:'ChatikBridge.exe',models:[{model:'m5stickc-plus2',support:'supported',capabilities:['ptt-pcm','task-status','inbox','codex-quotas']},{model:'m5sticks3',support:'unverified',capabilities:[]}],files:[file('ChatikBridge.exe',binary),file('LICENSE.txt',license)]});
+const modelManifest=()=>({schema:1,...request,protocol:'chatik-v10/1',entrypoint:'ChatikBridge.exe',models:[{model:'m5stickc-plus2',support:'supported',capabilities:['ptt-pcm','task-status','codex-quotas']},{model:'m5sticks3',support:'unverified',capabilities:[]}],files:[file('ChatikBridge.exe',binary),file('LICENSE.txt',license)]});
 function fixture(manifest=modelManifest()){
  const manifestBytes=Buffer.from(JSON.stringify(manifest)),release={...request,protocol:'chatik-v10/1',manifestSha256:sha(manifestBytes),archiveBytes:archive.length,archiveSha256:sha(archive)};
  const input={request,localAppDataRoot:base,release,profileId,now},plan=planManagedDeviceModule(input),target=plan.target;
@@ -63,7 +63,7 @@ test('manifest/protocol/model/capabilities/flat paths pinned and allowlisted; ev
  const invalid=[
   m=>({...m,moduleId:'dot-bridge'}),m=>({...m,version:'0.2.0'}),m=>({...m,protocol:'M5MIC/1'}),m=>({...m,platform:'linux-x64'}),m=>({...m,entrypoint:'evil.exe'}),
   m=>({...m,models:[m.models[0],{...m.models[1],support:'supported'}]}),m=>({...m,models:[{...m.models[0],capabilities:['ptt-pcm','remote-exec']},m.models[1]]}),
-  m=>({...m,models:[m.models[1],m.models[0]]}),m=>({...m,models:[{...m.models[0],token:'secret'},m.models[1]]}),m=>({...m,files:[...m.files,file('..\\Dot',binary)]}),
+  m=>({...m,models:[{...m.models[0],capabilities:['ptt-pcm','task-status','inbox','codex-quotas']},m.models[1]]}),m=>({...m,models:[{...m.models[0],capabilities:['ptt-pcm','task-status']},m.models[1]]}),m=>({...m,models:[m.models[1],m.models[0]]}),m=>({...m,models:[{...m.models[0],token:'secret'},m.models[1]]}),m=>({...m,files:[...m.files,file('..\\Dot',binary)]}),
   m=>({...m,files:[...m.files,file('foo/bar.txt',binary)]}),m=>({...m,files:[...m.files,file('file.txt:ads',binary)]}),m=>({...m,files:[...m.files,file('NUL.txt',binary)]}),
   m=>({...m,files:[...m.files,file('LICENSE.TXT',binary)]}),m=>({...m,files:[...m.files,file('manifest.json',binary)]}),m=>({...m,files:[...m.files,{...m.files[0],name:'fake.dll',symlink:'C:\\Dot'}]}),
   m=>({...m,files:[{...m.files[0],bytes:2**40}]}),m=>({...m,files:[{...m.files[0],sha256:'bad'}]}),m=>({...m,files:[m.files[1]]}),m=>({...m,script:'do something'})

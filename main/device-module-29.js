@@ -13,7 +13,10 @@ const MANIFEST_FILE = 'manifest.json';
 const MAX_MANIFEST = 64 * 1024, MAX_FILE = 64 * 1024 * 1024, MAX_PACKAGE = 128 * 1024 * 1024, MAX_FILES = 64;
 const PROFILE = /^[A-Za-z0-9_-]{1,128}$/, VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[a-z][a-z0-9-]{0,19})?$/;
 const DIGEST = /^[a-f0-9]{64}$/, DOS = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$)(?:\.|$)/i;
-const CAPABILITIES = ['ptt-pcm','task-status','inbox','codex-quotas'];
+// Exactly the current candidate's tested protocol surface; inbox is not yet a
+// durable host capability. A future release schema/catalog review must explicitly
+// change this allowlist; no arbitrary subset or claim based on hardware alone.
+const CAPABILITIES = ['ptt-pcm','task-status','codex-quotas'];
 const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 const exact = (o,keys) => !!o && (Object.getPrototypeOf(o) === Object.prototype || Object.getPrototypeOf(o) === null) && Object.keys(o).length === keys.length && keys.every(k=>own(o,k));
 const size = (n,max) => Number.isSafeInteger(n) && n > 0 && n <= max;
