@@ -136,7 +136,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  const controlAvailable=()=>!!(db&&activityShare?.authorized()&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled)
  // Optional Chatik-only device owner. Dashboard transport is independent of
  // the selected Live chat; the latter is pinned at physical PTT begin.
- let deviceOwner29=null,deviceGeneration29=0,deviceQuotaOutput29=null,deviceTaskOutput29=null,deviceWake29=null,deviceStatusDirty29=false,deviceQuotaCommit29=null,deviceNoticeState29='unknown'
+ let deviceOwner29=null,deviceGeneration29=0,deviceQuotaOutput29=null,deviceTaskOutput29=null,deviceWake29=null,deviceHandoffTimer29=null,deviceProjectionTimer29=null,deviceStatusDirty29=false,deviceQuotaCommit29=null,deviceNoticeState29='unknown'
  const deviceNoticePending29=new Map()
  function deviceScope29(){
   try{
@@ -214,6 +214,31 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    send:record=>deviceOwner29?.quotaBinding()?.pipe.send(record)===true,now:Date.now})
   return true
  }
+ function clearDeviceHandoff29(){
+  if(deviceHandoffTimer29!==null){clearTimeout(deviceHandoffTimer29);deviceHandoffTimer29=null}
+ }
+ function checkDeviceHandoff29(b){
+  const p=b?.pipe.snapshot(),v=b?deviceOwner29?.status():null
+  if(!b||p?.state!=='listening'||p.control===true||p.voice===true){clearDeviceHandoff29();return}
+  // The trusted owner supports at most four seconds of channel handoff.
+  // One deadline per gap, never extended by unrelated status/task updates.
+  if(v?.voiceReady===true&&deviceHandoffTimer29===null){
+   deviceHandoffTimer29=setTimeout(()=>{deviceHandoffTimer29=null;queueDeviceTick29(true)},4100)
+   deviceHandoffTimer29.unref?.()
+  }
+ }
+ function clearDeviceProjectionTimer29(){
+  if(deviceProjectionTimer29!==null){clearTimeout(deviceProjectionTimer29);deviceProjectionTimer29=null}
+ }
+ function scheduleDeviceProjection29(b){
+  if(!b){clearDeviceProjectionTimer29();return}
+  // Local-only projections use backoff/ACK pacing; no provider RPC here.
+  // Keep them moving independently of the slower peer quota refresh tick.
+  if(deviceProjectionTimer29===null){
+   deviceProjectionTimer29=setTimeout(()=>{deviceProjectionTimer29=null;queueDeviceTick29()},1200)
+   deviceProjectionTimer29.unref?.()
+  }
+ }
  function queueDeviceTick29(statusChanged=false){
   if(statusChanged===true)deviceStatusDirty29=true
   if(!deviceOwner29&&!deviceStatusDirty29&&!deviceQuotaOutput29&&!deviceTaskOutput29)return
@@ -229,6 +254,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      // Sending into the pipe's PTT receive window is not a failed delivery.
      if(p?.control===true&&p.recording!==true){deviceQuotaOutput29?.tick();deviceTaskOutput29?.tick()}
     }
+    checkDeviceHandoff29(b);scheduleDeviceProjection29(b)
     liveAssistant.revalidateM5Input()
    }catch{}
    if(dirty)try{inform({kind:'devices:status'})}catch{}
@@ -280,14 +306,18 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   try{old?.close(reason)}catch{}
   resetDeviceOutputs29()
   if(deviceWake29!==null){clearImmediate(deviceWake29);deviceWake29=null}
+  clearDeviceHandoff29();clearDeviceProjectionTimer29()
   deviceStatusDirty29=false
   try{liveAssistant.revalidateM5Input()}catch{}
  }
  function m5InputScope(){
   try{
    if(!deviceOwner29||!deviceScope29()||!assistantAvailable()||!db||!artifactView)return null
-   const b=deviceOwner29.quotaBinding(),p=b?.pipe.snapshot(),v=artifactView,wc=win()?.webContents
-   if(!b?.authorized||p?.state!=='listening'||p.voice!==true||!wc||wc.isDestroyed()||v.renderer!==wc||v.db!==db||v.root!==db.root)return null
+   // V10 normally has only the authenticated control channel when idle.
+   // A bounded verified handoff permits conversation continuity, not audio
+   // ingress: the native pipe still requires real authenticated voice + B/E.
+   const status=deviceOwner29.status(),b=deviceOwner29.quotaBinding(),p=b?.pipe.snapshot(),v=artifactView,wc=win()?.webContents
+   if(!b?.authorized||p?.state!=='listening'||status.voiceReady!==true||!wc||wc.isDestroyed()||v.renderer!==wc||v.db!==db||v.root!==db.root)return null
    const project=db.projectRegistry?.filter(x=>x.id===v.projectId&&x.root===v.root&&x.status==='active')||[]
    const chat=db.chats?.filter(x=>x.id===v.chatId&&x.projectId===v.projectId&&x.root===v.root)||[]
    if(project.length!==1||chat.length!==1||!db.projects.includes(v.root)||!(/^([a-f0-9-]{36})$/.test(v.epoch||'')))return null
