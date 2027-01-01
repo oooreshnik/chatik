@@ -116,7 +116,7 @@ def config_line(record,ca_pem,ssid,password,epoch):
     if len(raw)==64 and not re.fullmatch(rb"[A-Fa-f0-9]{64}",raw):raise ValueError("Invalid Wi-Fi key")
     if type(epoch) is not int or not EPOCH_MIN<=epoch<=EPOCH_MAX:raise ValueError("Invalid pairing clock")
     obj={"ssid":ssid,"password":password,"host":record.host,"port":record.port,"token":record.token,"ca_pem":ca_pem,"time":epoch}
-    out=b"CONFIG_CHATIK "+json.dumps(obj,ensure_ascii=False,separators=(",",":")).encode("utf-8")+b"\n"
+    out=b"CONFIG_CHATIK "+json.dumps(obj,ensure_ascii=True,separators=(",",":")).encode("utf-8")+b"\n"
     if len(out)>LINE_LIMIT or b"\n" in out[:-1]:raise ValueError("Pairing line exceeds firmware limit")
     return out
 

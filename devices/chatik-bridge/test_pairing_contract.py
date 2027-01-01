@@ -44,7 +44,7 @@ class PairingContractTests(unittest.TestCase):
         r=record()
         line=config_line(r,PEM,"сеть","synthetic-password",NOW)
         self.assertTrue(line.startswith(b"CONFIG_CHATIK "))
-        self.assertEqual(line.count(b"\n"),1)
+        self.assertEqual(line.count(b"\n"),1);self.assertTrue(all(x<128 for x in line))
         obj=json.loads(line[len(b"CONFIG_CHATIK "):])
         self.assertEqual(set(obj),{"ssid","password","host","port","token","ca_pem","time"})
         self.assertEqual(obj["token"],r.token)

@@ -211,7 +211,7 @@ def _cleanup_stage(stage,parent):
 
 
 def provision_new_pairing(app_private_root,host,*,certificate_provider,port=DEFAULT_VOICE_PORT,
-                          owner_confirmed=False,owner_mode="",new_pairing=False,wall=None):
+                          owner_confirmed=False,owner_mode="",new_pairing=False,wall=None,still_authorized=lambda:True):
     """Create only first dedicated namespace, never overwrite a prior pairing.
     Provider must be trusted pinned local crypto implementation, receives
     exclusive private stage+synthetic/new key password and host. No renderer
@@ -219,7 +219,7 @@ def provision_new_pairing(app_private_root,host,*,certificate_provider,port=DEFA
     """
     args={} if wall is None else {"wall":wall}
     seed=new_seed(host,port=port,owner_confirmed=owner_confirmed,owner_mode=owner_mode,new_pairing=new_pairing,**args)
-    if not callable(certificate_provider):raise ValueError("Approved local certificate provider required")
+    if not callable(certificate_provider) or not callable(still_authorized) or still_authorized() is not True:raise ValueError("Approved local certificate provider required")
     parent=_root(app_private_root);target=parent/NS
     try:target.lstat()
     except FileNotFoundError:pass
@@ -241,6 +241,7 @@ def provision_new_pairing(app_private_root,host,*,certificate_provider,port=DEFA
         # Exact stage contents: no unexpected provider artifacts/links/data.
         if {p.name for p in stage.iterdir()}!={"server-cert.pem","server-key.pem",RECORD_FILE,LOCK_FILE,"inbox-v1"}:
             raise PairingStorageError("Unexpected private staging content")
+        if still_authorized() is not True:raise PermissionError("Pairing authorization revoked")
         _move(stage,target)
         moved=True
         if _dir(parent)!=parent_id or _dir(target)!=stage_id:raise PairingStorageError("Provisioned directory identity changed")

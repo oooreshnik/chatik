@@ -40,8 +40,14 @@ TOOL_VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z")
 TEST_COUNT = re.compile(rb"\bRan ([1-9][0-9]{0,4}) tests? in ")
 # Explicit allowlist; never collect arbitrary source, assets, profiles, Dot, config,
 # credentials, local caches, or this build script into the candidate runtime.
-RUNTIME_SOURCES = ("bridge_cli.py", "protocol.py", "private_tls.py", "service.py",
-                   "inbox.py", "test_protocol.py", "test_service.py", "test_inbox.py")
+ENTRY_SOURCE = "bridge_dev_runtime.py"
+RUNTIME_SOURCES = ("bridge_dev_runtime.py", "bridge_cli.py", "dev_crypto_provider.py",
+                   "protocol.py", "service.py", "private_tls.py", "inbox.py",
+                   "inbox_service_candidate.py", "protected_inbox_store.py", "control_ack_book.py",
+                   "pairing_contract.py", "pairing_native.py", "usb_pair_native.py",
+                   "test_protocol.py", "test_service.py", "test_inbox.py",
+                   "test_protected_inbox_store.py", "test_control_ack_book.py", "test_pairing_contract.py",
+                   "test_inbox_service_candidate.py", "test_usb_pair_native.py", "test_bridge_dev_runtime.py")
 
 
 class BuildBlocked(RuntimeError):
@@ -192,7 +198,7 @@ def run_command(args, *, cwd, env, timeout):
 def verified_test_count(result):
     combined = result.stdout + b"\n" + result.stderr
     matches = TEST_COUNT.findall(combined)
-    if result.returncode or len(matches) != 1 or int(matches[0]) < 31 or not re.search(rb"(?m)^OK\s*$", combined):
+    if result.returncode or len(matches) != 1 or int(matches[0]) < 76 or not re.search(rb"(?m)^OK\s*$", combined):
         raise BuildBlocked("Synthetic self-test failed or no nonzero test count")
     return int(matches[0])
 
@@ -225,7 +231,7 @@ def build_candidate(version, expected_pyinstaller_version):
     env = isolated_env(root)
     # -I drops script directory from sys.path, so add only this staged audited
     # source root to allow its local imports. No externally inherited path.
-    launcher = "import runpy,sys; p=sys.argv[1]; sys.path.insert(0,p); sys.argv=[p+'/bridge_cli.py','--self-test']; runpy.run_path(sys.argv[0],run_name='__main__')"
+    launcher = "import runpy,sys; p=sys.argv[1]; sys.path.insert(0,p); sys.argv=[p+'/bridge_dev_runtime.py','--self-test']; runpy.run_path(sys.argv[0],run_name='__main__')"
     source_test = run_command([sys.executable,"-I","-B","-c",launcher,str(stage)],cwd=stage,env=env,timeout=120)
     source_count = verified_test_count(source_test)
     version_result = run_command([sys.executable,"-B","-I","-m","PyInstaller","--version"],cwd=stage,env=env,timeout=30)
@@ -234,7 +240,7 @@ def build_candidate(version, expected_pyinstaller_version):
     dist=root/"dist"; work=root/"work"; spec=root/"spec"
     for p in (dist,work,spec):p.mkdir()
     command=[sys.executable,"-B","-I","-m","PyInstaller","--clean","--noconfirm","--onefile","--console","--noupx",
-             "--name","ChatikBridge","--distpath",str(dist),"--workpath",str(work),"--specpath",str(spec),str(stage/"bridge_cli.py")]
+             "--name","ChatikBridge","--distpath",str(dist),"--workpath",str(work),"--specpath",str(spec),str(stage/ENTRY_SOURCE)]
     result=run_command(command,cwd=stage,env=env,timeout=900)
     # Bounded build-only diagnostic retained in the unique scratch directory.
     write_new(root/"build-log.txt",(result.stdout+b"\n"+result.stderr)[-256*1024:])
