@@ -1,6 +1,6 @@
 'use strict'
 // First verified Pro entry, main-only. No proxy credentials cross the renderer boundary.
-const {randomUUID}=require('node:crypto')
+const {randomUUID,createHash,timingSafeEqual}=require('node:crypto')
 const {desiredProvider}=require('./onboarding-environment')
 const SLOT='server-assigned'
 const nameOf=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=60&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v)?v.trim():null
@@ -17,6 +17,38 @@ function prepareRecord({profileId,secondary=false,plan,stored,prior={},key,now=D
  if(same&&stored&&!previous&&prior.lastVerifiedPlan!=='light')return {version:1,profileId,status:'legacy',source:'existing-verified-license'}
  return {version:1,profileId,status:'pending',createdAt:now}
 }
+// The previous subscription is removed from saved settings on explicit re-entry.
+// Preserve only an OS-sealed comparison proof and completed onboarding metadata.
+// Matching the typed key is insufficient: the newly validated bound route must
+// match the retained profile pin. No prior key or successful session is restored.
+function reentryDigest(key,profileId,pin){
+  return createHash('sha256').update(JSON.stringify([key.trim().toUpperCase(),profileId,pin.id,pin.country])).digest('hex')
+ }
+function makeReentry(prior,profileId,seal){
+  const p=prior.proOnboarding,pin=prior.assignedRoute
+  if(prior.lastVerifiedPlan!=='pro'||typeof prior.licenseKey!=='string'||!prior.licenseKey.trim()||
+     p?.version!==1||p.profileId!==profileId||!['done','legacy'].includes(p.status)||
+     !require('./working-profiles').isId(pin?.id)||pin.id==='primary'||!country(pin.country)||!prior.routeEnc||
+     p.status==='done'&&p.route!==pin.id&&p.route!=='legacy-assigned')return null
+  let proof
+  try{proof=seal(reentryDigest(prior.licenseKey,profileId,pin))}catch{return null}
+  return typeof proof==='string'&&proof?{version:1,profileId,routeId:pin.id,country:pin.country,proof,record:p}:null
+ }
+function resumeReentry(prior,profileId,key,validated,unseal){
+  const r=prior.subscriptionReentry,pin=prior.assignedRoute
+  if(!pin||r?.version!==1||r.profileId!==profileId||r.routeId!==pin.id||r.country!==pin.country||
+     !prior.routeEnc||validated?.license?.plan!=='pro'||
+     r.record?.profileId!==profileId||r.record?.version!==1||!['done','legacy'].includes(r.record.status)||
+     r.record.status==='done'&&r.record.route!==pin.id&&r.record.route!=='legacy-assigned')return prior
+  try{
+   const assigned=route.assertAssigned(validated,profileId,pin.id)
+   if(assigned.country!==pin.country||assigned.health==='auth_required'||assigned.connection_verified===false)return prior
+   const expected=unseal(r.proof)
+   if(typeof expected!=='string'||!/^[a-f0-9]{64}$/.test(expected)||
+     !timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(reentryDigest(key,profileId,pin),'hex')))return prior
+   return {...prior,licenseKey:key,proOnboarding:r.record,lastVerifiedPlan:'pro'}
+  }catch{return prior}
+ }
 function createProOnboarding({profileId,secondary=false,regionAdvisory=false,load,save,verify,rename,getName=()=> 'Основной',getIdentity=()=>null,inspectEnvironment=()=>({version:1,providers:[]}),current=()=>false,now=Date.now,id=randomUUID}){
  let session=null,record=null,proof=null,lastResult=null,checking=false,generation=0
  const clear=()=>{generation++;session=null;record=null;proof=null;lastResult=null;checking=false}
@@ -86,4 +118,4 @@ function createProOnboarding({profileId,secondary=false,regionAdvisory=false,loa
  }
  return {bind,clear,status,required,checkRoute,invalidateProof,complete}
 }
-module.exports={prepareRecord,createProOnboarding,SLOT}
+module.exports={prepareRecord,makeReentry,resumeReentry,createProOnboarding,SLOT}

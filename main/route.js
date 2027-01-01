@@ -1,7 +1,7 @@
 'use strict'
 const http=require('node:http'),https=require('node:https'),tls=require('node:tls'),net=require('node:net')
 const {Readable}=require('node:stream')
-const unavailable=()=>Error('Прокси недоступен. Прямое подключение запрещено.')
+const unavailable=()=>Object.assign(Error('Прокси недоступен. Прямое подключение запрещено.'),{code:'ROUTE_UNAVAILABLE'})
 const proxyAuth=Symbol('CONNECT 407')
 function check(proxy){
  if(!proxy||!['http','https'].includes(proxy.type)||typeof proxy.host!=='string'||(!net.isIP(proxy.host)&&!/^[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]$/i.test(proxy.host))||!Number.isInteger(+proxy.port)||+proxy.port<1||+proxy.port>65535)throw unavailable()
@@ -99,13 +99,13 @@ function licensing({load,save,enc,dec,endpoint,request=via,direct=fetch,profileI
   let result,p
   if(saved.routeEnc){
    try{p=check(JSON.parse(dec(saved.routeEnc)))}catch{throw unavailable()}
-   result=await request(p,target,opts)
+   try{result=await request(p,target,opts)}catch(e){if(e?.code==='PROXY_AUTH_REQUIRED')throw e;throw unavailable()}
   }else{
    if(activating||saved.routeRequired)throw unavailable()
    const dest=new URL(endpoint)
    if(dest.protocol!=='https:'&&dest.hostname!=='127.0.0.1'&&dest.hostname!=='localhost')throw unavailable()
    activating=true
-   try{result=await direct(target,opts);const text=await result.text();result={text:()=>text}}finally{activating=false}
+   try{result=await direct(target,opts);const text=await result.text();result={text:()=>text}}catch{throw Object.assign(Error('Сервер подписки недоступен.'),{code:'LICENSE_NETWORK_UNAVAILABLE'})}finally{activating=false}
   }
   let body
   try{body=JSON.parse(await result.text())}catch{throw Error('Сервер лицензий не ответил')}

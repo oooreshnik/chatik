@@ -2,7 +2,13 @@ const {app,ipcMain,shell}=require('electron')
 const fs=require('fs'),path=require('path'),crypto=require('crypto')
 const {pipeline}=require('stream/promises')
 const {Transform}=require('stream')
-module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>true,onLock=()=>{},secondaryProfile=false,profileActive=()=>true,proOnboarding=null})=>{
+const route=require('./route')
+function activationFailure(e){
+  const code=e?.code
+  const messages={ROUTE_UNAVAILABLE:'Не удалось связаться с сервером подписки через закреплённый прокси. Ключ не был проверен. Профили и настройки сохранены. Повторите проверку позже; если маршрут не восстановится, обратитесь в поддержку.',PROXY_AUTH_REQUIRED:'Закреплённый прокси требует авторизации (HTTP 407). Ключ подписки не был проверен. Обратитесь в поддержку для восстановления маршрута.',LICENSE_NETWORK_UNAVAILABLE:'Сервер подписки недоступен. Ключ не был проверен. Повторите позже.'}
+  return Object.hasOwn(messages,code)?{ok:false,code,retryable:true,message:messages[code]}:null
+}
+module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>true,onLock=()=>{},secondaryProfile=false,profileActive=()=>true,proOnboarding=null,sealReentry=()=>null,unsealReentry=()=>null})=>{
   let license,local=false,localTest=false,token='',generation=0,loginAttempt=0,expirationTimer
   const proModule=proOnboarding?require('./pro-onboarding'):null
   const onboarding=proModule?.createProOnboarding({...proOnboarding,secondary:secondaryProfile,load:loadSettings,save:saveSettings,current:s=>license===s&&!locked()})
@@ -40,6 +46,9 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
   }
   handle('setup:reset',e=>{
     const s=loadSettings()
+    const reentry=proModule?.makeReentry(s,proOnboarding.profileId,sealReentry)
+    if(reentry)s.subscriptionReentry=reentry
+    else if(s.licenseKey)delete s.subscriptionReentry
     delete s.licenseKey
     delete s.dolphinToken
     delete s.proOnboarding
@@ -56,8 +65,15 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
     const prior=loadSettings()
     const key=value==null?prior.licenseKey:value
     if(typeof key!=='string'||!key.trim()||key.length>512)return {ok:false,message:'Введите ключ подписки'}
-    const res=await validate(key.trim())
-    if(seq!==generation||!res?.ok||!(Date.now()<Date.parse(res.license?.expires_at)))return {ok:false,message:res?.message||'Проверьте подписку'}
+    let res
+    try{res=await validate(key.trim())}catch(e){if(seq!==generation)return {ok:false,message:'Проверка отменена'};const failure=activationFailure(e);if(failure)return failure;throw e}
+    if(seq!==generation)return {ok:false,message:'Проверка отменена'}
+    if(res?.ok!==true){
+      if(['NO_VERIFIED_PROXY','NO_PROXY_AVAILABLE','PRIMARY_INVALID','SECOND_UNVERIFIED','SECOND_INVALID'].includes(res?.error))return {ok:false,code:'SERVER_ROUTE_UNAVAILABLE',retryable:true,message:'Сервер подписки ответил, но не подтвердил доступный маршрут. Профили сохранены. Повторите проверку или обратитесь в поддержку.'}
+      if(res?.error==='ACCOUNT_CHANGED')return {ok:false,code:'ACCOUNT_CHANGED',message:'Подписка или закреплённый профиль не совпадают. Введите прежний ключ или обратитесь в поддержку. Привязка сохранена.'}
+      return {ok:false,message:res?.message||'Подписка не подтверждена'}
+    }
+    if(!(Date.now()<Date.parse(res.license?.expires_at)))return {ok:false,message:'Подписка не подтверждена'}
     if(secondaryProfile&&(res.license?.plan!=='pro'||!profileActive()))return {ok:false,message:'Для рабочего профиля нужна действующая подписка Чатик Pro'}
     if(secondaryProfile&&proOnboarding){
       const assigned=require('./route').assertAssigned(res,proOnboarding.profileId),country=assigned.country,flexible=assigned.region_policy==='flexible'
@@ -69,9 +85,12 @@ module.exports=({fetchJson,validate,saveSettings,loadSettings,run,authorize=()=>
       if((!actual&&!advisory)||observed?.ok!==true||(advisory&&!require('node:net').isIP(observed?.address)))return {ok:false,message:require('./proxy-connection-check').failure(observed?.reason||'region-unconfirmed',observed?.httpStatus).message+' Повторите проверку или обратитесь в поддержку.'}
       if(!advisory&&actual!==country)return {ok:false,message:'Назначен регион '+country+', проверка показала '+actual+'. Повторите проверку или обратитесь в поддержку.'}
     }
-    const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior,key:key.trim()})
+    // Only a successful server validation may recover completed local onboarding.
+    const verifiedPrior=proModule?.resumeReentry(prior,proOnboarding.profileId,key.trim(),res,unsealReentry)||prior
+    const marker=proModule?.prepareRecord({profileId:proOnboarding.profileId,secondary:secondaryProfile,plan:res.license.plan,stored:value==null,prior:verifiedPrior,key:key.trim()})
     if(res.license.plan==='light'&&(!res.light?.token||!/^[a-f0-9]{24}$/.test(res.light.account)))throw Error('Обновите сервер Light')
-    const next={...loadSettings(),...res[require('./route').pendingSettings],licenseKey:key.trim(),...(proModule?{lastVerifiedPlan:res.license.plan}:{}),...(marker===undefined?{}:{proOnboarding:marker})}
+    const next={...loadSettings(),...res[route.pendingSettings],licenseKey:key.trim(),...(proModule?{lastVerifiedPlan:res.license.plan}:{}),...(marker===undefined?{}:{proOnboarding:marker})}
+    delete next.subscriptionReentry
     saveSettings(next)
     license=res
     if(res.license.plan==='pro'){

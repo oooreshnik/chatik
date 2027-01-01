@@ -1,6 +1,6 @@
 {
   "name": "nestdesk-desktop",
-  "version": "2.8.1-preview.1",
+  "version": "2.8.2-preview.1",
   "description": "Чатик — рабочее пространство для Claude Code и Codex.",
   "main": "main/main.js",
   "author": "NestDesk",
@@ -226,11 +226,11 @@
       "renderer/mode-heroes/mode-writing-hero-preview.png"
     ],
     "directories": {
-      "output": "release-281-preview1"
+      "output": "release-282-preview1"
     },
     "win": {
       "target": "nsis",
-      "artifactName": "Chatik-Preview-2.8.1-1.${ext}",
+      "artifactName": "Chatik-Preview-2.8.2-1.${ext}",
       "signAndEditExecutable": false,
       "icon": "build/nestdesk.ico"
     },
@@ -276,9 +276,9 @@
         "to": "subagent-mcp.cjs"
       }
     ],
-    "buildVersion": "2.8.1.1",
+    "buildVersion": "2.8.2.1",
     "afterPack": "./brand.cjs",
-    "artifactName": "Chatik-Preview-2.8.1-1.${ext}",
+    "artifactName": "Chatik-Preview-2.8.2-1.${ext}",
     "npmRebuild": false,
     "asarUnpack": [
       "main/voice-worker.js"

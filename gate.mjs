@@ -5,9 +5,10 @@ export function gate(boot){
 const $=id=>document.getElementById(id),state={}
 const welcome=greeting(),splash=startup(welcome)
 const onboarding=createProOnboarding((op,args)=>window.nest.proOnboarding(op,args))
-let page=0,busy=false,useStoredToken=false
+let page=0,busy=false,useStoredToken=false,retryActivation=null
 function show(n,msg=''){
  page=n
+ retryActivation=null
  $('gate').hidden=false
  document.querySelector('.layout').hidden=true
  ;['activate','installStep','authorize'].forEach((id,i)=>$(id).hidden=n!==i)
@@ -55,7 +56,11 @@ async function verify(stored){
  if(!stored)useStoredToken=false
  $('notice').textContent='Проверяем подписку…'
  const r=await window.nest.validateLicense(stored?null:$('activation').value.trim())
- if(!r.ok){useStoredToken=false;show(0,r.message||'Проверь ключ и попробуй ещё раз.');welcome.fail();return}
+ if(!r.ok){
+  useStoredToken=false;show(0,r.message||'Проверьте ключ и попробуйте ещё раз.');welcome.fail()
+  if(r.retryable===true){retryActivation=stored?'stored':'manual';$('retryStartup').textContent='Повторить проверку подключения';$('retryStartup').hidden=false}
+  return
+ }
  if(r.plan==='pro'&&r.onboardingRequired===true){
   const status=await window.nest.proOnboarding('status')
   if(!await onboarding.run(status)){useStoredToken=false;show(0,'Подписка подтверждена. Завершите настройку профиля, чтобы войти.');$('retryStartup').hidden=false;welcome.reset();return}
@@ -104,6 +109,6 @@ async function init(){
   starting=false
  }
 }
-$('retryStartup').onclick=()=>init()
+$('retryStartup').onclick=()=>retryActivation==='manual'?task(()=>activate(false)):init()
 init()
 }

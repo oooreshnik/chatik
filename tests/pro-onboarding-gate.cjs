@@ -11,14 +11,14 @@ fs.writeFileSync(path.join(dir,'index.html'),html)
 for(const name of ['styles.css','work.css','finish.css','lab.css','chatik.css','cloud-chat.css','alarm-view.css','bird.svg'])if(fs.existsSync(path.join(root,'renderer',name)))fs.copyFileSync(path.join(root,'renderer',name),path.join(dir,name))
 fs.writeFileSync(path.join(dir,'preload.cjs'),`const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('nest',{appInfo:()=>Promise.resolve({hwid:'fixture',backendUrl:'fixture'}),getSettings:()=>ipcRenderer.invoke('fixture:settings'),validateLicense:key=>ipcRenderer.invoke('setup:license',key),proOnboarding:(op,args)=>ipcRenderer.invoke('setup:pro-onboarding',op,args),workspace:()=>ipcRenderer.invoke('setup:local'),running:()=>Promise.resolve(false),openExternal:()=>Promise.resolve()})`)
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-let settings={},name='Основной',identity=null,checks=0,routeOK=false,window
+let settings={},name='Основной',identity=null,checks=0,routeOK=false,activationFault=true,window
 const proxy={type:'http',host:'synthetic-host',port:1234,login:'private-login',password:'private-password'}
 const fixtureLicense=key=>({ok:true,license:{plan:key.includes('lite')?'light':'pro',country:'DE',expires_at:'2030-01-01',devices_used:1,devices_limit:2},profile:{country_name:'Германия',timezone:'Europe/Berlin',locale:'de_DE'},proxy,...(key.includes('lite')?{light:{token:'fixture',account:'a'.repeat(24)}}:{})})
 app.whenReady().then(async()=>{
  require('electron').session.defaultSession.webRequest.onBeforeRequest((d,cb)=>cb({cancel:!d.url.startsWith('file:')&&!d.url.startsWith('data:')}))
  window=new BrowserWindow({show:false,width:1050,height:720,webPreferences:{preload:path.join(dir,'preload.cjs'),contextIsolation:true,nodeIntegration:false}})
  ipcMain.handle('fixture:settings',()=>({hasLicenseKey:!!settings.licenseKey,hasDolphinToken:false,loginBrowser:'nest',backendUrl:'fixture'}))
- require('../main/setup')({validate:async key=>fixtureLicense(key),fetchJson:async()=>{throw Error('network prohibited')},saveSettings:s=>settings=s,loadSettings:()=>settings,run:async()=>{},authorize:e=>e.sender===window.webContents&&e.senderFrame===window.webContents.mainFrame,
+ require('../main/setup')({validate:async key=>{if(activationFault)throw Object.assign(Error('fixture offline'),{code:'LICENSE_NETWORK_UNAVAILABLE'});return fixtureLicense(key)},fetchJson:async()=>{throw Error('network prohibited')},saveSettings:s=>settings=s,loadSettings:()=>settings,run:async()=>{},authorize:e=>e.sender===window.webContents&&e.senderFrame===window.webContents.mainFrame,
   proOnboarding:{profileId:'primary',getName:()=>name,getIdentity:()=>identity,inspectEnvironment:()=>({version:1,providers:[{id:'codex',integration:'supported',checks:[{id:'codex',state:'detected'},{id:'node',state:'detected'}]},{id:'claude',integration:'protected-environment',checks:[{id:'wsl',state:'detected'}]},{id:'antigravity',integration:'planned',checks:[{id:'agy',state:'not-detected'}]}]}),rename:(n,v)=>(name=n,identity=v,true),verify:async p=>{assert.equal(p,proxy);checks++;return routeOK?{ok:true,country:'DE'}:require('../main/proxy-connection-check').failure('verification-http',429)}}})
  const js=s=>window.webContents.executeJavaScript(s)
  const until=async(s,label)=>{for(let i=0;i<100;i++){if(await js(s))return;await wait(60)}throw Error('Timeout: '+label)}
@@ -29,7 +29,12 @@ app.whenReady().then(async()=>{
  const activate=async key=>{await until("document.getElementById('startup').hidden&&!document.getElementById('gate').hidden&&!document.getElementById('gate').inert",'gate');await js(`document.getElementById('activation').value=${JSON.stringify(key)};document.getElementById('activation').dispatchEvent(new Event('input',{bubbles:true}))`);await click('#activateKey')}
  await window.loadFile(path.join(dir,'index.html'))
  await activate('fixture-pro')
+ await until("!document.getElementById('retryStartup').hidden&&!document.getElementById('retryStartup').disabled",'retry after activation transport error')
+ assert.equal(await js("document.getElementById('activation').value"),'fixture-pro')
+ assert.equal(settings.licenseKey,undefined)
+ activationFault=false;await click('#retryStartup')
  await until("document.querySelector('.pro-welcome')?.open",'first-use wizard')
+ assert.match(await js("document.getElementById('pro-welcome-title').textContent"),/текущего профиля/)
  assert.equal(settings.proOnboarding.status,'pending');assert.equal(await js("window.nest.workspace().then(()=>false,()=>true)"),true)
  await click('.pw-close');await until("!document.querySelector('.pro-welcome')",'cancel wizard')
  assert.equal(settings.proOnboarding.status,'pending');assert.notEqual(await js('window.booted===true'),true)

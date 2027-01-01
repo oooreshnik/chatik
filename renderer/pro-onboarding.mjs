@@ -32,6 +32,11 @@ export function createProOnboarding(api,{requestRecovery}={}){
    q('#pw-verify').textContent='Проверить ещё раз'
    q('.pw-confirm span').textContent='Подтверждаю создание профиля с этим именем и назначенным маршрутом.'
   }
+  if(!status.creation){
+   q('.pw-head h2').textContent='Настройка текущего профиля'
+   q('.pw-head p').textContent='Подтвердите текущий профиль. Существующие рабочие профили и история остаются на месте.'
+   q('.pw-confirm span').textContent='Подтверждаю параметры текущего профиля и назначенное сервером подключение.'
+  }
   const manual=status.manualSelection===true
   if(manual){
    q('[data-pw-step="3"] h3').textContent='Выберите прокси'
@@ -66,14 +71,14 @@ export function createProOnboarding(api,{requestRecovery}={}){
    for(const node of dialog.querySelectorAll('[data-pw-progress]')){const n=Number(node.dataset.pwProgress);node.classList.toggle('current',n===step);node.classList.toggle('done',n<step);node.setAttribute('aria-current',n===step?'step':'false')}
    if(lastStep!==step){
     lastStep=step
-    q('.pw-head p').textContent=[null,intro,'Проверьте, что уже установлено на компьютере.','Настройте подключение для этого профиля.','Проверьте параметры и подтвердите создание.'][step]
+    q('.pw-head p').textContent=[null,intro,'Проверьте, что уже установлено на компьютере.','Настройте подключение для этого профиля.',status.creation?'Проверьте параметры и подтвердите создание.':'Проверьте параметры текущего профиля.'][step]
     q('.pw-body').scrollTop=0
     const heading=step===1?name:q('[data-pw-step="'+step+'"] h3')
     if(step!==1)heading.tabIndex=-1
     if(dialog.open)heading.focus({preventScroll:true})
    }
    back.hidden=step===1;back.disabled=busy;q('.pw-close').disabled=committing;q('#pw-cancel').disabled=committing
-   next.textContent=committing?'Сохраняем…':busy?'Проверяем…':step===4?'Создать профиль':step===3&&manual?'Проверить связь':'Продолжить'
+   next.textContent=committing?'Сохраняем…':busy?'Проверяем…':step===4?(status.creation?'Создать профиль':'Подтвердить профиль'):step===3&&manual?'Проверить связь':'Продолжить'
    for(const input of routes.querySelectorAll('input'))input.disabled=busy
    retry.disabled=busy
    q('#pw-recover-existing').hidden=!(status.creation&&typeof requestRecovery==='function'&&recoveryNeeded&&step>=3)

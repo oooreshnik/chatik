@@ -250,7 +250,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 // public-IP proof. Manual strict routes, token/auth/TLS, pins and server policy
 // remain unchanged. Other builds do not enable this preview capability.
 const regionAdvisory=releaseContract.regionAdvisory(currentRelease)
-const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),proOnboarding:{
+const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),sealReentry:enc,unsealReentry:dec,proOnboarding:{
   regionAdvisory,
   profileId:workProfileId,secondary:secondaryProfile,getName:()=>workProfiles.get(workProfileId).name,getIdentity:()=>workProfiles.get(workProfileId).identity??null,inspectEnvironment:()=>require('./onboarding-environment').inspectEnvironment({base:app.getPath('userData'),root:workProfiles.root}),
   rename:(name,appearance)=>{if(secondaryProfile)throw Error('Название рабочего профиля изменяется в основном окне');const row=workProfiles.handle(appearance?'identity:update':'rename',{id:workProfileId,name,...(appearance?{identity:appearance}:{})},workProfileId,()=>!secondaryProfile);Object.assign(workProfileView,{name:row.name,identity:row.identity??null});return true},
