@@ -30,6 +30,34 @@ function legacyQuotaView(profileId,input,now=Date.now()){
  }
  return valid?{version:1,profileId,state:fresh?'unverified':'stale',checkedAt}:unknownQuota(profileId)
 }
+// Main-only verified projection from the existing owner read. Legacy events
+// are never upgraded by matching labels or numeric rows. Only allowlisted
+// fresh standard windows reach this overview; stale rows carry no numbers.
+function verifiedQuotaView(profileId,input,now=Date.now()){
+ if(!ident(profileId)||input?.version!==1||input.profileId!==profileId)return unknownQuota(profileId)
+ const checkedAt=timestamp(input.checkedAt,now)
+ if(!checkedAt)return unknownQuota(profileId)
+ const state=(value)=>({version:1,profileId,state:value,checkedAt})
+ if(input.state==='stale'||now-checkedAt>QUOTA_FRESH_MS)return state('stale')
+ if(!['available','blocked'].includes(input.state)||!['codex','legacy'].includes(input.bucket)||!Array.isArray(input.windows)||input.windows.length>2||
+    (input.state==='available'?input.permission!==true:![false,null].includes(input.permission)))return unknownQuota(profileId)
+ if(input.windows.some(w=>w?.stale===true||Number.isSafeInteger(w?.resetAt)&&w.resetAt<=now))return state('stale')
+ if(new Set(input.windows.map(w=>w?.kind)).size!==input.windows.length||input.windows.some(w=>!['primary','secondary'].includes(w?.kind)||w.stale!==false||
+    !Number.isInteger(w.usedPercent)||w.usedPercent<0||w.usedPercent>100||w.remainingPercent!==100-w.usedPercent||
+    w.durationMins!==null&&(!Number.isInteger(w.durationMins)||w.durationMins<1||w.durationMins>525600)||
+    w.resetAt!==null&&(!Number.isSafeInteger(w.resetAt)||w.resetAt<=now||w.resetAt>=4102444800000)||
+    input.state==='available'&&w.usedPercent===100))return unknownQuota(profileId)
+ const windows=[]
+ for(const durationMins of [300,10080]){
+  const rows=input.windows.filter(w=>w?.durationMins===durationMins)
+  if(rows.length!==1)continue
+  const w=rows[0]
+  if(!['primary','secondary'].includes(w.kind)||w.stale!==false||!Number.isInteger(w.usedPercent)||w.usedPercent<0||w.usedPercent>100||
+     w.remainingPercent!==100-w.usedPercent||w.resetAt!==null&&(!Number.isSafeInteger(w.resetAt)||w.resetAt<=now||w.resetAt>=4102444800000))continue
+  windows.push({kind:w.kind,durationMins,usedPercent:w.usedPercent,remainingPercent:w.remainingPercent,resetAt:w.resetAt,stale:false})
+ }
+ return windows.length?{...state(input.state),permission:input.permission,windows}:unknownQuota(profileId)
+}
 function activeView(input,now){
  if(input?.known!==true||!Array.isArray(input.rows))return {state:'unknown',count:null,rows:[]}
  const rows=[],seen=new Set();let partial=false
@@ -56,11 +84,11 @@ function peersView(local,records,now){
  return out
 }
 function unavailableOverview(now=Date.now()){return {version:1,available:false,observedAt:now,profileId:null,local:null,peers:[]}}
-function buildOrchestratorOverview({authorized=false,profileId,profileName,active,quota,peerSummaries,poolSources,now=Date.now()}={}){
+function buildOrchestratorOverview({authorized=false,profileId,profileName,active,quota,verifiedQuota,peerSummaries,poolSources,now=Date.now()}={}){
  if(authorized!==true||!ident(profileId)||!Number.isSafeInteger(now)||now<1)return unavailableOverview(now)
  let pool=null
  try{pool=snapshotTaskPool({profileId,planner:poolSources?.planner,scheduled:poolSources?.scheduled,recovery:poolSources?.recovery,goals:poolSources?.goals,workflows:poolSources?.workflows,limit:60})}catch{}
- return {version:1,available:true,observedAt:now,profileId,local:{name:label(profileName,'Текущий профиль',60),activity:activeView(active,now),quota:legacyQuotaView(profileId,quota,now),pool},peers:peersView(profileId,peerSummaries,now)}
+ return {version:1,available:true,observedAt:now,profileId,local:{name:label(profileName,'Текущий профиль',60),activity:activeView(active,now),quota:verifiedQuota?verifiedQuotaView(profileId,verifiedQuota,now):legacyQuotaView(profileId,quota,now),pool},peers:peersView(profileId,peerSummaries,now)}
 }
 // Only typed facts from the current local control gate. No peer diagnostics
 // are invented from the absence of an authorized descriptor.
@@ -81,4 +109,4 @@ function controlReadinessView({workspace=false,authorized=false,pro=false,local=
  }
  return {version:1,state,observedAt:now}
 }
-module.exports={buildOrchestratorOverview,unavailableOverview,legacyQuotaView,controlReadinessView,QUOTA_FRESH_MS,PEER_FRESH_MS}
+module.exports={buildOrchestratorOverview,unavailableOverview,legacyQuotaView,verifiedQuotaView,controlReadinessView,QUOTA_FRESH_MS,PEER_FRESH_MS}

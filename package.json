@@ -121,6 +121,7 @@
       "main/orchestrator-plan-29.js",
       "main/task-pool-view.js",
       "main/quota-observer-29.js",
+      "main/owner-quota-idle-29.js",
       "main/quota-roster-29.js",
       "main/device-module-29.js",
       "main/m5-task-projection.js",

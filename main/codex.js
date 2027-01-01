@@ -175,30 +175,77 @@ function windowsOf(snapshot){
   return [{kind,label,percent:w.usedPercent,until:Number.isFinite(w.resetsAt)?1000*w.resetsAt:0}]
  })
 }
-async function query(base,env,models,signal,timeout=24000,probe=null,root=base){
+async function query(base,env,models,signal,timeout=24000,probe=null,root=base,ownerQuota=null){
  const row=await runtime.resolve(base,env,{root,signal})
  signal.throwIfAborted()
  const child=spawn(runtime.checked(row),[...fileStore,'app-server','--listen','stdio://'],{cwd:base,env:row.env,windowsHide:true,shell:false})
+ return queryOnChild(child,models,signal,timeout,probe,ownerQuota)
+}
+// Mock fixture can exercise the exact protocol loop without spawning a CLI.
+function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
  child.stderr.resume()
  return new Promise((resolve,reject)=>{
   let ended=false,allModels=[],seenCursors=new Set(),schedulerAccount=null,remoteProof=null
+  // Only the existing idle quota-refresh owner may supply this capability.
+  // Optional proof uses this one existing child, not a second CLI or login.
+  const ownerSession=Object.freeze({}),proofPending=new Map()
+  let proofSeq=100,proofInvalid=false,proofStarted=false,legacyReadCompleted=false,legacyRaw
+  const optional=!!(!models&&!probe&&ownerQuota&&typeof ownerQuota.scope==='function'&&typeof ownerQuota.publish==='function')
+  const ownerScope=()=>{try{const s=optional&&!ended&&!proofInvalid&&!signal.aborted&&ownerQuota.scope();return s?{...s,session:ownerSession}:null}catch{return null}}
   const cancel=()=>finish()
-  const timer=setTimeout(cancel,timeout)
+  const pipeClosed=()=>legacyReadCompleted&&!signal.aborted?finish(windowsOf(legacyRaw?.rateLimits)):cancel()
+  const timer=setTimeout(pipeClosed,timeout)
   function finish(data){
    if(ended)return
    ended=true;clearTimeout(timer);signal.removeEventListener('abort',cancel)
+   for(const pending of proofPending.values())pending.reject(Error('Quota pipe closed'))
+   proofPending.clear()
    child.stdin.end();child.kill()
    if(data)resolve(data);else reject(Error('Нет ответа Codex. Проверьте вход и соединение.'))
   }
   signal.addEventListener('abort',cancel,{once:true})
-  child.stdin.on('error',cancel);child.on('error',cancel);child.on('close',cancel)
+  child.stdin.on('error',pipeClosed);child.on('error',pipeClosed);child.on('close',pipeClosed)
   const send=(method,params,id)=>child.stdin.write(JSON.stringify({method,params,id})+'\n')
+  function proofRpc(pipe,method,params,abort){
+   return new Promise((resolve,reject)=>{
+    if(ended||signal.aborted||abort?.aborted||pipe!==ownerSession||!child.stdin.writable)return reject(Error('Quota pipe unavailable'))
+    const id=++proofSeq
+    const discard=()=>{const p=proofPending.get(id);if(p){proofPending.delete(id);p.reject(Error('Quota proof cancelled'))}}
+    const settle=(fn)=>(value)=>{abort?.removeEventListener('abort',discard);fn(value)}
+    proofPending.set(id,{resolve:settle(resolve),reject:settle(reject)})
+    abort?.addEventListener('abort',discard,{once:true})
+    if(abort?.aborted)return discard()
+    try{send(method,params,id)}catch{discard()}
+   })
+  }
+  async function observeIdle(){
+   if(proofStarted)return
+   proofStarted=true
+   try{
+    const result=await require('./owner-quota-idle-29').readIdleQuota29({scope:ownerScope,session:ownerSession,request:proofRpc,
+     // The original legacy request on the same initialized child, only when
+     // the optional strict read has not sent the shared rate-limit request.
+     legacyRead:()=>proofRpc(ownerSession,'account/rateLimits/read',{},signal),
+     onLegacyRaw:raw=>{legacyRaw=raw;legacyReadCompleted=true}})
+    if(ended)return
+    if(result.view&&ownerScope())try{ownerQuota.publish(result.view)}catch{}
+    finish(windowsOf(result.raw?.rateLimits))
+   }catch{if(!ended){if(legacyReadCompleted&&!signal.aborted)finish(windowsOf(legacyRaw?.rateLimits));else cancel()}}
+  }
   createInterface({input:child.stdout}).on('line',line=>{
    if(ended)return
    let m
    try{m=JSON.parse(line)}catch{return}
+   if(optional&&m?.method&&(m.method==='account/updated'||m.method==='account/login/completed'||m.id!==undefined))proofInvalid=true
+   // Ignore late optional replies after their short deadline; an optional
+   // proof error never enters the legacy generic error handler.
+   if(optional&&Number.isInteger(m?.id)&&m.id>100){
+    const p=proofPending.get(m.id)
+    if(p){proofPending.delete(m.id);if(m.error||!Object.hasOwn(m,'result'))p.reject(Error('Quota RPC failed'));else p.resolve(m.result)}
+    return
+   }
    if(m?.error)return cancel()
-   if(m?.id===1){send('initialized',{});send(models==='schedule'?'account/read':models?'model/list':'account/rateLimits/read',models==='schedule'?{refreshToken:false}:{},2)}
+   if(m?.id===1){send('initialized',{});if(optional){if(!ownerScope())return cancel();observeIdle()}else send(models==='schedule'?'account/read':models?'model/list':'account/rateLimits/read',models==='schedule'?{refreshToken:false}:{},2)}
    if(m?.id===2){
     if(models==='schedule'){
      schedulerAccount=m.result?.account
@@ -269,6 +316,7 @@ async function capabilityProbe(base,env,{root,execute,launch,signal,isAuthorized
   return stillBound()?result:unavailable()
  }catch{return unavailable()}
 }
+const OWNER_QUOTA_29=Symbol('owner-quota-29')
 function controller({base,root=base,prepareLogin,env,inform,isAuthorized,download,execute=run,launch=spawn}){
  let active,pending,opening=false,activeKind='',activeDone=null,modelsCache=[],modelsProxy='',modelsUntil=0
  const stop=()=>active?.abort()
@@ -296,7 +344,7 @@ function controller({base,root=base,prepareLogin,env,inform,isAuthorized,downloa
    }
    if(op==='codex:limits'||op==='codex:models'||op==='codex:schedule-snapshot'){
     if(op==='codex:models'){modelsCache=[];modelsProxy='';modelsUntil=0}
-    const e=env(),rows=await query(base,e,op==='codex:schedule-snapshot'?'schedule':op==='codex:models',signal,a?.taskMeter===true&&['codex:limits','codex:schedule-snapshot'].includes(op)?6000:24000,null,root)
+    const e=env(),rows=await query(base,e,op==='codex:schedule-snapshot'?'schedule':op==='codex:models',signal,a?.taskMeter===true&&['codex:limits','codex:schedule-snapshot'].includes(op)?6000:24000,null,root,op==='codex:limits'?a?.[OWNER_QUOTA_29]:null)
     if(op==='codex:models'){modelsCache=rows;modelsProxy=e.HTTPS_PROXY;modelsUntil=Date.now()+600000}
     return rows
    }
@@ -350,6 +398,6 @@ function controller({base,root=base,prepareLogin,env,inform,isAuthorized,downloa
   if(!row||effort&&!row.efforts.includes(effort))throw Error('Выберите доступную модель и уровень рассуждения')
   return {model,effort}
  }
- return {handle,stop,cancelLimits,selection,stale:()=>modelsProxy!==env().HTTPS_PROXY||Date.now()>modelsUntil,busy:()=>!!active}
+ return {handle,readOwnerQuota:capability=>handle('codex:limits',{taskMeter:true,[OWNER_QUOTA_29]:capability}),stop,cancelLimits,selection,stale:()=>modelsProxy!==env().HTTPS_PROXY||Date.now()>modelsUntil,busy:()=>!!active}
 }
-module.exports={windowsOf,install,login,status,environment,binary,controller}
+module.exports={windowsOf,install,login,status,environment,binary,controller,queryOnChild}

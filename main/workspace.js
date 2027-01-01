@@ -623,17 +623,32 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  voiceContextRefresh=()=>{if(voiceContextTimer||!liveAssistant.currentScope()&&!lightSession())return;voiceContextTimer=setTimeout(()=>{voiceContextTimer=null;try{if(lightSession())liteVoice.updateContext();else liveAssistant.updateContext()}catch{}},120);voiceContextTimer.unref?.()}
  const stopAssistant=()=>{voiceAuto.revoke('ended');liveAssistant.stop();liveCapturing=false;liveArmedUntil=0;orchestrator.clear();voiceDispatcher.clear();inform({kind:'assistant:clear-proposals'})}
  const codexCtl=cli.controller({base:userDir,root:cliRoot,prepareLogin,env,inform,isAuthorized,download:(url,opts)=>require("./route").via(proxy(),url,opts)})
- let quotaEpoch=0,overviewQuotaCache=null
+ let quotaEpoch=0,overviewQuotaCache=null,verifiedOverviewQuotaCache=null
  const quotaScope=()=>{try{return db&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled?{db,route:env().HTTPS_PROXY,epoch:quotaEpoch}:null}catch{return null}}
+ // Main-only scope stamp: metadata checks, no credential contents and no
+ // provider call from the overview. Attributable local readings are separate
+ // from the existing legacy quota widget and never authorize dispatch.
+ const ownerQuotaStamp=expected=>{
+  try{
+   const v=quotaScope()
+   if(!controlAvailable()||!v||!expected||v.db!==expected.db||v.route!==expected.route||v.epoch!==expected.epoch||
+      job||background.size||lab.busy()||terminals.size||chatWork.count()||subagentHarness.count())return null
+   return digestRecovery(JSON.stringify([workProfile.id,v.epoch,childAccountStamp(),windAuthStamp()]))
+  }catch{return null}
+ }
  const quotaRefresh=require('./quota-refresh').createQuotaRefresh({scope:quotaScope,
   query:async expected=>{
    const same=()=>{const v=quotaScope();return !!v&&v.db===expected.db&&v.route===expected.route&&v.epoch===expected.epoch}
    if(!same())throw Error('Область лимитов изменилась.')
    const activeCodex=()=>chatWork.items().filter(r=>r.provider==='codex'&&!r.ended)
    const working=activeCodex()
+   // A refresh attempt cannot leave a previous proof looking current if the
+   // route check or busy gate fails before a new pipe is even established.
+   if(verifiedOverviewQuotaCache)verifiedOverviewQuotaCache={...verifiedOverviewQuotaCache,view:{...verifiedOverviewQuotaCache.view,state:'stale',permission:null,windows:[]}}
    // During a turn read from the same existing app-server. No second CLI,
    // model turn or sign-in while an agent is working.
    if(working.length){
+    verifiedOverviewQuotaCache=null
     const target=working.find(r=>r.started&&typeof r.control?.readQuota==='function')
     if(!target)throw Error('Агент ещё подключается; лимиты обновятся позже.')
     const rows=await target.control.readQuota()
@@ -643,20 +658,33 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(job||background.size||lab.busy()||terminals.size||codexCtl.busy())throw Error('Лимиты временно недоступны.')
    await verifyRoute()
    if(!same()||job||background.size||lab.busy()||terminals.size||codexCtl.busy()||activeCodex().length)throw Error('Область лимитов изменилась.')
-   return codexCtl.handle('codex:limits',{taskMeter:true})
+   const stamp=ownerQuotaStamp(expected)
+   if(!stamp){verifiedOverviewQuotaCache=null;return codexCtl.handle('codex:limits',{taskMeter:true})}
+   const previous=verifiedOverviewQuotaCache
+   verifiedOverviewQuotaCache=previous?.stamp===stamp?{stamp,view:{...previous.view,state:'stale',permission:null,windows:[]}}:null
+   // Only this already-authorized idle refresh, never an overview IPC, can
+   // opt into the additional same-pipe read sandwich. Existing legacy rows
+   // still leave through quotaRefresh and its original event.
+   return codexCtl.readOwnerQuota({
+    scope:()=>same()&&ownerQuotaStamp(expected)===stamp?{profileId:workProfile.id,epoch:stamp,authorized:true,online:true,routeVerified:true}:null,
+    publish:view=>{if(same()&&ownerQuotaStamp(expected)===stamp&&view.profileId===workProfile.id)verifiedOverviewQuotaCache={stamp,view:structuredClone(view)}}
+   })
   },emit:value=>{const scope=quotaScope();overviewQuotaCache=scope?{scope,reading:structuredClone(value)}:null;inform({kind:'codex:quota-snapshot',...value})}})
- const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;quotaRefresh.clear()}
+ const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;verifiedOverviewQuotaCache=null;quotaRefresh.clear()}
  // A read-only view over existing main observations, not a second dispatcher.
  function orchestratorOverview(peerSummaries){
   const now=Date.now();if(!controlAvailable())return overviewModule.unavailableOverview(now)
   const scope=quotaScope(),cache=overviewQuotaCache,reading=scope&&cache?.scope.db===scope.db&&cache.scope.epoch===scope.epoch&&cache.scope.route===scope.route?cache.reading:null
-  return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,peerSummaries,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
+  const verified=verifiedOverviewQuotaCache,stamp=ownerQuotaStamp(scope)
+  if(verified&&(!stamp||verified.stamp!==stamp))verifiedOverviewQuotaCache=null
+  return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,verifiedQuota:stamp&&verified?.stamp===stamp?verified.view:null,peerSummaries,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
  }
 
  const codexHandle=codexCtl.handle.bind(codexCtl)
  let scheduleBinding=null,scheduleBindingEpoch=0
  const clearScheduleBinding=()=>{scheduleBinding=null;scheduleBindingEpoch++}
  codexCtl.handle=async(op,a)=>{
+  if(['codex:limits','codex:models','codex:schedule-snapshot','codex:recovery-probe','codex:capabilities','codex:login','codex:logout','codex:install'].includes(op))verifiedOverviewQuotaCache=null
   if(['codex:login','codex:logout','codex:install'].includes(op))clearScheduleBinding()
   const scopeDB=op==='codex:schedule-snapshot'?db:null,route=op==='codex:schedule-snapshot'?env().HTTPS_PROXY:null,epoch=scheduleBindingEpoch
   const cliEpoch=controlProofEpoch,observingCli=op==='codex:status'&&controlAvailable()&&!['checking-route','checking-account'].includes(controlProofStage?.state)
@@ -2110,6 +2138,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
       reservation?.check()
       if(!isAuthorized()||db!==sendDB||(!reservation&&!contextValid())||brokerRef&&commandReceiver?.identity()!==brokerRef.identity)throw Error('Контекст запуска изменился.')
       if(windRef&&!windRef.guard())throw Error('Контекст Windsurf изменился.')
+      if(codex)verifiedOverviewQuotaCache=null
       activity=chatWork.begin({profileId:workProfile.id,projectId:chat.projectId,executionRoot:cwd,chatId:chat.id,turnId,root:folder,write:!codex||writable,provider:agent.provider,label:agent.name||label,control,branch:parallel})
      if(!parallel&&!job)job=control
      reservation?.release();reservation=null
