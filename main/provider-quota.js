@@ -181,4 +181,97 @@ function recheckLight(m,usage,now=Date.now()){
  const resetAt=blocked?resetTimestamp(usage.resets_at??usage.resetAt):null
  return {status:blocked?'blocked':usage.enabled===true&&daily&&monthly&&m.kind==='usage'?'available':'unknown',checkedAt:now,resetAt,sameAccount:true}
 }
-module.exports={resetTimestamp,rateRows,codexSnapshot,selectReset,classifyCodexFailure,claudeRate,classifyClaudeFailure,classifyLightFailure,enrichFromVerified,validMeta,rememberProof,recoveryEvidence,recheckCodex,recheckLight,clean}
+
+// 2.9 read-only account observation. Deliberately separate from the legacy
+// scheduler/recovery contracts above. The owner must use a confirmed same
+// profile/route/session pipe: account/read -> account/rateLimits/read ->
+// account/read, then recheck its local scope. No model request or login here.
+const OBSERVATION_VERSION=1,OBSERVATION_FRESH_MS=120000,OBSERVATION_CLOCK_SKEW_MS=5000
+const observationProfile=v=>v==='primary'||typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v)
+const observationEpoch=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)
+const providerId=v=>typeof v==='string'&&v.length>0&&v.length<=256&&!/[\x00-\x20\x7f]/.test(v)
+const observationTime=v=>Number.isSafeInteger(v)&&v>=946684800000&&v<4102444800000
+const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
+function observedAccount(read){
+ if(!object(read)||read.account?.type!=='chatgpt'||!providerId(read.userId))return null
+ const a=read.account
+ // The stable user ID is required for confirmation. A display-name or email
+ // alone cannot establish that two observations belong to the same account.
+ const workspace=a.workspaceName??null,email=a.email??null
+ if(workspace!==null&&(typeof workspace!=='string'||workspace.length>500)||email!==null&&(typeof email!=='string'||email.length>500))return null
+ return {userId:read.userId,workspace,email}
+}
+function observationWindow(w,kind){
+ if(!object(w)||!Number.isInteger(w.usedPercent)||w.usedPercent<0||w.usedPercent>100)return null
+ const durationMins=Number.isInteger(w.windowDurationMins)&&w.windowDurationMins>0&&w.windowDurationMins<=525600?w.windowDurationMins:null
+ // Pinned app-server returns epoch seconds, not a local clock or duration.
+ const resetAt=Number.isSafeInteger(w.resetsAt)&&w.resetsAt<1e12?resetTimestamp(w.resetsAt):null
+ return {kind,durationMins,usedPercent:w.usedPercent,resetAt}
+}
+function normalizeCodexQuotaRead(response,{profileId,epoch,scopeConfirmed=false,before,after,checkedAt=Date.now()}={}){
+ if(!object(response)||!object(response.rateLimits)||!observationProfile(profileId)||!observationEpoch(epoch)||!observationTime(checkedAt))return null
+ // Prefer the named, ordinary Codex bucket. Other metered buckets are not
+ // interchangeable and may reflect different models or providers. Never
+ // silently fall back to the default bucket when a real map omits Codex.
+ let bucket=null,bucketId=null
+ if(response.rateLimitsByLimitId!==undefined&&response.rateLimitsByLimitId!==null){
+  const map=response.rateLimitsByLimitId
+  if(object(map)&&Object.hasOwn(map,'codex')&&object(map.codex)&&(map.codex.limitId==null||map.codex.limitId==='codex')){bucket=map.codex;bucketId='codex'}
+ }else if(response.rateLimits.limitId==null||response.rateLimits.limitId==='codex'){
+  bucket=response.rateLimits;bucketId=bucket.limitId==='codex'?'codex':'legacy'
+ }
+ const rows=bucket?['primary','secondary'].map(kind=>observationWindow(bucket[kind],kind)).filter(Boolean):[]
+ const windowsValid=!!bucket&&['primary','secondary'].every(kind=>bucket[kind]==null||!!observationWindow(bucket[kind],kind))
+ const permission=typeof response.ordinaryUsageAllowed==='boolean'?response.ordinaryUsageAllowed:null
+ const a=observedAccount(before),b=observedAccount(after)
+ const identity=scopeConfirmed===true&&a&&b&&a.userId===b.userId&&a.workspace===b.workspace&&a.email===b.email&&providerId(response.accountId)
+  ?crypto.createHash('sha256').update('chatik-codex-observation-v1\0'+JSON.stringify([profileId,a.userId,response.accountId,a.workspace,a.email])).digest('hex'):null
+ const blockedEvidence=codexReached.has(bucket?.rateLimitReachedType)||bucket?.spendControlReached===true||rows.some(w=>w.usedPercent===100)
+ return {version:OBSERVATION_VERSION,source:'account-read',profileId,epoch,identity,checkedAt,permission,bucketId,rows,windowsValid,blockedEvidence}
+}
+function validObservation(o){
+ return object(o)&&o.version===OBSERVATION_VERSION&&o.source==='account-read'&&observationProfile(o.profileId)&&observationEpoch(o.epoch)&&
+  (o.identity===null||typeof o.identity==='string'&&/^[a-f0-9]{64}$/.test(o.identity))&&observationTime(o.checkedAt)&&[true,false,null].includes(o.permission)&&[null,'codex','legacy'].includes(o.bucketId)&&typeof o.blockedEvidence==='boolean'&&typeof o.windowsValid==='boolean'&&
+  Array.isArray(o.rows)&&o.rows.length<=2&&new Set(o.rows.map(r=>r?.kind)).size===o.rows.length&&o.rows.every(r=>object(r)&&['primary','secondary'].includes(r.kind)&&
+   (r.durationMins===null||Number.isInteger(r.durationMins)&&r.durationMins>0&&r.durationMins<=525600)&&Number.isInteger(r.usedPercent)&&r.usedPercent>=0&&r.usedPercent<=100&&
+   (r.resetAt===null||observationTime(r.resetAt)))&&(o.bucketId!==null||o.rows.length===0)
+}
+function quotaObservationView(o,now=Date.now()){
+ if(!validObservation(o)||!observationTime(now))return {version:OBSERVATION_VERSION,state:'unknown',checkedAt:null,permission:null,windows:[]}
+ if(!o.identity)return {version:OBSERVATION_VERSION,profileId:o.profileId,state:'unverified',checkedAt:o.checkedAt,permission:null,bucket:null,windows:[]}
+ const stale=now-o.checkedAt>OBSERVATION_FRESH_MS||o.checkedAt-now>OBSERVATION_CLOCK_SKEW_MS
+ const windows=o.rows.map(r=>({kind:r.kind,durationMins:r.durationMins,usedPercent:r.usedPercent,remainingPercent:100-r.usedPercent,resetAt:r.resetAt,
+  stale:stale||r.resetAt!==null&&r.resetAt<=now}))
+ // A past reset never changes the reported percentage. Only a fresh read
+ // does. No account IDs, identity digest, route, epoch or credentials leave
+ // the owner process in this projection.
+ const expired=windows.some(r=>r.stale)
+ let state='unknown'
+ if(stale||expired)state='stale'
+ else if(o.permission===false)state='blocked'
+ else if(o.permission===true&&(!o.windowsValid||o.blockedEvidence))state='unknown'
+ else if(o.permission===true&&windows.length)state='available'
+ else if(o.permission===null&&o.blockedEvidence)state='blocked'
+ return {version:OBSERVATION_VERSION,profileId:o.profileId,state,checkedAt:o.checkedAt,permission:state==='stale'?null:o.permission,bucket:o.bucketId,windows}
+}
+function verifiedQuotaRestoration(previous,current,now=Date.now()){
+ if(!validObservation(previous)||!validObservation(current)||!previous.identity||previous.identity!==current.identity||
+  previous.profileId!==current.profileId||previous.epoch!==current.epoch||previous.bucketId===null||previous.bucketId!==current.bucketId||
+  !previous.windowsValid||previous.permission!==false||current.permission!==true||current.checkedAt<=previous.checkedAt||quotaObservationView(current,now).state!=='available')return null
+ const same=(a,b)=>a.kind===b.kind&&a.durationMins!==null&&a.durationMins===b.durationMins
+ const exhausted=previous.rows.filter(r=>r.usedPercent===100)
+ // Missing/renamed/unknown windows or a credit/spend stop are not proof of
+ // a rolling-window reset. Require the previous full set and each exhausted
+ // window's later boundary, not just lower usage or passage of local time.
+ if(!exhausted.length||previous.rows.some(old=>!current.rows.some(r=>same(old,r))))return null
+ if(exhausted.some(old=>old.resetAt===null||old.resetAt<=previous.checkedAt||old.resetAt>current.checkedAt||
+  !current.rows.some(r=>same(old,r)&&r.usedPercent<100&&r.resetAt!==null&&r.resetAt>old.resetAt&&r.resetAt>now)))return null
+ const signature=exhausted.map(r=>[r.kind,r.durationMins,r.resetAt]).sort((a,b)=>a[0].localeCompare(b[0]))
+ // Stable candidate for the existing persistent owner-side notification
+ // journal/outbox. Retried reads of the same exhausted cycle deduplicate.
+ // This helper has no side effects and never authorizes or schedules work.
+ const eventId=crypto.createHash('sha256').update('chatik-codex-restored-v1\0'+JSON.stringify([current.profileId,current.identity,current.bucketId,signature])).digest('hex')
+ return {eventId,profileId:current.profileId,type:'quota-restored',at:current.checkedAt}
+}
+
+module.exports={resetTimestamp,rateRows,codexSnapshot,selectReset,classifyCodexFailure,claudeRate,classifyClaudeFailure,classifyLightFailure,enrichFromVerified,validMeta,rememberProof,recoveryEvidence,recheckCodex,recheckLight,clean,normalizeCodexQuotaRead,quotaObservationView,verifiedQuotaRestoration}
