@@ -1,6 +1,6 @@
 {
   "name": "nestdesk-desktop",
-  "version": "2.8.2-preview.1",
+  "version": "2.9.0-preview.1",
   "description": "Чатик — рабочее пространство для Claude Code и Codex.",
   "main": "main/main.js",
   "author": "NestDesk",
@@ -120,11 +120,15 @@
       "main/orchestrator-overview.js",
       "main/orchestrator-plan-29.js",
       "main/orchestrator-plan-controller-29.js",
+      "main/orchestrator-planner-preview-29.js",
       "main/task-pool-view.js",
       "main/quota-observer-29.js",
+      "main/quota-peer-share-29.js",
+      "main/quota-peer-settings-29.js",
       "main/owner-quota-idle-29.js",
       "main/quota-roster-29.js",
       "main/device-module-29.js",
+      "main/device-module-install-29.js",
       "main/m5-task-projection.js",
       "main/m5-pcm-ingress.js",
       "main/task-meter.js",
@@ -236,11 +240,11 @@
       "renderer/mode-heroes/mode-writing-hero-preview.png"
     ],
     "directories": {
-      "output": "release-282-preview1"
+      "output": "release-290-preview1"
     },
     "win": {
       "target": "nsis",
-      "artifactName": "Chatik-Preview-2.8.2-1.${ext}",
+      "artifactName": "Chatik-Preview-2.9.0-1.${ext}",
       "signAndEditExecutable": false,
       "icon": "build/nestdesk.ico"
     },
@@ -286,9 +290,9 @@
         "to": "subagent-mcp.cjs"
       }
     ],
-    "buildVersion": "2.8.2.1",
+    "buildVersion": "2.9.0.1",
     "afterPack": "./brand.cjs",
-    "artifactName": "Chatik-Preview-2.8.2-1.${ext}",
+    "artifactName": "Chatik-Preview-2.9.0-1.${ext}",
     "npmRebuild": false,
     "asarUnpack": [
       "main/voice-worker.js"

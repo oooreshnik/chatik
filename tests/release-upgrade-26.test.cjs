@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto')
 const release=require('../main/release-contract'),profiles=require('../main/working-profiles')
 const route=require('../main/route'),runtime=require('../main/codex-runtime'),{createProfileOnboarding}=require('../main/new-profile-onboarding'),{SLOT}=require('../main/pro-onboarding')
-const version='2.8.2-preview.1',old='2.8.1-preview.1',entitled=()=>true
+const version='2.9.0-preview.1',old='2.8.2-preview.1',entitled=()=>true
 const uuid=()=>crypto.randomUUID()
 const encrypt=x=>'fixture-sealed:'+Buffer.from(x).toString('base64')
 const decrypt=x=>Buffer.from(x.slice('fixture-sealed:'.length),'base64').toString('utf8')
@@ -36,14 +36,14 @@ function boundFixture(home,alive=()=>false){
  }
  return {registry,rows,files,settingsFile,record,firstPin,secondPin}
 }
-test('2.8.2 package identity remains the 2.5 AppData / installer lineage; preview advisory is exact',()=>{
+test('2.9.0 package identity remains the 2.5 AppData / installer lineage; preview advisory is exact',()=>{
  const pkg=require('../package.json'),config=require('../config.json')
  assert.equal(release.verifyBuildIdentity(pkg,config),true)
  assert.equal(pkg.build.appId,'com.nestdesk.desktop.preview25')
  assert.equal(pkg.build.productName,'Чатик Preview 2.5')
  assert.equal(pkg.version,version);assert.equal(config.displayVersion,version)
- for(const v of [version,'2.8.0-preview.1','2.7.0-preview.3','2.7.0-preview.2','2.7.0-preview.1','2.6.0-preview.1','2.5.0-preview.2'])assert.equal(release.regionAdvisory(v),true)
- for(const v of [old,'2.8.2','2.8.2-preview.2','2.8.1','2.5.0-preview.1','2.6.0','2.6.0-preview.2','2.7.0','2.7.0-preview.4','2.8.0','2.8.0-preview.2','2.8.0-preview.01','2.8.0-preview.1x',null])assert.equal(release.regionAdvisory(v),false)
+ for(const v of [version,old,'2.8.0-preview.1','2.7.0-preview.3','2.7.0-preview.2','2.7.0-preview.1','2.6.0-preview.1','2.5.0-preview.2'])assert.equal(release.regionAdvisory(v),true)
+ for(const v of ['2.8.1-preview.1','2.9.0','2.9.0-preview.2','2.8.2','2.8.2-preview.2','2.8.1','2.5.0-preview.1','2.6.0','2.6.0-preview.2','2.7.0','2.7.0-preview.4','2.8.0','2.8.0-preview.2','2.8.0-preview.01','2.8.0-preview.1x',null])assert.equal(release.regionAdvisory(v),false)
  for(const change of [{appId:'com.nestdesk.desktop.preview28'},{productName:'Чатик Preview 2.8'},{buildVersion:'2.7.0.3'},{artifactName:'other.exe'}]){
   assert.throws(()=>release.verifyBuildIdentity({...pkg,build:{...pkg.build,...change}},config),/Release identity/)
  }
