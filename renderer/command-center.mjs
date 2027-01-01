@@ -1,4 +1,5 @@
 import {mountDispatcher} from './command-dispatcher.mjs'
+import {renderOrchestratorOverview} from './orchestrator-overview.mjs'
 import {mascotMark,normalizeIdentity} from './profile-identity.mjs'
 export function commandProfileMark(profile){
  try{
@@ -29,6 +30,7 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
   openChat:async ref=>{if(await openChat(ref)&&dialog.open)dialog.close()},
   openResult:openResult&& (async ref=>{if(await openResult(ref)&&dialog.open)dialog.close()}),
   createProfile,openTask:openTask&&(async ref=>{if(await openTask(ref)&&dialog.open)dialog.close()}),openVoice:openVoice&& (()=>{if(dialog.open)dialog.close();return openVoice()}),voiceAvailable,onVoiceResolved,scheduleContext})
+ const overviewHost=e('div','co-host')
  const notificationHost=e('div','nc-host')
  const notifications=notificationButton?mountNotificationCenter({host:notificationHost,localButton:notificationButton,globalButton:button,localBadge:notificationBadge,globalBadge:commandBadge,compactPreview:true,call,profiles,profileId,allowed,notify,openChat:async ref=>{if(await openChat(ref)&&dialog.open)dialog.close()},openProfile:openProfile&& (async id=>{if(await openProfile(id)!==false&&dialog.open)dialog.close()})}):null
  const statsTitle=e('h3','ccd-legacy-heading','Наблюдаемая статистика')
@@ -42,15 +44,18 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
  }
  const dispatchJump=jump('Задачи',dispatchHost,true)
  const queueJump=jump('Очередь',dispatchHost.querySelector('.ccd-queue'))
+ const overviewJump=jump('Пул задач',overviewHost)
  if(notifications)jump('Уведомления',notificationHost)
  jump('Статистика',statsTitle)
- dialog.append(head,dispatchHost,notificationHost,statsTitle,controls,share,shareNote,cards,chart,list,note);document.body.append(dialog)
+ dialog.append(head,dispatchHost,overviewHost,notificationHost,statsTitle,controls,share,shareNote,cards,chart,list,note);document.body.append(dialog)
  let snapshot=null,seq=0,timer=null,loading=false
  function updateOptions(s,options,fallback=''){const old=s.value,unchanged=s.options.length===options.length&&options.every(([v,t],i)=>s.options[i].value===v&&s.options[i].textContent===t);if(unchanged)return
   s.replaceChildren(...options.map(([v,t])=>{const o=e('option','',t);o.value=v;return o}));s.value=options.some(x=>x[0]===old)?old:fallback}
  function choices(s,values){updateOptions(s,[['','Все'],...values])}
  function draw(){
   if(!snapshot)return;const now=snapshot.now,from=now-Number(period.value)
+  overviewJump.hidden=overviewHost.hidden=!canDispatch()||!allowed()
+  if(overviewHost.hidden)overviewHost.replaceChildren();else renderOrchestratorOverview(overviewHost,snapshot.overview)
   const profileOptions=[['local','Текущий'],...(snapshot.sharingAvailable?[['all','Все (только сводка)'],...(snapshot.other||[]).map(p=>[p.id,p.name+' (сводка)'])]:[])]
   updateOptions(profile,profileOptions,'local')
   const all=profile.value!=='local'
@@ -85,16 +90,16 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
   if(!rows.length)list.append(e('p','','Нет наблюдаемых событий по фильтру.'))
   note.textContent=(snapshot.localSummary?.coverage==='observed'?'Наблюдаемые события.':'Неполное наблюдение; история до начала сбора не восстановлена.')+' Время — сумма длительностей задач, не рабочее время человека. Токены только из отчётов провайдера; стоимость не вычисляется.'
  }
- async function refresh(){if(!dialog.open||!allowed())return;if(canDispatch())dispatcher.refresh();notifications?.refresh();if(loading)return;loading=true;const n=++seq
+ async function refresh(){if(!dialog.open)return;if(!allowed()){overviewHost.replaceChildren();overviewJump.hidden=overviewHost.hidden=true;return};if(canDispatch())dispatcher.refresh();notifications?.refresh();if(loading)return;loading=true;const n=++seq
   try{const x=await call('command-center:snapshot',{period:Number(period.value)});if(dialog.open&&n===seq){snapshot=x;draw()}}
-  catch(err){if(dialog.open&&n===seq){snapshot=null;note.textContent='Статистика недоступна. '+String(err.message||err).slice(0,150)}}finally{loading=false}}
+  catch(err){if(dialog.open&&n===seq){snapshot=null;overviewHost.replaceChildren();note.textContent='Статистика недоступна. '+String(err.message||err).slice(0,150)}}finally{loading=false}}
  for(const s of [profile,project,chat,provider,status])s.onchange=draw
- period.onchange=()=>{seq++;snapshot=null;cards.replaceChildren();chart.replaceChildren();list.replaceChildren();note.textContent='Обновляем период…';refresh()}
+ period.onchange=()=>{seq++;snapshot=null;overviewHost.replaceChildren();cards.replaceChildren();chart.replaceChildren();list.replaceChildren();note.textContent='Обновляем период…';refresh()}
  share.onclick=async()=>{try{await call('command-center:sharing',{enabled:!snapshot.sharing});await refresh()}catch(err){notify(String(err.message||err))}}
- function open(scope='all'){if(!allowed())return;if(dialog.open){notifications?.activate(scope);return}dispatchJump.hidden=queueJump.hidden=dispatchHost.hidden=!canDispatch();clearInterval(timer);dialog.showModal();dialog.scrollTop=0;if(canDispatch())dispatcher.activate();notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)}
+ function open(scope='all'){if(!allowed())return;if(dialog.open){notifications?.activate(scope);return}dispatchJump.hidden=queueJump.hidden=dispatchHost.hidden=overviewJump.hidden=overviewHost.hidden=!canDispatch();clearInterval(timer);dialog.showModal();dialog.scrollTop=0;if(canDispatch())dispatcher.activate();notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)}
  button.onclick=()=>open('all');if(notificationButton)notificationButton.onclick=()=>{open('local');dialog.scrollTop=0}
- dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
- return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();snapshot=null},sync(){button.hidden=!allowed();notifications?.sync()},notificationEvent(){notifications?.event()},
+ dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();overviewHost.replaceChildren();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
+ return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();overviewHost.replaceChildren();snapshot=null},sync(){button.hidden=!allowed();if(!allowed()||!canDispatch()){overviewHost.replaceChildren();overviewJump.hidden=overviewHost.hidden=true};notifications?.sync()},notificationEvent(){notifications?.event()},
   voiceProposal(p,{openPanel=true}={}){if(!allowed()||!canDispatch()||!dispatcher.voiceProposal(p))return false;if(openPanel){open();dialog.querySelector('.ccd-queue')?.scrollIntoView?.({block:'nearest'})}return true},
   resolveVoice(id,accept){return dispatcher.resolveVoice(id,accept)},
   voiceClear(ids){dispatcher.voiceClear(ids)}}

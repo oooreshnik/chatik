@@ -120,6 +120,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   return worktreeService().inspect(record,record.scope)
  }
  const commandModule=require('./command-center')
+ const overviewModule=require('./orchestrator-overview')
  let commandJournal=null,notificationJournal=null,boundAlarmScope=null
  const currentAlarmScope=()=>{
   if(!db)return null
@@ -130,10 +131,25 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   return typeof key==='string'&&key.trim()?{profile:workProfile.id,kind:'pro',account:crypto.createHash('sha256').update(key.trim()).digest('hex')}:null
  }
  const alarmScope=()=>{const v=currentAlarmScope();return v&&JSON.stringify(v)===boundAlarmScope?v:null}
- let controlBroker=null,commandReceiver=null,rootLease=null,localControl=null,controlPolling=false,controlProofAttempt=0
+ let controlBroker=null,commandReceiver=null,rootLease=null,localControl=null,controlPolling=false,controlProofAttempt=0,controlProofEpoch=0,controlProofStage=null
  const controlProposals=new Map(),brokerPending=new Map()
  const controlAvailable=()=>!!(db&&activityShare?.authorized()&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled)
  const profileRows=()=>activityShare?.profiles()||[]
+ function markControlProof(state,epoch=controlProofEpoch){if(epoch===controlProofEpoch)controlProofStage={state,observedAt:Date.now()}}
+ function controlReadiness(config){
+  try{return overviewModule.controlReadinessView({workspace:!!db,authorized:isAuthorized()===true,pro:activityShare?.authorized()===true,local:localTest()===true,light:!!lightSession(),room:db?.room?.enabled===true,config,proof:controlProofStage})}
+  catch{return overviewModule.controlReadinessView()}
+ }
+ async function proveControlAccount(){
+  const epoch=controlProofEpoch
+  if(!controlAvailable()||scheduleBusy()||chatWork.count()){markControlProof('waiting-busy',epoch);return null}
+  markControlProof('checking-route',epoch)
+  try{await verifyRoute()}catch(err){markControlProof('route-unverified',epoch);throw err}
+  if(!controlAvailable()||scheduleBusy()){markControlProof('waiting-busy',epoch);return null}
+  markControlProof('checking-account',epoch)
+  try{const p=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true}),identity=controlAvailable()&&!p?.blocked&&typeof p?.identity==='string'?p.identity:null;markControlProof(identity?'account-proof-observed':'account-proof-unconfirmed',epoch);return identity}
+  catch(err){markControlProof('account-proof-unconfirmed',epoch);throw err}
+ }
  const rootUnder=(base,child)=>{const rel=path.relative(path.resolve(base),path.resolve(child));return rel!==''&&rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel)}
  const canonicalDir=p=>{const r=fs.realpathSync.native(p);if(fs.lstatSync(p).isSymbolicLink()||path.resolve(r).toLowerCase()!==path.resolve(p).toLowerCase())throw Error('Non-canonical private root');return r}
  const appPrivateRoot=r=>{try{return !!activityShare&&rootUnder(fs.realpathSync.native(activityShare.base),fs.realpathSync.native(r))}catch{return false}}
@@ -185,7 +201,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  }
  const commandReceiverService=()=>commandReceiver??=require('./profile-command-receiver').createProfileCommandReceiver({
   profileId:workProfile.id,available:controlAvailable,
-  prove:async()=>{if(!controlAvailable()||scheduleBusy()||chatWork.count())return null;await verifyRoute();if(!controlAvailable()||scheduleBusy())return null;const p=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true});return controlAvailable()&&!p?.blocked&&typeof p?.identity==='string'?p.identity:null},
+  prove:proveControlAccount,
   resolve:controlContext,
   createChat:async(cmd,t)=>{
    const capturedDB=db,existing=()=>db?.chats.find(c=>c.profileCommandId===cmd.commandId)
@@ -287,7 +303,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(!activityShare)throw Error('Управление профилями недоступно.')
   return controlBroker??=require('./profile-command-broker').createProfileCommandBroker({base:activityShare.base,home:userDir,profileId:workProfile.id,safe:safeStorage,profiles:profileRows,authorized:controlAvailable,identity:()=>commandReceiverService().identity(),describe:controlDescribe,execute:(cmd,report)=>commandReceiverService().execute(cmd,report)})
  }
- function clearControl(){voiceDispatcher.clear();controlProposals.clear();localControl?.clear();localControl=null;commandReceiver?.clear();try{controlBroker?.close()}catch{}controlBroker=null}
+ function clearControl(){controlProofEpoch++;controlProofStage=null;voiceDispatcher.clear();controlProposals.clear();localControl?.clear();localControl=null;commandReceiver?.clear();try{controlBroker?.close()}catch{}controlBroker=null}
  async function pollControl(force=false){
   if(controlPolling||!controlAvailable())return
   controlPolling=true
@@ -607,7 +623,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  voiceContextRefresh=()=>{if(voiceContextTimer||!liveAssistant.currentScope()&&!lightSession())return;voiceContextTimer=setTimeout(()=>{voiceContextTimer=null;try{if(lightSession())liteVoice.updateContext();else liveAssistant.updateContext()}catch{}},120);voiceContextTimer.unref?.()}
  const stopAssistant=()=>{voiceAuto.revoke('ended');liveAssistant.stop();liveCapturing=false;liveArmedUntil=0;orchestrator.clear();voiceDispatcher.clear();inform({kind:'assistant:clear-proposals'})}
  const codexCtl=cli.controller({base:userDir,root:cliRoot,prepareLogin,env,inform,isAuthorized,download:(url,opts)=>require("./route").via(proxy(),url,opts)})
- let quotaEpoch=0
+ let quotaEpoch=0,overviewQuotaCache=null
  const quotaScope=()=>{try{return db&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled?{db,route:env().HTTPS_PROXY,epoch:quotaEpoch}:null}catch{return null}}
  const quotaRefresh=require('./quota-refresh').createQuotaRefresh({scope:quotaScope,
   query:async expected=>{
@@ -628,8 +644,14 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    await verifyRoute()
    if(!same()||job||background.size||lab.busy()||terminals.size||codexCtl.busy()||activeCodex().length)throw Error('Область лимитов изменилась.')
    return codexCtl.handle('codex:limits',{taskMeter:true})
-  },emit:value=>inform({kind:'codex:quota-snapshot',...value})})
- const resetQuota=()=>{quotaEpoch++;quotaRefresh.clear()}
+  },emit:value=>{const scope=quotaScope();overviewQuotaCache=scope?{scope,reading:structuredClone(value)}:null;inform({kind:'codex:quota-snapshot',...value})}})
+ const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;quotaRefresh.clear()}
+ // A read-only view over existing main observations, not a second dispatcher.
+ function orchestratorOverview(peerSummaries){
+  const now=Date.now();if(!controlAvailable())return overviewModule.unavailableOverview(now)
+  const scope=quotaScope(),cache=overviewQuotaCache,reading=scope&&cache?.scope.db===scope.db&&cache.scope.epoch===scope.epoch&&cache.scope.route===scope.route?cache.reading:null
+  return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,peerSummaries,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
+ }
 
  const codexHandle=codexCtl.handle.bind(codexCtl)
  let scheduleBinding=null,scheduleBindingEpoch=0
@@ -637,7 +659,14 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  codexCtl.handle=async(op,a)=>{
   if(['codex:login','codex:logout','codex:install'].includes(op))clearScheduleBinding()
   const scopeDB=op==='codex:schedule-snapshot'?db:null,route=op==='codex:schedule-snapshot'?env().HTTPS_PROXY:null,epoch=scheduleBindingEpoch
-  const value=await codexHandle(op,a)
+  const cliEpoch=controlProofEpoch,observingCli=op==='codex:status'&&controlAvailable()&&!['checking-route','checking-account'].includes(controlProofStage?.state)
+  if(observingCli)markControlProof('checking-cli',cliEpoch)
+  let value
+  try{value=await codexHandle(op,a)}catch(err){if(observingCli&&controlProofStage?.state==='checking-cli')markControlProof('account-proof-unconfirmed',cliEpoch);throw err}
+  if(observingCli&&controlProofStage?.state==='checking-cli'){
+   const stage=value?.installed===false&&value.reason==='missing'?'cli-not-found':value?.installed===true&&value.signed===false&&!value.reason?'codex-login-required':'account-proof-unconfirmed'
+   markControlProof(stage,cliEpoch)
+  }
   if(op==='codex:schedule-snapshot'){
    notificationQuotaSnapshot(value)
    if(controlAvailable()&&db===scopeDB&&route===env().HTTPS_PROXY&&epoch===scheduleBindingEpoch&&typeof value?.identity==='string'&&value.identity.length===64&&Number.isFinite(value.checkedAt))scheduleBinding={value:{identity:value.identity,checkedAt:value.checkedAt,blocked:value.blocked,rows:[]},db:scopeDB,route,epoch}
@@ -958,6 +987,16 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  app.on('browser-window-created',(_,w)=>{const wc=w.webContents;const primary=()=>w===win();wc.once('destroyed',()=>{if(primary())stop()});wc.on('did-start-navigation',(_e,_url,same,main)=>{if(main&&!same&&primary())stop()})})
  const dispatch=async(e,op,a={},internal=false)=>{
   if(internal?op!=='send'||!isAuthorized()||!localTest():!e||e.sender!==win().webContents||e.senderFrame!==e.sender.mainFrame)throw Error('Недоступно')
+  // Do not initialize a workspace from an overview read: init can recover
+  // journals, write migrations and connect the existing Telegram service.
+  if(op==='command-center:readiness'){
+   if(internal||!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length)throw Error('Invalid readiness request')
+   return controlReadiness()
+  }
+  if(op==='orchestrator:overview'){
+   if(internal||!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length)throw Error('Invalid overview request')
+   return orchestratorOverview()
+  }
   init()
   if(typeof op==='string'&&op.startsWith('notifications:')){
    if(internal||!notificationJournal||!isAuthorized()&&!lightSession())throw Error('Уведомления недоступны')
@@ -1047,7 +1086,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(typeof op==='string'&&op.startsWith('command-center:control-')){
     if(!controlAvailable())throw Error('Управление доступно только в подключённом профиле Pro.')
     const b=controlService()
-    if(op==='command-center:control-config')return {...b.config(),profiles:profileRows().map(p=>({id:p.id,name:p.name,status:p.status,running:!!p.running})),currentProfileId:workProfile.id}
+    if(op==='command-center:control-config'){const config=b.config();return {...config,readiness:controlReadiness(config),profiles:profileRows().map(p=>({id:p.id,name:p.name,status:p.status,running:!!p.running})),currentProfileId:workProfile.id}}
     if(op==='command-center:control-configure'){
      if(typeof a.enabled!=='boolean'||!Array.isArray(a.senders)||a.senders.length>5||new Set(a.senders).size!==a.senders.length||!a.enabled&&a.senders.length||a.senders.some(id=>id===workProfile.id||!profileRows().some(p=>p.id===id&&p.status!=='archived')))throw Error('Проверь список профилей.')
      if(a.enabled){const names=a.senders.map(id=>profileRows().find(p=>p.id===id)?.name||id).join(', ')
@@ -1083,7 +1122,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     return {...r,outcome:r.status,status:waiting?'waiting-quota':r.quotaStop?'limit-stop':r.status,projectName:p?.name||null,chatName:c?.title||null,canOpen:!!(p?.status==='active'&&c&&db.projects.includes(p.root))}
    })
    let other=[];try{if(!session&&activityShare?.authorized())other=commandShare?.read(a.period)||[]}catch{}
-   return {now,rows,localSummary:commandJournal.summary(to-a.period,to),other,healthy:commandJournal.healthy(),sharing:commandJournal.sharing(),sharingAvailable:!session&&activityShare?.authorized()===true}
+   return {now,rows,localSummary:commandJournal.summary(to-a.period,to),other,healthy:commandJournal.healthy(),sharing:commandJournal.sharing(),sharingAvailable:!session&&activityShare?.authorized()===true,overview:orchestratorOverview(other)}
   }
   if(typeof op==='string'&&op.startsWith('workflow:')){
     if(!isAuthorized()||session||!localTest()||db.room?.enabled)throw Error('Цепочки доступны в локальном режиме Codex')

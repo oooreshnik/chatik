@@ -29,13 +29,49 @@ function status(p,t){
  if(k==='idle'||k==='free'||s.busy===false&&(s.authorized===true||s===t))return 'idle'
  return k==='offline'?'offline':'unknown'
 }
+// Readiness is descriptive only; never used to admit or execute commands.
+const readinessLabels={
+ 'workspace-not-ready':'Рабочее пространство ещё не готово. Откройте рабочий проект.',
+ 'authorization-required':'Подключите авторизованный профиль Чатика.',
+ 'lite-mode':'Межпрофильное управление доступно только в локальном режиме Pro.',
+ 'room-mode':'Выйдите из подключённой комнаты и откройте локальный рабочий проект.',
+ 'pro-required':'Для межпрофильного управления требуется активный профиль Pro.',
+ 'connected-mode-required':'Включите подключённый режим Codex в этом окне, затем откройте рабочий проект.',
+ 'channel-storage-unavailable':'Защищённое хранилище канала недоступно. Проверьте настройки профиля; отправка отключена.',
+ 'eligible':'Профиль подходит для канала. Статус настройки пока не подтверждён: обновите данные.',
+ 'channel-disabled':'Канал отключён. Включите исходящий канал в этом окне, затем разрешите его в целевом профиле.',
+ 'checking-cli':'В этом окне проводится проверка Codex CLI. Дождитесь результата.',
+ 'cli-not-found':'Codex CLI не найден в этом окне. Проверьте его установку в настройках.',
+ 'codex-login-required':'Вход в Codex этого окна не выполнен. Войдите в допустимую учётную запись в настройках.',
+ 'checking-route':'В этом окне проверяется закреплённый маршрут.',
+ 'route-unverified':'Закреплённый маршрут не подтверждён. Проверьте соединение и обновите данные.',
+ 'checking-account':'В этом окне проверяется аккаунт Codex и доступность лимита.',
+ 'account-proof-unconfirmed':'Готовность аккаунта Codex/канала не подтверждена. Проверьте текущий вход, подключение и лимиты.',
+ 'waiting-busy':'Проверка канала ожидает освобождения текущего профиля.',
+ 'local-channel-ready':'Исходящий канал готов. Для управления другим окном требуется подтверждение доступа в самом целевом профиле.'
+}
+export function channelReadinessText(readiness,permission){
+ const code=readiness?.version===1&&Object.hasOwn(readinessLabels,readiness.state)?readiness.state:
+  permission?.configurable===true?(permission.enabled!==true?'channel-disabled':permission.available===true?'local-channel-ready':'account-proof-unconfirmed'):null
+ return code?readinessLabels[code]:'Доступность канала не подтверждена. Проверьте режим Codex и настройки текущего окна; команды не отправляются.'
+}
+export function profileChannelText(p,t,permission,readiness,now=Date.now()){
+ if(p?.status==='archived')return 'Профиль в архиве'
+ if(p?.running===false)return 'Окно закрыто · откройте вручную'
+ if(t&&stale(t,now))return 'Данные канала устарели · обновите'
+ if(t?.local)return 'Текущее окно · отдельное подтверждение действий'
+ if(t)return 'Подтверждён межпрофильный канал'
+ if(p?.current)return channelReadinessText(readiness,permission)
+ if(p?.running===true)return 'Окно открыто · статус агента и разрешение канала не подтверждены'
+ return 'Окно и канал не подтверждены'
+}
 function caps(t,c){
  if(!t||!c||stale(t))return []
  const explicit=arr(c.capabilities?.actions??t.capabilities?.actions??t.actions),allows=k=>!explicit.length||explicit.includes(k),running=valid(c.turnId)&&active.has(c.status)
  return [allows('start')&&t.busy!==true&&!running&&c.canStart===true?'start':null,running&&allows('steer')&&(c.canSteer===true||explicit.includes('steer'))?'steer':null,running&&allows('stop')&&(c.canStop===true||explicit.includes('stop'))?'stop':null].filter(Boolean)
 }
 export function mountDispatcher({host,call,notify,allowed,profileId,profiles,openProfile,openChat,openResult,openVoice,voiceAvailable=()=>false,onVoiceResolved=()=>{},scheduleContext=()=>null,createProfile,openTask,profileMark}){
- let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,permissionKey='',queue=[],scheduleRequest=null
+ let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,readiness=null,permissionKey='',queue=[],scheduleRequest=null
  const section=e('section','ccd'),intro=e('div','ccd-intro'),copy=e('div')
  copy.append(e('h3','','Диспетчер задач'),e('p','ccd-sub','Выберите рабочий профиль. Запуск только после вашего подтверждения.'))
  const introActions=e('div','ccd-inline'),live=e('span','ccd-fresh','Данные не получены'),refreshButton=btn('Обновить',()=>refresh(true),'ccd-action'),voice=btn('◉  Windsurf',()=>openVoice?.(),'ccd-primary')
@@ -54,10 +90,10 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  due.type='datetime-local';dueBox.append(due);offset.type='number';offset.min='0';offset.max='180';offset.value='0';offsetBox.append(offset);options(miss.input,[['pause','Поставить на паузу'],['run-when-open','Проверить при следующем запуске']],'pause');scheduleFields.append(launch.box,dueBox,offsetBox,miss.box)
  const timelineHost=e('div','ct-host'),timeline=mountCommandTimeline({host:timelineHost,call,notify,allowed,profileId,openChat,openProfile})
  detail.append(selectedInfo,fields,pLabel,scheduleFields,draftHelp,add)
- const allowPanel=e('section','ccd-permission'),senderList=e('div','ccd-senders'),allowButton=btn('Сохранить разрешение',()=>configure(),'ccd-action'),channelLabel=e('label','ccd-sender'),channelEnabled=e('input')
- channelEnabled.type='checkbox';channelEnabled.setAttribute('aria-label','Включить межпрофильный канал');channelLabel.append(channelEnabled,e('span','','Включить канал (исходящие поручения)'))
+ const allowPanel=e('section','ccd-permission'),senderList=e('div','ccd-senders'),permissionStatus=e('p','ccd-help'),allowButton=btn('Сохранить разрешение',()=>configure(),'ccd-action'),channelLabel=e('label','ccd-sender'),channelEnabled=e('input')
+ permissionStatus.setAttribute('role','status');channelEnabled.type='checkbox';channelEnabled.setAttribute('aria-label','Включить межпрофильный канал');channelLabel.append(channelEnabled,e('span','','Включить канал (исходящие поручения)'))
  const accessRecovery=btn('Открыть профиль для настройки доступа',async()=>{const p=getSelected();if(p&&!p.current&&p.running!==false)try{await openProfile?.(id(p))}catch(err){notify(describe(err))}},'ccd-action');accessRecovery.hidden=true;detail.append(accessRecovery)
- allowPanel.append(e('strong','','Межпрофильное управление'),e('p','ccd-help','Канал исходящих поручений можно включить без разрешения входящих. Отметьте только окна, которым разрешаете отправлять поручения сюда и видеть названия текущих активных задач этого профиля.'),channelLabel,senderList,allowButton);detail.append(allowPanel);body.append(grid,detail)
+ allowPanel.append(e('strong','','Межпрофильное управление'),e('p','ccd-help','Канал исходящих поручений можно включить без разрешения входящих. Отметьте только окна, которым разрешаете отправлять поручения сюда и видеть названия текущих активных задач этого профиля.'),permissionStatus,channelLabel,senderList,allowButton);detail.append(allowPanel);body.append(grid,detail)
  const qSection=e('section','ccd-queue'),qh=e('header','ccd-queue-head'),qstat=e('span','ccd-help','Нет поручений'),qactions=e('div','ccd-inline')
  const reviewButton=btn('Проверить поручения',()=>{review=true;renderQueue()},'ccd-action'),submit=btn('Подтвердить и отправить',()=>dispatchQueue(),'ccd-primary'),cancelReview=btn('Вернуться',()=>{review=false;renderQueue()},'ccd-action')
  qactions.append(cancelReview,reviewButton,submit);qh.append(e('h4','','Очередь поручений'),qstat,qactions)
@@ -80,7 +116,8 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
   options(access.input,(creating?createAccess:['read','write']).map(v=>[v,v==='write'?'Правки':'Только чтение']),creating?createAccess[0]:'read');if(!creating)access.input.value=k==='start'&&c?.access==='write'?'write':'read';access.input.disabled=!creating;
   pr.input.disabled=!t;ch.input.disabled=!project()||creating;ch.box.hidden=creating;titleLabel.hidden=!creating;act.input.disabled=!kinds.length;prompt.disabled=k==='stop'||!k;pLabel.hidden=k==='stop';prompt.placeholder=creating?'Необязательное поручение после создания…':'Опишите конкретную задачу…'
   selectedInfo.replaceChildren(pair('Состояние',p?states[status(p,t)]:U),pair('Управление',t?.local?'Текущее окно · отдельное подтверждение':t?'Межпрофильный канал подтверждён':p?.running===false?'Окно закрыто':'Канал не подтверждён'),pair('Провайдер / модель',str(t?.provider)+' / '+str(t?.model)))
-  accessRecovery.hidden=!p||!!t||!!p.current||p.running===false||p.status==='archived'||!openProfile
+  selectedInfo.append(pair('Канал',profileChannelText(p,t,permission,readiness,now)))
+  accessRecovery.hidden=!p||!!t&&!stale(t)||!!p.current||p.running===false||p.status==='archived'||!openProfile
   add.disabled=sending||!t||!project()||!k||!valid(t.epoch)||(creating?(!canCreate||!createAccess.includes(access.input.value)||!titleInput.value.trim()):(!c||!['read','write'].includes(c.access)||k!=='stop'&&!prompt.value.trim()))
   const msg=!p?'Выберите профиль.':!t?p.current?'Текущее окно: включите подключённый режим Codex и выберите активный проект. Это не требует разрешения других профилей.':p.running===false?'Профиль закрыт. Откройте его вручную.':!permission?.enabled?'Включите исходящий канал ниже, затем в целевом окне разрешите команды от этого профиля.':!permission?.available?'Канал ожидает подтверждённого входа Codex. Проверьте подключение и обновите.':'Нет подтверждённого разрешения от целевого окна. Откройте профиль и настройте входящие разрешения.':!project()?'Выберите существующий проект.':creating?'Новый чат в выбранном проекте. Название обязательно, поручение необязательно; отдельно подтвердите создание.':!c?'Выберите существующий чат.':!kinds.length?'Нет доступной команды для этого чата.':k==='stop'?'Остановка относится только к выбранному активному запуску.':'Текст сохранится в черновике очереди. Ничего не отправляется автоматически.'
   if(scheduling&&launch.input.value!=='now'){add.disabled=sending||!prompt.value.trim()||!valid(t?.epoch)||!project()||!c||(launch.input.value==='timer'&&!(Date.parse(due.value)>Date.now()))||(launch.input.value==='quota'&&(!Number.isInteger(Number(offset.value))||Number(offset.value)<0||Number(offset.value)>180));}
@@ -109,6 +146,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    top.append(mark,title,e('span','ccd-state',states[state]))
    const data=e('div','ccd-profile-data')
    data.append(pair('Авторизация',info.authorized===true||t&&info===t?'Подтверждена':info.authorized===false?'Требуется вход':str(info.connection)),pair('Провайдер / модель',str(info.provider)+' / '+str(info.model)),pair('Последнее наблюдение',stamp(s.asOf??s.lastSeen??s.updatedAt)))
+   data.append(pair('Канал',profileChannelText(p,t,permission,readiness,now)))
    const meters=e('div','ccd-quota'),quota=arr(info.quotas??info.quota).filter(q=>q&&q.stale!==true&&num(q.remainingPercent)&&q.remainingPercent>=0&&q.remainingPercent<=100)
    if(!quota.length)meters.append(e('small','ccd-help','Остаток квоты: '+U))
    for(const q of quota){const line=e('div','ccd-meter'),track=e('progress');track.max=100;track.value=q.remainingPercent;track.setAttribute('aria-label',str(q.label,'Лимит')+' остаток');line.append(e('span','',str(q.label,'Лимит')),e('strong','',q.remainingPercent.toLocaleString('ru-RU')+'%'),track,e('small','','Сброс: '+stamp(q.resetAt)));meters.append(line)}
@@ -220,18 +258,22 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
   const enabled=channelEnabled.checked===true,senders=enabled?[...senderList.querySelectorAll('input:checked')].map(x=>x.value):[]
   allowButton.disabled=true
   try{const result=await call('command-center:control-configure',{enabled,senders}),matched=result?.enabled===enabled&&Array.isArray(result.senders)&&result.senders.length===senders.length&&senders.every(x=>result.senders.includes(x));await refresh(true);say(matched?(enabled?'Разрешение сохранено.':'Разрешение отозвано.'):'Изменение не подтверждено; разрешение не предполагается.') }
-  catch(err){say(describe(err))}finally{allowButton.disabled=false}
+  catch(err){say(describe(err))}finally{allowButton.disabled=permission?.configurable!==true}
  }
  function drawPermission(){
-  allowPanel.hidden=!permission||permission.configurable!==true&&permission.available!==true&&!permission.enabled||!Array.isArray(permission.senders)||typeof permission.enabled!=='boolean'
-  if(allowPanel.hidden){permissionKey='';return}
+  // Discoverable even when main denies configuration. Never turn a denial
+  // into an enabled control or use read-only readiness as dispatch authority.
+  allowPanel.hidden=false;permissionStatus.textContent=channelReadinessText(readiness,permission)
+  const configurable=permission?.configurable===true&&Array.isArray(permission.senders)&&typeof permission.enabled==='boolean'
+  channelEnabled.disabled=allowButton.disabled=!configurable
+  if(!configurable){permissionKey='';channelEnabled.checked=false;senderList.replaceChildren();return}
   const ids=roster.filter(p=>id(p)!==profileId()&&p.status!=='archived'),key=JSON.stringify([permission.enabled,permission.senders,ids.map(p=>[id(p),p.name])]);if(key===permissionKey)return;permissionKey=key;channelEnabled.checked=permission.enabled===true
   senderList.replaceChildren(...ids.map(p=>{const label=e('label','ccd-sender'),box=e('input');box.type='checkbox';box.value=id(p);box.checked=permission.enabled&&permission.senders.includes(box.value);box.onchange=()=>{if(box.checked)channelEnabled.checked=true};label.append(box,e('span','',str(p.name,'Рабочий профиль')));return label}))
  }
  async function refresh(manual=false){
   if(!opened||!allowed()||refreshing)return;refreshing=true;refreshButton.disabled=true;const g=++generation
   try{
-   const [r,t,config]=await Promise.allSettled([profiles?.()??Promise.resolve([]),call('command-center:control-targets',{}),call('command-center:control-config',{})])
+   const [r,t,config,ready]=await Promise.allSettled([profiles?.()??Promise.resolve([]),call('command-center:control-targets',{}),call('command-center:control-config',{}),call('command-center:readiness',{})])
    if(!opened||g!==generation||!allowed())return
    if(r.status==='fulfilled')roster=arr(r.value?.profiles??r.value).filter(p=>valid(id(p)));else if(config.status==='fulfilled'&&Array.isArray(config.value?.profiles))roster=config.value.profiles.map(p=>({...p,current:id(p)===config.value.currentProfileId}));else roster=roster.map(p=>({...p,running:null,live:null,statusInfo:null,identity:null}))
    if(t.status==='fulfilled'){
@@ -239,6 +281,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
     for(const x of targets)if(!roster.some(p=>id(p)===id(x)))roster.push({profileId:id(x),name:x.name})
    }else targets=[]
    permission=config.status==='fulfilled'?config.value:t.status==='fulfilled'?t.value?.config:null
+   readiness=permission?.readiness??(ready.status==='fulfilled'?ready.value:null)
    canCreateProfile=r.status==='fulfilled'&&r.value?.manage===true&&typeof createProfile==='function';createProfileBtn.hidden=!canCreateProfile;profileCapacity=Number.isFinite(r.value?.limit)&&roster.length<r.value.limit;createProfileBtn.disabled=profileCreating||!profileCapacity;createProfileBtn.title=createProfileBtn.disabled?'Достигнут лимит профилей':''
    now=Date.now();live.textContent='Обновлено '+new Date(now).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
    if(t.status==='rejected')say('Канал межпрофильных команд недоступен. Статистика и ручное открытие профиля остаются доступны.');else if(manual)say('')
@@ -250,5 +293,5 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  }
  pf.input.onchange=()=>choose(pf.input.value);pr.input.onchange=()=>{ch.input.value='';updateDraft()};ch.input.onchange=()=>updateDraft();act.input.onchange=()=>updateDraft();prompt.oninput=()=>updateDraft();titleInput.oninput=()=>updateDraft();access.input.onchange=()=>updateDraft();launch.input.onchange=()=>updateDraft();due.oninput=offset.oninput=()=>updateDraft()
  renderProfiles();updateDraft();renderQueue();drawPermission()
- return {activate(){opened=true;timeline.activate();refresh(true)},deactivate(){opened=false;++generation;timeline.deactivate()},refresh,voiceProposal,voiceClear,resolveVoice,clear(){opened=false;++generation;scheduleRequest=null;timeline.clear();roster=[];targets=[];permission=null;canCreateProfile=false;profileCapacity=false;createProfileBtn.hidden=true;permissionKey='';selected='';queue=[];review=false;prompt.value='';titleInput.value='';renderProfiles();updateDraft();drawPermission();renderQueue()}}
+ return {activate(){opened=true;timeline.activate();refresh(true)},deactivate(){opened=false;++generation;timeline.deactivate()},refresh,voiceProposal,voiceClear,resolveVoice,clear(){opened=false;++generation;scheduleRequest=null;timeline.clear();roster=[];targets=[];permission=null;readiness=null;canCreateProfile=false;profileCapacity=false;createProfileBtn.hidden=true;permissionKey='';selected='';queue=[];review=false;prompt.value='';titleInput.value='';renderProfiles();updateDraft();drawPermission();renderQueue()}}
 }

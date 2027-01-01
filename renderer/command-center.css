@@ -6,3 +6,18 @@
 .cc-cards section{flex:1;min-width:120px}.cc-cards small{display:block;color:var(--muted);font-size:12px}.cc-cards strong{display:block;font-size:19px;margin-top:8px}
 .cc-chart h3{margin:0 0 8px;font-size:15px}.cc-bars{height:80px;display:flex;gap:5px;align-items:end}.cc-bin{display:flex;align-items:end;gap:2px;flex:1;height:100%;background:var(--soft)}.cc-bin>div{width:50%;border-radius:3px 3px 0 0}.cc-start{background:var(--accent)}.cc-end{background:var(--muted)}
 .cc-list{display:grid;gap:6px;margin:10px 0}.cc-task{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr .65fr;gap:8px;align-items:center}.cc-task button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cc-task span,.cc-note{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.cc-profile{display:flex;justify-content:space-between;gap:6px}.cc-share{margin-right:8px}@media(max-width:680px){.cc-task{grid-template-columns:1fr 1fr}}
+
+/* Read-only orchestrator overview. Uses existing Command Center palette. */
+.co-overview{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);min-width:0;margin:12px 0}
+.co-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.co-header h3,.co-part h4{margin:0;color:var(--ink);font-weight:600}
+.co-readonly{border:1px solid var(--line);border-radius:999px;padding:3px 8px;color:var(--muted);font-size:11px;white-space:nowrap}
+.co-part{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px;min-width:0}
+.co-caption{display:block;color:var(--muted);font-size:12px;margin:0;line-height:1.45;overflow-wrap:anywhere}
+.co-count{font-size:19px;color:var(--ink)}
+.co-row{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--soft);min-width:0;overflow-wrap:anywhere}
+.co-row strong{font-size:13px;font-weight:600;min-width:0}
+.co-state{color:var(--ink);font-size:12px}
+.co-meter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.co-meter progress{max-width:100%;width:112px}
+@media(max-width:500px){.co-overview{padding:10px}.co-row{display:grid;gap:4px}.co-state{font-size:12px}}
