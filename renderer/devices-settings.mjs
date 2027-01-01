@@ -27,14 +27,19 @@ export function buildDevicesView({profileId,observation,trustedMain=false,now=Da
  const devices=models.map(m=>{
   const list=observedAt?observation.devices.filter(v=>v?.model===m.id):[]
   const o=list.length===1?list[0]:null
-  const proof=!!o&&o.verified===true&&fresh(o.observedAt,now)&&o.observedAt<=observedAt&&support.has(o.support)&&connections.has(o.connection)
-  const compatibility=proof?o.support:'unverified'
+  // The host must attest the selected physical Chatik mode and its exact profile.
+  // Dot pairings/sessions, model identity alone and generic verification are not
+  // evidence of Chatik connection. These are bounded attestations, not IDs/secrets.
+  const proof=!!o&&o.profileId===profileId&&o.mode==='chatik'&&o.verified===true&&fresh(o.observedAt,now)&&o.observedAt<=observedAt&&support.has(o.support)&&connections.has(o.connection)
+  const firmwareCompatible=proof&&o.firmwareCapability==='chatik-compatible'
+  const compatibility=proof&&o.support==='supported'&&!firmwareCompatible?'unverified':proof?o.support:'unverified'
+  const paired=proof&&o.pairing==='chatik-confirmed'&&firmwareCompatible&&compatibility==='supported'
   let connection='unknown'
-  if(proof&&module.state==='installed'&&o.connection==='disconnected')connection='disconnected'
-  if(proof&&module.state==='installed'&&compatibility==='supported'&&o.connection==='connected')connection='connected'
+  if(paired&&module.state==='installed'&&o.connection==='disconnected'&&o.session==='disconnected')connection='disconnected'
+  if(paired&&module.state==='installed'&&o.connection==='connected'&&o.session==='chatik-confirmed')connection='connected'
   return {...m,compatibility,connection,observedAt:proof?o.observedAt:null}
  })
- if(observedAt&&module.state==='not-installed'&&observation.devices.some(d=>d?.connection==='connected')){
+ if(observedAt&&module.state==='not-installed'&&observation.devices.some(d=>d?.profileId===profileId&&d.mode==='chatik'&&d.connection==='connected')){
   // Contradictory observation. Never label an uninstalled component connected.
   module={state:'unknown',observedAt:null}
   for(const d of devices){d.compatibility='unverified';d.connection='unknown';d.observedAt=null}

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {buildDevicesView,renderDevicesSettings} from '../renderer/devices-settings.mjs'
 const now=1700000000000,profileId='primary'
 const obs=(extra={})=>({version:1,source:'chatik-main-devices',profileId,observedAt:now,module:{managed:true,installed:true},devices:[],...extra})
-const device=(extra={})=>({model:'m5stickc-plus2',verified:true,observedAt:now,support:'supported',connection:'connected',...extra})
+const device=(extra={})=>({model:'m5stickc-plus2',profileId,mode:'chatik',verified:true,observedAt:now,support:'supported',pairing:'chatik-confirmed',session:'chatik-confirmed',firmwareCapability:'chatik-compatible',connection:'connected',...extra})
 const build=(observation,extra={})=>buildDevicesView({profileId,now,trustedMain:true,observation,...extra})
 const plus=v=>v.devices[0],s3=v=>v.devices[1]
 test('unknown by default; separate unmanaged Dot Bridge and accurate hardware not firmware capabilities',()=>{
@@ -18,7 +18,7 @@ test('installation and connection are distinct, exact fresh trusted main proof o
  const connected=build(obs({devices:[device()]}))
  assert.equal(connected.module.state,'installed');assert.equal(plus(connected).compatibility,'supported');assert.equal(plus(connected).connection,'connected')
  assert.equal(s3(connected).connection,'unknown')
- const disconnected=build(obs({devices:[device({connection:'disconnected'})]}));assert.equal(plus(disconnected).connection,'disconnected')
+ const disconnected=build(obs({devices:[device({connection:'disconnected',session:'disconnected'})]}));assert.equal(plus(disconnected).connection,'disconnected')
  const notInstalled=build(obs({module:{managed:true,installed:false}}));assert.equal(notInstalled.module.state,'not-installed')
  const unsupported=build(obs({devices:[device({support:'unsupported'})]}));assert.equal(plus(unsupported).compatibility,'unsupported');assert.equal(plus(unsupported).connection,'unknown')
  const contradiction=build(obs({module:{managed:true,installed:false},devices:[device()]}));assert.equal(contradiction.module.state,'unknown');assert.equal(plus(contradiction).connection,'unknown')
@@ -37,6 +37,21 @@ test('foreign profile, untrusted, invalid and stale observations never produce c
  ]
  for(const v of values){assert.equal(plus(v).connection,'unknown');assert.equal(v.external.state,'unmanaged')}
  assert.equal(values[3].module.state,'stale')
+})
+test('exact Chatik mode, profile, pairing, firmware and authenticated session are each required for connection',()=>{
+ const denied=[
+  {profileId:'peer'}, {profileId:undefined}, {mode:'Dot',pairing:'dot-only'}, {mode:'Dot'}, {mode:'Chatik'}, {mode:undefined},
+  {pairing:'dot-only'}, {pairing:true}, {pairing:undefined}, {session:'dot-confirmed'}, {session:'disconnected'}, {session:true}, {session:undefined},
+  {firmwareCapability:'unsupported'}, {firmwareCapability:true}, {firmwareCapability:undefined}, {connection:'disconnected'}
+ ]
+ for(const row of denied){
+  const v=build(obs({devices:[device(row)]}))
+  assert.equal(plus(v).connection,'unknown',JSON.stringify(row));assert.equal(v.external.state,'unmanaged')
+ }
+ const noModule=build(obs({module:{managed:true,installed:false},devices:[device({mode:'Dot',pairing:'dot-only'})]}))
+ assert.equal(noModule.module.state,'not-installed');assert.equal(plus(noModule).connection,'unknown')
+ const safe=build(obs({devices:[device({pairingId:'PRIVATE_PAIR',sessionId:'PRIVATE_SESSION',token:'PRIVATE_TOKEN',deviceSerial:'PRIVATE_SERIAL'})]}))
+ assert.equal(plus(safe).connection,'connected');assert.ok(!JSON.stringify(safe).includes('PRIVATE_'))
 })
 test('renderer view neither trusts/injects raw device text nor contains action placeholders',()=>{
  class Node{
