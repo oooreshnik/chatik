@@ -72,23 +72,37 @@ function activeView(input,now){
 }
 // Peer summaries come from existing Command Center purpose-specific opt-in
 // aggregation; no titles, paths, prompts, peer IDs of tasks or account data.
-function peersView(local,records,now){
+// Independent main-owned signed quota receiver projection. Never read a
+// quota from the activity summary, and never turn a remote percentage into
+// a local account/dispatch permission.
+function peerQuotaView(profileId,input,now){
+ const checkedAt=timestamp(input?.checkedAt,now)
+ if(input?.profileId!==profileId||input.state!=='observed'||!checkedAt||now-checkedAt>PEER_FRESH_MS||!Array.isArray(input.windows)||input.windows.length<1||input.windows.length>2)return unknownQuota(profileId)
+ const windows=[]
+ for(const w of input.windows){
+  if(![300,10080].includes(w?.durationMins)||windows.some(x=>x.durationMins===w.durationMins)||!Number.isInteger(w.remainingPercent)||w.remainingPercent<0||w.remainingPercent>100||
+     w.resetAt!==null&&(!Number.isSafeInteger(w.resetAt)||w.resetAt<=now||w.resetAt>=4102444800000))return unknownQuota(profileId)
+  windows.push({durationMins:w.durationMins,remainingPercent:w.remainingPercent,resetAt:w.resetAt})
+ }
+ return {version:1,profileId,state:'observed',checkedAt,windows}
+}
+function peersView(local,records,quotaRows,now){
  if(!Array.isArray(records))return []
  const out=[],seen=new Set()
  for(const p of records.slice(0,5)){
   const id=ident(p?.id);if(!id||id===local||seen.has(id))continue;seen.add(id)
   const asOf=timestamp(p.asOf,now),fresh=asOf!==null&&now-asOf<=PEER_FRESH_MS,s=p.summary
   const usable=fresh&&s&&['observed','partial'].includes(s.coverage)
-  out.push({profileId:id,name:label(p.name,'Профиль',60),state:usable?s.coverage:fresh||!asOf?'unknown':'stale',asOf,active:usable?count(s.active):null,unknownActive:usable?count(s.unknownActive):null,quota:unknownQuota(id)})
+  out.push({profileId:id,name:label(p.name,'Профиль',60),state:usable?s.coverage:fresh||!asOf?'unknown':'stale',asOf,active:usable?count(s.active):null,unknownActive:usable?count(s.unknownActive):null,quota:peerQuotaView(id,Array.isArray(quotaRows)&&quotaRows.filter(q=>q?.profileId===id).length===1?quotaRows.find(q=>q.profileId===id):null,now)})
  }
  return out
 }
 function unavailableOverview(now=Date.now()){return {version:1,available:false,observedAt:now,profileId:null,local:null,peers:[]}}
-function buildOrchestratorOverview({authorized=false,profileId,profileName,active,quota,verifiedQuota,peerSummaries,poolSources,now=Date.now()}={}){
+function buildOrchestratorOverview({authorized=false,profileId,profileName,active,quota,verifiedQuota,peerSummaries,peerQuotas,poolSources,now=Date.now()}={}){
  if(authorized!==true||!ident(profileId)||!Number.isSafeInteger(now)||now<1)return unavailableOverview(now)
  let pool=null
  try{pool=snapshotTaskPool({profileId,planner:poolSources?.planner,scheduled:poolSources?.scheduled,recovery:poolSources?.recovery,goals:poolSources?.goals,workflows:poolSources?.workflows,limit:60})}catch{}
- return {version:1,available:true,observedAt:now,profileId,local:{name:label(profileName,'Текущий профиль',60),activity:activeView(active,now),quota:verifiedQuota?verifiedQuotaView(profileId,verifiedQuota,now):legacyQuotaView(profileId,quota,now),pool},peers:peersView(profileId,peerSummaries,now)}
+ return {version:1,available:true,observedAt:now,profileId,local:{name:label(profileName,'Текущий профиль',60),activity:activeView(active,now),quota:verifiedQuota?verifiedQuotaView(profileId,verifiedQuota,now):legacyQuotaView(profileId,quota,now),pool},peers:peersView(profileId,peerSummaries,peerQuotas,now)}
 }
 // Only typed facts from the current local control gate. No peer diagnostics
 // are invented from the absence of an authorized descriptor.
@@ -109,4 +123,4 @@ function controlReadinessView({workspace=false,authorized=false,pro=false,local=
  }
  return {version:1,state,observedAt:now}
 }
-module.exports={buildOrchestratorOverview,unavailableOverview,legacyQuotaView,verifiedQuotaView,controlReadinessView,QUOTA_FRESH_MS,PEER_FRESH_MS}
+module.exports={buildOrchestratorOverview,unavailableOverview,legacyQuotaView,verifiedQuotaView,peerQuotaView,controlReadinessView,QUOTA_FRESH_MS,PEER_FRESH_MS}

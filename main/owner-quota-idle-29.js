@@ -53,7 +53,7 @@ async function readIdleQuota29({scope,session,request,legacyRead,onLegacyRaw=()=
   ])
   configConfirmed=config.status==='fulfilled'&&providers.status==='fulfilled'&&firstPartyConfig(config.value)&&firstPartyProvider(providers.value)&&valid()
  }catch{}
- let view=null
+ let view=null,ownerProof=null
  if(configConfirmed){
   const observer=createQuotaObserver29({now,timeoutMs:15000,
    scope:()=>valid()?{...scope(),firstParty:true}:null,
@@ -64,15 +64,15 @@ async function readIdleQuota29({scope,session,request,legacyRead,onLegacyRaw=()=
     rateAttempted=true
     try{raw=await request(session,method,params,signal);rateResolved=true;onLegacyRaw(raw);return raw}catch(error){rateError=error;throw error}
    }})
-  try{const observation=await observer.refresh();if(valid()&&['available','blocked'].includes(observation.state))view=observation}
+  try{const observation=await observer.refresh();if(valid()&&['available','blocked'].includes(observation.state)){view=observation;ownerProof=observer.ownerProof()}}
   finally{observer.invalidate()}
  }
  if(rateAttempted){
   if(rateError||!rateResolved)throw rateError||Error('Quota read unavailable')
-  return {raw,view}
+  return {raw,view,ownerProof}
  }
  if(!valid())throw Error('Quota scope changed')
  const fallback=await legacyRead()
- return {raw:fallback,view:null}
+ return {raw:fallback,view:null,ownerProof:null}
 }
 module.exports={readIdleQuota29,firstPartyConfig,firstPartyProvider,PROOF_TIMEOUT_MS}

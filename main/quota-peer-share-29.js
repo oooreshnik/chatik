@@ -76,9 +76,20 @@ function createQuotaPeerStore29({base,profileId}={}){
  }
  function file(owner,kind){check(profile(owner)&&['consent','snapshot'].includes(kind));return path.join(shared,owner+'.'+kind+'.bin')}
  function regular(f){
-  const s=fs.lstatSync(f);check(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1&&s.size>0&&s.size<=MAX&&equalPath(fs.realpathSync.native(f),f))
+  const s=fs.lstatSync(f);check(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1&&s.size>0&&s.size<=MAX&&equalPath(fs.realpathSync.native(f),f));return s
  }
- function read(owner,kind){try{directory(root);directory(shared);const f=file(owner,kind);regular(f);return fs.readFileSync(f)}catch{return null}}
+ function read(owner,kind){
+  let fd
+  try{
+   directory(root);directory(shared);const f=file(owner,kind),before=regular(f)
+   fd=fs.openSync(f,'r');const stat=fs.fstatSync(fd)
+   check(stat.isFile()&&stat.nlink===1&&stat.dev===before.dev&&stat.ino===before.ino&&stat.size===before.size&&stat.size<=MAX)
+   const bytes=Buffer.alloc(stat.size);let at=0
+   while(at<bytes.length){const n=fs.readSync(fd,bytes,at,bytes.length-at,at);check(n>0);at+=n}
+   const after=fs.fstatSync(fd);check(after.size===stat.size&&after.mtimeMs===stat.mtimeMs&&after.ino===stat.ino&&after.nlink===1)
+   return bytes
+  }catch{return null}finally{if(fd!==undefined)try{fs.closeSync(fd)}catch{}}
+ }
  function write(kind,bytes){
   check(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=MAX);directory(root);directory(shared,true)
   const f=file(profileId,kind)
@@ -86,14 +97,14 @@ function createQuotaPeerStore29({base,profileId}={}){
   const tmp=f+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(tmp,bytes,{flag:'wx',mode:0o600})
   try{fs.renameSync(tmp,f)}finally{try{fs.unlinkSync(tmp)}catch(e){if(e.code!=='ENOENT')throw e}}
  }
- function remove(kind){try{directory(root);directory(shared);const f=file(profileId,kind);regular(f);fs.unlinkSync(f)}catch{}}
+ function remove(kind){try{directory(root);directory(shared);const f=file(profileId,kind);regular(f);fs.unlinkSync(f);return true}catch(e){return e.code==='ENOENT'}}
  return Object.freeze({read,write,remove})
 }
 function createQuotaPeerPublisher29({profileId,epoch,key,transportSafe,store,profiles,authorized,consent,now=Date.now}={}){
  check(profile(profileId)&&typeof epoch==='string'&&UUID.test(epoch)&&key?.asymmetricKeyType==='ed25519'&&key.type==='private'&&typeof authorized==='function'&&typeof profiles==='function'&&typeof consent==='function'&&typeof store?.write==='function'&&typeof store?.remove==='function')
  const publicKey=crypto.createPublicKey(key).export({format:'der',type:'spki'}).toString('base64')
  let publicationRevision=0,lastAt=null,lastConsent=null,closed=false
- const erase=()=>{try{store.remove('consent')}catch{}try{store.remove('snapshot')}catch{}}
+ const erase=()=>{let ok=true;try{if(store.remove('consent')===false)ok=false}catch{ok=false}try{if(store.remove('snapshot')===false)ok=false}catch{ok=false}return ok}
  function publish(view){
   try{
    if(closed||!auth(authorized)||!member(profiles,profileId)){erase();return false}
@@ -119,7 +130,7 @@ function createQuotaPeerPublisher29({profileId,epoch,key,transportSafe,store,pro
    lastAt=at;lastConsent=c;return true
   }catch{erase();return false}
  }
- function close(){closed=true;erase()}
+ function close(){closed=true;return erase()}
  return Object.freeze({publish,close})
 }
 const unknown=(id)=>({profileId:id,state:'unknown',checkedAt:null,windows:[],deviceAllowed:false})

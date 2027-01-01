@@ -58,3 +58,14 @@ test('read-only IPC operations bypass initialization and follow no dispatch path
  }
  assert(source.includes('overview:orchestratorOverview(other)'))
 })
+
+test('peer quotas only enter overview from independent main receiver, not activity or controls',()=>{
+ const peer={id:'p2',name:'Peer',asOf:now,summary:{coverage:'observed',active:0,quota:{state:'observed',windows:[{remainingPercent:99}]}}}
+ const q={profileId:'p2',state:'observed',checkedAt:now-1000,windows:[{durationMins:300,remainingPercent:65,resetAt:now+60000}],deviceAllowed:true,identity:'secret',permission:true}
+ const v=build({authorized:true,profileId:'p1',now,peerSummaries:[peer],peerQuotas:[q]})
+ assert.deepEqual(v.peers[0].quota,{version:1,profileId:'p2',state:'observed',checkedAt:now-1000,windows:[{durationMins:300,remainingPercent:65,resetAt:now+60000}]})
+ for(const bad of [{...q,profileId:'other'},{...q,checkedAt:now-90001},{...q,state:'unknown'},{...q,windows:[{durationMins:300,remainingPercent:101,resetAt:null}]}]){
+  assert.equal(build({authorized:true,profileId:'p1',now,peerSummaries:[peer],peerQuotas:[bad]}).peers[0].quota.state,'unknown')
+ }
+ assert.equal(build({authorized:true,profileId:'p1',now,peerSummaries:[peer],peerQuotas:[q,q]}).peers[0].quota.state,'unknown')
+})

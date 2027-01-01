@@ -13,12 +13,11 @@ const statusText=v=>status[v]||'Не подтверждено'
 const clock=v=>Number.isSafeInteger(v)&&v>0?new Date(v).toLocaleString('ru-RU',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'Нет данных'
 function section(title,detail){const part=el('section','co-part');part.append(el('h4','',title));if(detail)part.append(el('p','co-caption',detail));return part}
 function appendQuota(host,quota){
- const state=quota?.state,desc=state==='unverified'?'Свежесть наблюдения есть; привязка к аккаунту не подтверждена':state==='stale'?'Последнее наблюдение устарело':state==='available'||state==='blocked'?'Подтверждённое наблюдение':'Нет подтверждённых данных'
+ const state=quota?.state,desc=state==='unverified'?'Свежесть наблюдения есть; привязка к аккаунту не подтверждена':state==='stale'?'Последнее наблюдение устарело':state==='observed'?'Подтверждённые лимиты, только просмотр':state==='available'||state==='blocked'?'Подтверждённое наблюдение':'Нет подтверждённых данных'
  host.append(el('p','co-caption','Квота Codex: '+desc+(quota?.checkedAt?' · '+clock(quota.checkedAt):'')))
- // Only a future identity/permission-verified view may include windows.
- // State is already an identity-verified provider observation. Permission
- // controls execution, not whether the user may see their confirmed quota.
- if(!['available','blocked'].includes(state))return
+ // Local identity-verified and explicitly consented remote observations are
+ // numbers for display only, never permission to execute.
+ if(!['available','blocked','observed'].includes(state))return
  for(const q of Array.isArray(quota.windows)?quota.windows.slice(0,4):[]){
   if(q.stale||!Number.isFinite(q.remainingPercent)||q.remainingPercent<0||q.remainingPercent>100)continue
   const p=el('div','co-meter'),tag=q.durationMins===300?'5 часов':q.durationMins===10080?'7 дней':q.durationMins===1440?'24 часа':Number.isInteger(q.durationMins)?q.durationMins+' мин':'Окно квоты'
@@ -54,7 +53,7 @@ export function renderOrchestratorOverview(host,view){
   if(pool.truncated||pool.rows.length>15)records.append(el('p','co-caption','Показаны первые '+Math.min(15,pool.rows.length)+' из '+number(pool.total)+' записей. Полный журнал остаётся в исходных разделах.'))
  }
  root.append(records)
- const meta=section('Квоты и профили','Проценты не выдаются без подтверждённой привязки к аккаунту. Другие профили — только разрешённая числовая сводка; рабочие данные не передаются.')
+ const meta=section('Квоты и профили','Проценты не выдаются без подтверждённой привязки к аккаунту. Лимиты других профилей — только по их отдельному согласию; рабочие данные не передаются.')
  appendQuota(meta,view.local.quota)
  for(const p of Array.isArray(view.peers)?view.peers.slice(0,5):[]){
   const r=el('article','co-row');r.append(el('strong','',safeLabel(p.name,'Профиль')),el('small','co-caption',p.state==='observed'||p.state==='partial'?'Разрешённая сводка · активно: '+number(p.active)+(p.state==='partial'?' (неполная)':''):'Нет свежей разрешённой сводки'));appendQuota(r,p.quota);meta.append(r)

@@ -228,7 +228,7 @@ function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
      legacyRead:()=>proofRpc(ownerSession,'account/rateLimits/read',{},signal),
      onLegacyRaw:raw=>{legacyRaw=raw;legacyReadCompleted=true}})
     if(ended)return
-    if(result.view&&ownerScope())try{ownerQuota.publish(result.view)}catch{}
+    if(result.view&&result.ownerProof&&ownerScope())try{ownerQuota.publish(result.view,result.ownerProof)}catch{}
     finish(windowsOf(result.raw?.rateLimits))
    }catch{if(!ended){if(legacyReadCompleted&&!signal.aborted)finish(windowsOf(legacyRaw?.rateLimits));else cancel()}}
   }

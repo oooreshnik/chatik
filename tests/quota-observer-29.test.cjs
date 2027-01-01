@@ -29,11 +29,13 @@ test('read-only same pipe account-read sandwich, one flight, success throttle an
  assert.ok(calls.every(x=>x.session===primarySession&&!x.signal.aborted))
  assert.equal(v.state,'available');assert.equal(v.windows[0].remainingPercent,80);assert.equal(v.profileId,'primary')
  assert.deepEqual(o.view(),v)
- const json=JSON.stringify(v)
+ const proof=o.ownerProof();assert.match(proof.identity,/^[a-f0-9]{64}$/);assert.equal(proof.profileId,'primary');assert.equal(proof.checkedAt,T)
+ const json=JSON.stringify(v);assert(!json.includes(proof.identity))
  for(const x of ['acct_fixture','user_fixture','Fixture','fixture@example.invalid','epoch_1','session'])assert.equal(json.includes(x),false)
  f.step(MIN_REFRESH-1);await o.refresh();assert.equal(calls.length,3)
  f.step(1);f.setHandler((s,m)=>m==='account/read'?readAccount():data(33))
- const next=await o.refresh();assert.equal(calls.length,6);assert.equal(next.windows[0].remainingPercent,67)
+ const next=await o.refresh();assert.equal(calls.length,6);assert.equal(next.windows[0].remainingPercent,67);assert.equal(o.ownerProof().identity,proof.identity)
+ o.invalidate();assert.equal(o.ownerProof(),null)
 })
 test('unverified authority and forbidden contexts never issue requests',async()=>{
  for(const bad of [{authorized:false},{online:false},{routeVerified:false},{firstParty:false},{profileId:'../wrong'},{epoch:'https://private.invalid'},{session:null},{threadId:'../wrong thread'}]){

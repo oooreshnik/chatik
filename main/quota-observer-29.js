@@ -50,6 +50,13 @@ function createQuotaObserver29({scope,request,now=Date.now,timeoutMs=15000}={}){
   return value
  }
  function view(){return project(current())}
+ // Main-only opaque digest for binding consent to the same provider account.
+ // Never put this in the public view or renderer/device payload.
+ function ownerProof(){
+  const s=current(),v=project(s)
+  return s&&lastOutcome==='success'&&observation?.identity&&['available','blocked'].includes(v.state)
+   ?{profileId:s.profileId,identity:observation.identity,checkedAt:observation.checkedAt}:null
+ }
  async function rpc(expected,revision,abort,method,params){
   if(abort.signal.aborted||!stillBound(expected,revision))throw INVALID_SCOPE
   let listener
@@ -110,6 +117,6 @@ function createQuotaObserver29({scope,request,now=Date.now,timeoutMs=15000}={}){
  }
  // Owner calls invalidate before dropping/transferring its session/authority.
  // A late promise completion cannot revive the old observation.
- return {view,refresh,invalidate:clear}
+ return {view,refresh,ownerProof,invalidate:clear}
 }
 module.exports={createQuotaObserver29,MIN_REFRESH,MIN_FAILURE}

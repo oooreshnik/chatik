@@ -11,7 +11,7 @@ const rates={accountId:'fixture-acct',ordinaryUsageAllowed:true,rateLimits:{limi
 const config={config:{model_provider:null}}
 const providers={defaultProviderId:'openai',data:[{id:'openai',baseUrl:null,settings:{type:'openai'}}]}
 function fixture({handle,enabled=true,timeout=2000}={}){
- const child=new EventEmitter(),calls=[],published=[]
+ const child=new EventEmitter(),calls=[],published=[],proofs=[]
  child.stdout=new PassThrough();child.stderr=new PassThrough()
  let valid=true,kills=0,accountReads=0
  const send=m=>child.stdout.write(JSON.stringify(m)+'\n')
@@ -27,8 +27,8 @@ function fixture({handle,enabled=true,timeout=2000}={}){
   done()
  }})
  child.kill=()=>{kills++;child.stdout.end();child.stderr.end();return true}
- const capability=enabled?{scope:()=>valid?{profileId:'primary',epoch:'fixture_epoch',authorized:true,online:true,routeVerified:true}:null,publish:view=>published.push(view)}:null
- return {calls,published,killCount:()=>kills,run:()=>queryOnChild(child,false,new AbortController().signal,timeout,null,capability)}
+ const capability=enabled?{scope:()=>valid?{profileId:'primary',epoch:'fixture_epoch',authorized:true,online:true,routeVerified:true}:null,publish:(view,proof)=>{published.push(view);proofs.push(proof)}}:null
+ return {calls,published,proofs,killCount:()=>kills,run:()=>queryOnChild(child,false,new AbortController().signal,timeout,null,capability)}
 }
 const HANG=Symbol('hang'),ERROR={rpcError:true}
 const methods=x=>x.calls.map(c=>c.method)
@@ -37,6 +37,7 @@ test('exact owning idle pipe, one provider rateLimits read, legacy result unchan
  const x=fixture();assert.deepEqual(await x.run(),windowsOf(rates.rateLimits));assert.deepEqual(methods(x),exact);assert.equal(x.killCount(),1)
  assert.deepEqual(x.calls[4].params,{refreshToken:false});assert.deepEqual(x.calls[5].params,{excludeResetCreditDetails:true});assert.deepEqual(x.calls[6].params,{refreshToken:false})
  assert.equal(x.published.length,1);const v=x.published[0];assert.equal(v.state,'available');assert.equal(v.windows[0].remainingPercent,77)
+ assert.match(x.proofs[0].identity,/^[a-f0-9]{64}$/);assert.equal(x.proofs[0].profileId,'primary');assert(!JSON.stringify(v).includes(x.proofs[0].identity))
  for(const secret of ['fixture-user','fixture-acct','fixture@example.invalid','fixture_epoch'])assert(!JSON.stringify(v).includes(secret))
 })
 test('unprivileged/legacy query sends identical old requests, never attempts proof',async()=>{

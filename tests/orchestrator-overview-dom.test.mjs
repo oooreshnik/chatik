@@ -60,3 +60,11 @@ test('profile channel state separates closed, absent, local, fresh and stale evi
  const cases=[profileChannelText({running:false},null,null,null,now),profileChannelText(p,null,null,null,now),profileChannelText(p,{...t,local:true},null,null,now),profileChannelText(p,t,null,null,now),profileChannelText(p,{...t,asOf:now-60000},null,null,now)]
  assert.equal(new Set(cases).size,5)
 })
+
+test('remote observed quota renders as read-only percentage, unknown remote quota never renders numbers',()=>{
+ const host=new Node('main'),base={version:1,available:true,profileId:'primary',observedAt:now,local:{name:'Primary',activity:{rows:[]},quota:null},peers:[]}
+ const q={state:'observed',profileId:'peer',checkedAt:now,windows:[{durationMins:300,remainingPercent:65,resetAt:now+60000}]}
+ render(host,{...base,peers:[{profileId:'peer',name:'Peer',quota:q}]})
+ assert.equal(find(host,n=>n.tagName==='PROGRESS')?.value,65);assert(host.textContent.includes('65%'));assert(!find(host,n=>n.tagName==='BUTTON'))
+ render(host,{...base,peers:[{profileId:'peer',name:'Peer',quota:{...q,state:'unknown'}}]});assert(!find(host,n=>n.tagName==='PROGRESS'))
+})

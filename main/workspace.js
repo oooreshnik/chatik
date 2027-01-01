@@ -361,9 +361,22 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   return next.b.submit(next.payload,{confirmed:true})
  }
  const commandShare=activityShare?commandModule.createShare({base:activityShare.base,profile:workProfile.id,profiles:activityShare.profiles,authorized:()=>activityShare.authorized()&&!lightSession()}):null
- const commandRefresh=()=>{if(commandJournal&&!lightSession())commandShare?.publish(commandJournal);notificationJournal?.publish()}
+ let quotaPeerService=null
+ // Separate consent/cipher from command control and activity aggregates.
+ // The existing timer is the only background publisher; overview reads never
+ // create a transport, write a ledger, or request provider data.
+ function quotaPeerServiceFor(){
+  if(!activityShare)return null
+  return quotaPeerService??=require('./quota-peer-settings-29').createQuotaPeerService29({
+   base:activityShare.base,home:userDir,profileId:workProfile.id,safe:safeStorage,profiles:profileRows,authorized:controlAvailable,
+   scope:()=>{const v=currentAlarmScope();return v?.kind==='pro'?v.account:null},
+   localProof:()=>quotaOwnerProof(),transportFactory:()=>require('./shared-profile-transport').createSharedTransportSafe({base:activityShare.base})
+  })
+ }
+ function refreshPeerQuota(force=false){try{if(controlAvailable())quotaPeerServiceFor()?.tick(force);else quotaPeerService?.disconnect()}catch{}}
+ const commandRefresh=()=>{if(commandJournal&&!lightSession())commandShare?.publish(commandJournal);notificationJournal?.publish();refreshPeerQuota()}
  const commandTimer=setInterval(commandRefresh,60000);commandTimer.unref?.()
- app.on('before-quit',()=>{clearInterval(commandTimer);commandJournal?.disconnect();commandShare?.optOut();notificationJournal?.disconnect()})
+ app.on('before-quit',()=>{clearInterval(commandTimer);commandJournal?.disconnect();commandShare?.optOut();notificationJournal?.disconnect();quotaPeerService?.disconnect()})
  function notificationTask(data){try{if(!db||!notificationJournal)return false;const chat=db.chats.find(c=>c.id===data.chatId&&c.projectId===data.projectId);if(!chat)return false;return notificationJournal.task(data)}catch{return false}}
  function notificationQuotaSnapshot(value){try{if(!notificationJournal||!value||!/^[a-f0-9]{64}$/.test(value.identity||'')||!Number.isFinite(value.checkedAt)||Math.abs(Date.now()-value.checkedAt)>120000||typeof value.blocked!=='boolean')return;const rows=require('./provider-quota').rateRows(value.rows);if(value.blocked||rows.some(r=>r.percent>=100))notificationJournal.quota({provider:'codex',key:value.identity,blocked:true,at:value.checkedAt});else if(rows.length&&value.blocked===false)notificationJournal.quota({provider:'codex',key:value.identity,blocked:false,at:value.checkedAt})}catch{}}
  function notificationLightUsage(value){try{if(!notificationJournal||!lightSession()||!value)return;const finite=x=>Number.isFinite(x)&&x>=0,daily=finite(value.daily)&&value.daily>0&&finite(value.today),monthly=finite(value.monthly)&&value.monthly>0&&finite(value.period);if(daily&&value.today>=value.daily||monthly&&value.period>=value.monthly)notificationJournal.quota({provider:'light',key:'account',blocked:true});else if(daily&&monthly&&value.enabled===true)notificationJournal.quota({provider:'light',key:'account',blocked:false})}catch{}}
@@ -644,7 +657,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    const working=activeCodex()
    // A refresh attempt cannot leave a previous proof looking current if the
    // route check or busy gate fails before a new pipe is even established.
-   if(verifiedOverviewQuotaCache)verifiedOverviewQuotaCache={...verifiedOverviewQuotaCache,view:{...verifiedOverviewQuotaCache.view,state:'stale',permission:null,windows:[]}}
+   if(verifiedOverviewQuotaCache){verifiedOverviewQuotaCache={...verifiedOverviewQuotaCache,view:{...verifiedOverviewQuotaCache.view,state:'stale',permission:null,windows:[]}};setImmediate(()=>refreshPeerQuota(true))}
    // During a turn read from the same existing app-server. No second CLI,
    // model turn or sign-in while an agent is working.
    if(working.length){
@@ -667,17 +680,29 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    // still leave through quotaRefresh and its original event.
    return codexCtl.readOwnerQuota({
     scope:()=>same()&&ownerQuotaStamp(expected)===stamp?{profileId:workProfile.id,epoch:stamp,authorized:true,online:true,routeVerified:true}:null,
-    publish:view=>{if(same()&&ownerQuotaStamp(expected)===stamp&&view.profileId===workProfile.id)verifiedOverviewQuotaCache={stamp,view:structuredClone(view)}}
+    publish:(view,proof)=>{if(same()&&ownerQuotaStamp(expected)===stamp&&view.profileId===workProfile.id&&proof?.profileId===workProfile.id&&proof.checkedAt===view.checkedAt&&/^[a-f0-9]{64}$/.test(proof.identity)){
+     verifiedOverviewQuotaCache={stamp,view:structuredClone(view),identity:proof.identity}
+     setImmediate(()=>refreshPeerQuota(true))
+    }}
    })
   },emit:value=>{const scope=quotaScope();overviewQuotaCache=scope?{scope,reading:structuredClone(value)}:null;inform({kind:'codex:quota-snapshot',...value})}})
- const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;verifiedOverviewQuotaCache=null;quotaRefresh.clear()}
+ const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;verifiedOverviewQuotaCache=null;quotaRefresh.clear();quotaPeerService?.disconnect()}
+ // The private provider digest is never sent through overview or device IPC.
+ function quotaOwnerProof(){
+  const stamp=ownerQuotaStamp(quotaScope()),v=verifiedOverviewQuotaCache
+  return stamp&&v?.stamp===stamp&&typeof v.identity==='string'&&/^[a-f0-9]{64}$/.test(v.identity)?{identity:v.identity,view:v.view}:null
+ }
  // A read-only view over existing main observations, not a second dispatcher.
  function orchestratorOverview(peerSummaries){
   const now=Date.now();if(!controlAvailable())return overviewModule.unavailableOverview(now)
   const scope=quotaScope(),cache=overviewQuotaCache,reading=scope&&cache?.scope.db===scope.db&&cache.scope.epoch===scope.epoch&&cache.scope.route===scope.route?cache.reading:null
   const verified=verifiedOverviewQuotaCache,stamp=ownerQuotaStamp(scope)
   if(verified&&(!stamp||verified.stamp!==stamp))verifiedOverviewQuotaCache=null
-  return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,verifiedQuota:stamp&&verified?.stamp===stamp?verified.view:null,peerSummaries,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
+  const peerQuotas=quotaPeerService?.readAll()||[],peerRows=[...(peerSummaries||[])]
+  // Quota opt-in is independent of activity sharing; add only current roster
+  // metadata if a quota recipient is missing from the activity aggregate.
+  for(const q of peerQuotas){const p=profileRows().find(x=>x.id===q.profileId&&x.status==='active');if(p&&!peerRows.some(x=>x.id===p.id))peerRows.push({id:p.id,name:p.name,summary:null,asOf:null})}
+  return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,verifiedQuota:stamp&&verified?.stamp===stamp?verified.view:null,peerSummaries:peerRows,peerQuotas,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
  }
 
  function orchestratorPlannerPreview(a){
@@ -711,6 +736,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  let scheduleBinding=null,scheduleBindingEpoch=0
  const clearScheduleBinding=()=>{scheduleBinding=null;scheduleBindingEpoch++}
  codexCtl.handle=async(op,a)=>{
+  if(['codex:login','codex:logout'].includes(op))try{quotaPeerServiceFor()?.revokeShare()}catch{}
   if(['codex:limits','codex:models','codex:schedule-snapshot','codex:recovery-probe','codex:capabilities','codex:login','codex:logout','codex:install'].includes(op))verifiedOverviewQuotaCache=null
   if(['codex:login','codex:logout','codex:install'].includes(op))clearScheduleBinding()
   const scopeDB=op==='codex:schedule-snapshot'?db:null,route=op==='codex:schedule-snapshot'?env().HTTPS_PROXY:null,epoch=scheduleBindingEpoch
@@ -1164,6 +1190,27 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(op==='command-center:control-status')return localControl?.status(a.commandId)||b.status(a.commandId)
     throw Error('Неизвестная команда управления.')
    }
+   if(op==='command-center:quota-config'||op==='command-center:quota-configure'){
+   if(internal||!controlAvailable())throw Error('Quota sharing unavailable')
+   const service=quotaPeerServiceFor()
+   if(!service)throw Error('Quota sharing unavailable')
+   if(op==='command-center:quota-config'){if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length)throw Error('Invalid quota settings request');return service.config()}
+   const keys=['enabled','receiveEnabled','recipients','deviceRecipients','expectedRevision']
+   if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length!==keys.length||keys.some(k=>!Object.hasOwn(a,k))||
+      typeof a.enabled!=='boolean'||typeof a.receiveEnabled!=='boolean'||!Number.isSafeInteger(a.expectedRevision)||
+      !Array.isArray(a.recipients)||!Array.isArray(a.deviceRecipients)||a.recipients.length>4||a.deviceRecipients.length>4||
+      new Set(a.recipients).size!==a.recipients.length||new Set(a.deviceRecipients).size!==a.deviceRecipients.length||a.deviceRecipients.some(x=>!a.recipients.includes(x))||(!a.enabled&&(a.recipients.length||a.deviceRecipients.length)))throw Error('Invalid quota settings request')
+   const before=service.config(),scope=currentAlarmScope(),dbAt=db,proof=quotaOwnerProof()
+   if(!before.available||before.revision!==a.expectedRevision||a.enabled&&(!before.canShare||!proof)||a.recipients.some(x=>!before.profiles.some(p=>p.id===x)))throw Error('Quota settings changed or owner proof unavailable')
+   if(a.enabled||a.receiveEnabled){
+    const labels=ids=>ids.map(id=>before.profiles.find(p=>p.id===id)?.name||id).join(', ')
+    const detail=[a.enabled?'Показывать лимиты этого профиля: '+labels(a.recipients):'Лимиты этого профиля не передаются.',a.deviceRecipients.length?'M5: '+labels(a.deviceRecipients):'M5: нет',a.receiveEnabled?'Показывать самостоятельно разрешённые лимиты других профилей.':'Не показывать чужие лимиты.','Только числа и время сброса; не управление аккаунтами.'].join('\n')
+    const confirm=await dialog.showMessageBox(win(),{type:'question',title:'Обмен лимитами Codex',message:'Разрешить выбранный обмен лимитами?',detail,buttons:['Отмена','Разрешить'],defaultId:0,cancelId:0,noLink:true})
+    if(confirm.response!==1)return service.config()
+    if(!controlAvailable()||db!==dbAt||JSON.stringify(currentAlarmScope())!==JSON.stringify(scope)||service.config().revision!==before.revision||a.enabled&&quotaOwnerProof()?.identity!==proof?.identity)throw Error('Quota owner scope changed')
+   }
+   return service.configure(a,{confirmed:true})
+  }
    if(op==='command-center:snapshot'||op==='command-center:sharing'){
    if(!commandJournal)throw Error('Статистика профиля недоступна')
    if(op==='command-center:sharing'){
@@ -2169,7 +2216,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
       reservation?.check()
       if(!isAuthorized()||db!==sendDB||(!reservation&&!contextValid())||brokerRef&&commandReceiver?.identity()!==brokerRef.identity)throw Error('Контекст запуска изменился.')
       if(windRef&&!windRef.guard())throw Error('Контекст Windsurf изменился.')
-      if(codex)verifiedOverviewQuotaCache=null
+      if(codex){verifiedOverviewQuotaCache=null;setImmediate(()=>refreshPeerQuota(true))}
       activity=chatWork.begin({profileId:workProfile.id,projectId:chat.projectId,executionRoot:cwd,chatId:chat.id,turnId,root:folder,write:!codex||writable,provider:agent.provider,label:agent.name||label,control,branch:parallel})
      if(!parallel&&!job)job=control
      reservation?.release();reservation=null
@@ -2405,7 +2452,6 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   }
  }
  guard('work:call',(e,op,a={})=>dispatch(e,op,a,false))
- return {stop,profileIdentityChanged,notificationProxy,reset(){boundAlarmScope=null;alarm.clear();notificationJournal?.disconnect();notificationJournal=null;cloudClient.clear();cloudDesktop.invalidate();stop();commandJournal?.disconnect();commandJournal=null;commandShare?.optOut();remote?.close();remote=null;db=null}}
+ return {stop,profileIdentityChanged,notificationProxy,reset(){try{quotaPeerServiceFor()?.revokeShare()}catch{}boundAlarmScope=null;alarm.clear();notificationJournal?.disconnect();notificationJournal=null;cloudClient.clear();cloudDesktop.invalidate();stop();commandJournal?.disconnect();commandJournal=null;commandShare?.optOut();remote?.close();remote=null;db=null}}
 }
 module.exports={workspace,read,write,target,reference,indexFiles}
-
