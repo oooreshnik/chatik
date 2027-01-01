@@ -67,7 +67,7 @@ test('actual workspace preview entry point on synthetic DB only reads existing f
 test('renderer text never advertises an executable plan and existing native delegation is preserved',async()=>{
  const {plannerPreviewText}=await import('../renderer/planner-preview-29.mjs')
  const text=plannerPreviewText(run())
- assert(text.includes('недоступен'));assert(text.includes('разрешение'))
+ assert(text.includes('Предпросмотр'));assert(text.includes('разрешение'))
  assert(plannerPreviewText({version:1,state:'preview-only',launch:{available:true}}).includes('недоступен'))
  const ui=fs.readFileSync(path.join(__dirname,'..','renderer','planner-ui.mjs'),'utf8')
  assert(ui.includes("call('orchestrator:planner-preview',snapshot)"))

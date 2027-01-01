@@ -175,14 +175,15 @@ function windowsOf(snapshot){
   return [{kind,label,percent:w.usedPercent,until:Number.isFinite(w.resetsAt)?1000*w.resetsAt:0}]
  })
 }
-async function query(base,env,models,signal,timeout=24000,probe=null,root=base,ownerQuota=null){
+async function query(base,env,models,signal,timeout=24000,probe=null,root=base,ownerQuota=null,ownerExecution=null){
  const row=await runtime.resolve(base,env,{root,signal})
  signal.throwIfAborted()
+ if(ownerExecution&&(row.env.HTTPS_PROXY!==env.HTTPS_PROXY||row.env.CODEX_HOME!==path.join(base,'codex-home')||!ownerExecution.scope()))throw Error('Owner proof scope changed')
  const child=spawn(runtime.checked(row),[...fileStore,'app-server','--listen','stdio://'],{cwd:base,env:row.env,windowsHide:true,shell:false})
- return queryOnChild(child,models,signal,timeout,probe,ownerQuota)
+ return queryOnChild(child,models,signal,timeout,probe,ownerQuota,ownerExecution)
 }
 // Mock fixture can exercise the exact protocol loop without spawning a CLI.
-function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
+function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null,ownerExecution=null){
  child.stderr.resume()
  return new Promise((resolve,reject)=>{
   let ended=false,allModels=[],seenCursors=new Set(),schedulerAccount=null,remoteProof=null
@@ -191,7 +192,8 @@ function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
   const ownerSession=Object.freeze({}),proofPending=new Map()
   let proofSeq=100,proofInvalid=false,proofStarted=false,legacyReadCompleted=false,legacyRaw
   const optional=!!(!models&&!probe&&ownerQuota&&typeof ownerQuota.scope==='function'&&typeof ownerQuota.publish==='function')
-  const ownerScope=()=>{try{const s=optional&&!ended&&!proofInvalid&&!signal.aborted&&ownerQuota.scope();return s?{...s,session:ownerSession}:null}catch{return null}}
+  const execution=!!(!models&&!probe&&!ownerQuota&&ownerExecution&&typeof ownerExecution.scope==='function')
+  const ownerScope=()=>{try{const s=(optional||execution)&&!ended&&!proofInvalid&&!signal.aborted&&(execution?ownerExecution:ownerQuota).scope();return s?{...s,session:ownerSession}:null}catch{return null}}
   const cancel=()=>finish()
   const pipeClosed=()=>legacyReadCompleted&&!signal.aborted?finish(windowsOf(legacyRaw?.rateLimits)):cancel()
   const timer=setTimeout(pipeClosed,timeout)
@@ -232,20 +234,31 @@ function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
     finish(windowsOf(result.raw?.rateLimits))
    }catch{if(!ended){if(legacyReadCompleted&&!signal.aborted)finish(windowsOf(legacyRaw?.rateLimits));else cancel()}}
   }
+  async function observeExecution(){
+   if(proofStarted)return
+   proofStarted=true
+   try{
+    const proof=await require('./owner-execution-proof-29').readExecutionProof29({scope:ownerScope,session:ownerSession,request:proofRpc,signal,timeoutMs:10000})
+    if(!ended&&ownerScope())finish(proof);else cancel()
+   }catch{cancel()}
+  }
   createInterface({input:child.stdout}).on('line',line=>{
    if(ended)return
    let m
    try{m=JSON.parse(line)}catch{return}
-   if(optional&&m?.method&&(m.method==='account/updated'||m.method==='account/login/completed'||m.id!==undefined))proofInvalid=true
+   if((optional||execution)&&m?.method&&(m.method==='account/updated'||m.method==='account/login/completed'||m.id!==undefined)){
+    proofInvalid=true
+    if(execution)return cancel()
+   }
    // Ignore late optional replies after their short deadline; an optional
    // proof error never enters the legacy generic error handler.
-   if(optional&&Number.isInteger(m?.id)&&m.id>100){
+   if((optional||execution)&&Number.isInteger(m?.id)&&m.id>100){
     const p=proofPending.get(m.id)
     if(p){proofPending.delete(m.id);if(m.error||!Object.hasOwn(m,'result'))p.reject(Error('Quota RPC failed'));else p.resolve(m.result)}
     return
    }
    if(m?.error)return cancel()
-   if(m?.id===1){send('initialized',{});if(optional){if(!ownerScope())return cancel();observeIdle()}else send(models==='schedule'?'account/read':models?'model/list':'account/rateLimits/read',models==='schedule'?{refreshToken:false}:{},2)}
+   if(m?.id===1){send('initialized',{});if(execution){if(!ownerScope())return cancel();observeExecution()}else if(optional){if(!ownerScope())return cancel();observeIdle()}else send(models==='schedule'?'account/read':models?'model/list':'account/rateLimits/read',models==='schedule'?{refreshToken:false}:{},2)}
    if(m?.id===2){
     if(models==='schedule'){
      schedulerAccount=m.result?.account
@@ -289,6 +302,7 @@ function queryOnChild(child,models,signal,timeout,probe=null,ownerQuota=null){
     finish(verified)
    }
   })
+  if(ownerExecution!==null&&!execution)return cancel()
   send('initialize',{clientInfo:{name:'nestdesk',title:'NestDesk',version:'1.8.7'}},1)
  })
 }
@@ -316,7 +330,7 @@ async function capabilityProbe(base,env,{root,execute,launch,signal,isAuthorized
   return stillBound()?result:unavailable()
  }catch{return unavailable()}
 }
-const OWNER_QUOTA_29=Symbol('owner-quota-29')
+const OWNER_QUOTA_29=Symbol('owner-quota-29'),OWNER_EXECUTION_29=Symbol('owner-execution-29')
 function controller({base,root=base,prepareLogin,env,inform,isAuthorized,download,execute=run,launch=spawn}){
  let active,pending,opening=false,activeKind='',activeDone=null,modelsCache=[],modelsProxy='',modelsUntil=0
  const stop=()=>active?.abort()
@@ -341,6 +355,11 @@ function controller({base,root=base,prepareLogin,env,inform,isAuthorized,downloa
    if(op==='codex:capabilities')return await capabilityProbe(base,env(),{root,execute,launch,signal,isAuthorized,args:a,currentEnv:env})
    if(op==='codex:recovery-probe'){
     return await query(base,env(),'schedule',signal,24000,a,root)
+   }
+   if(op==='codex:limits'&&a?.[OWNER_EXECUTION_29]){
+    const cap=a[OWNER_EXECUTION_29]
+    if(!isAuthorized()||typeof cap.scope!=='function'||!cap.scope())throw Error('Owner proof unavailable')
+    return await query(base,env(),false,signal,12000,null,root,null,cap)
    }
    if(op==='codex:limits'||op==='codex:models'||op==='codex:schedule-snapshot'){
     if(op==='codex:models'){modelsCache=[];modelsProxy='';modelsUntil=0}
@@ -398,6 +417,6 @@ function controller({base,root=base,prepareLogin,env,inform,isAuthorized,downloa
   if(!row||effort&&!row.efforts.includes(effort))throw Error('Выберите доступную модель и уровень рассуждения')
   return {model,effort}
  }
- return {handle,readOwnerQuota:capability=>handle('codex:limits',{taskMeter:true,[OWNER_QUOTA_29]:capability}),stop,cancelLimits,selection,stale:()=>modelsProxy!==env().HTTPS_PROXY||Date.now()>modelsUntil,busy:()=>!!active}
+ return {handle,readOwnerQuota:capability=>handle('codex:limits',{taskMeter:true,[OWNER_QUOTA_29]:capability}),readOwnerExecutionProof:capability=>{if(!capability||typeof capability.scope!=='function'||!isAuthorized())throw Error('Owner proof unavailable');return handle('codex:limits',{[OWNER_EXECUTION_29]:capability})},stop,cancelLimits,selection,stale:()=>modelsProxy!==env().HTTPS_PROXY||Date.now()>modelsUntil,busy:()=>!!active}
 }
 module.exports={windowsOf,install,login,status,environment,binary,controller,queryOnChild}

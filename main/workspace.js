@@ -653,6 +653,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   query:async expected=>{
    const same=()=>{const v=quotaScope();return !!v&&v.db===expected.db&&v.route===expected.route&&v.epoch===expected.epoch}
    if(!same())throw Error('Область лимитов изменилась.')
+   if(localPlanRun29)throw Error('Local owner planner proof in progress')
    const activeCodex=()=>chatWork.items().filter(r=>r.provider==='codex'&&!r.ended)
    const working=activeCodex()
    // A refresh attempt cannot leave a previous proof looking current if the
@@ -940,6 +941,83 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  })
  const goals=require('./task-goals').createGoals({read:()=>db.goalJournal??[],write:next=>{const before=db.goalJournal;db.goalJournal=next;try{save()}catch(e){db.goalJournal=before;throw e}}})
  let plannerProof=null
+ // Local 2.9 execution is explicit, profile-local and on the existing native
+ // Planner journal. Ordinary planner:prepare/start remains unchanged.
+ let localPlanRun29=null
+ const localPlanIdle29=()=>!job&&!background.size&&!lab.busy()&&!terminals.size&&!importJob&&!downloadCenter.busy()&&!chatWork.count()&&!subagentHarness.count()&&!subagentHarness.pending()&&!workflow.active()&&!worktrees?.isPending(db?.root)
+ function localPlanEntry29(s){
+  const store=db?.planner
+  if(store?.version!==1||store.profile!==s.a.profile||!Array.isArray(store.entries))return null
+  const rows=store.entries.filter(e=>e?.id===s.a.id)
+  return rows.length===1?rows[0]:null
+ }
+ function localPlanChatDigest29(s,appended=0){
+  const c=s.chat,m=c.messages.slice(0,c.messages.length-appended)
+  return digestRecovery(JSON.stringify([s.a.id,s.a.revision,s.a.projectId,s.a.chatId,s.root,s.thread,c.contextStart||0,c.workMode||'code',c.codexAccess||'read',m.length,m.slice(-8),db.studio?.[s.root]||null,db.github?.[s.root]||null,s.a.model,s.a.effort,s.a.access,digestRecovery(s.a.prompt),s.a.autoClose]))
+ }
+ function localPlanCommon29(s,appended=0,providerThread=null){
+  try{
+   if(localPlanRun29!==s||db!==s.db||!controlAvailable()||scheduleProfile!==s.a.profile||db.root!==s.root||env().HTTPS_PROXY!==s.route||quotaEpoch!==s.quotaEpoch||windAuthStamp()!==s.authStamp||childAccountStamp()!==s.accountStamp||!db.chats.includes(s.chat)||s.chat.root!==s.root||s.chat.projectId!==s.a.projectId||(s.chat.codexAccess==='read'?'read':'write')!==s.a.access||
+      !db.projectRegistry?.some(p=>p.id===s.a.projectId&&p.root===s.root&&p.status==='active')||!db.projects.includes(s.root)||s.chat.messages.length!==s.messageCount+appended||localPlanChatDigest29(s,appended)!==s.pinned.contextStamp)return false
+   if((s.chat.codexThread||null)!==(providerThread||s.thread))return false
+   const c=codexCtl.selection(s.a.model,s.a.effort),canonical=fs.realpathSync.native(s.root),st=fs.statSync(canonical)
+   return c.model===s.a.model&&c.effort===s.a.effort&&canonical===s.canonical&&st.isDirectory()&&st.dev===s.dev&&st.ino===s.ino
+  }catch{return false}
+ }
+ function localPlanBefore29(s){
+  if(!localPlanIdle29()||!localPlanCommon29(s))return false
+  const e=localPlanEntry29(s)
+  return !!e&&e.kind==='task'&&e.status==='open'&&e.projectId===s.a.projectId&&e.revision===s.a.revision&&e.updatedAt===s.entryUpdatedAt&&Array.isArray(e.attempts)&&e.attempts.length===0
+ }
+ function localPlanJournal29(s,ref){
+  const e=localPlanEntry29(s),a=e?.attempts?.[0]
+  return !!s.starting&&!!ref&&ref.entryId===s.a.id&&ref.profile===s.a.profile&&ref.projectId===s.a.projectId&&ref.chatId===s.a.chatId&&ref.agent===s.a.agent&&ref.model===s.a.model&&ref.effort===s.a.effort&&ref.access===s.a.access&&ref.prompt===s.a.prompt&&ref.autoClose===s.a.autoClose&&ref.root===s.root&&!!e&&e.kind==='task'&&e.status==='open'&&Array.isArray(e.attempts)&&e.attempts.length===1&&a?.id===ref.attemptId&&a.turnId===ref.turnId&&a.profile===s.a.profile&&a.projectId===s.a.projectId&&a.chatId===s.a.chatId&&['starting','running'].includes(a.status)&&e.revision===s.a.revision+(a.status==='running'?2:1)&&a.verified!==true
+ }
+ function pinLocalPlanProof29(s,proof){
+  if(!require('./owner-execution-proof-29').executionProofMatches29(proof,s.pinned,Date.now()))throw Error('Owner proof unavailable')
+  s.proof=proof
+  plannerProof={identity:proof.legacyIdentity,strictIdentity:proof.strictIdentity,ownerRunId:s.id,checkedAt:proof.checkedAt,root:s.root,route:s.route}
+ }
+ async function runLocalPlan29(a){
+  const local=require('./local-planner-run-29'),unavailable=reason=>({version:1,state:'unavailable',reason})
+  if(!local.validLocalRun29(a)||a.profile!==workProfile.id||!controlAvailable()||localPlanRun29||!localPlanIdle29()||codexCtl.busy())return unavailable('invalid-owner-request')
+  const p=db.projectRegistry?.find(p=>p.id===a.projectId&&p.root===db.root&&p.status==='active'),chat=db.chats?.find(c=>c.id===a.chatId&&c.projectId===a.projectId&&c.root===p?.root)
+  const e=db.planner?.entries?.find(e=>e.id===a.id)
+  if(!p||!chat||!e||e.projectId!==a.projectId||e.revision!==a.revision||e.status!=='open'||e.kind!=='task'||!Array.isArray(e.attempts)||e.attempts.length||!Array.isArray(chat.messages)||!db.projects.includes(p.root))return unavailable('task-or-context-changed')
+  let s
+  try{
+   const canonical=fs.realpathSync.native(p.root),st=fs.statSync(canonical),eq=(x,y)=>process.platform==='win32'?x.toLowerCase()===y.toLowerCase():x===y
+   if(!st.isDirectory()||!eq(path.resolve(p.root),canonical))return unavailable('task-or-context-changed')
+   s={id:crypto.randomUUID(),a:Object.freeze({...a}),db,chat,root:p.root,canonical,dev:st.dev,ino:st.ino,thread:chat.codexThread||null,messageCount:chat.messages.length,entryUpdatedAt:e.updatedAt,route:env().HTTPS_PROXY,authStamp:windAuthStamp(),accountStamp:childAccountStamp(),quotaEpoch,routeCheckedAt:0,starting:false,proof:null}
+   s.pinned=Object.freeze({profileId:a.profile,epoch:digestRecovery(JSON.stringify([workProfile.id,quotaEpoch,s.authStamp,s.accountStamp])),routeStamp:digestRecovery(JSON.stringify([s.route,s.accountStamp])),contextStamp:localPlanChatDigest29(s)})
+   localPlanRun29=s
+   if(!localPlanBefore29(s))return unavailable('task-or-context-changed')
+   return await local.runLocalPlanner29(s.a,{ownerProfileId:a.profile,pinnedScope:s.pinned,
+    readFacts:()=>localPlanBefore29(s)?{scope:{...s.pinned,authorized:true,selected:true,idle:true},entry:localPlanEntry29(s),pool:require('./task-pool-view').snapshotTaskPool({profileId:a.profile,planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow,limit:100})}:null,
+    readStrictProof:async()=>{
+     if(!localPlanBefore29(s)||codexCtl.busy())throw Error('Owner scope changed')
+     await verifyRoute()
+     if(!localPlanBefore29(s)||codexCtl.busy())throw Error('Owner scope changed')
+     s.routeCheckedAt=Date.now()
+     const proof=await codexCtl.readOwnerExecutionProof({scope:()=>localPlanBefore29(s)?{...s.pinned,authorized:true,online:true,routeVerified:true,ownerSelected:true,routeCheckedAt:s.routeCheckedAt}:null})
+     if(!localPlanBefore29(s))throw Error('Owner scope changed')
+     return proof
+    },
+    confirmNative:async v=>{
+     const answer=await dialog.showMessageBox(win(),{type:'question',title:'Планировщик Чатик 2.9',message:'Запустить это поручение в текущем профиле?',detail:[workProfile.name+' / '+p.name+' / '+chat.title,canonical,v.agent+' / '+v.model+' / '+v.effort,v.access==='write'?'Запись в выбранном проекте':'Только чтение',v.autoClose?'Закрыть задачу только после подтверждённого результата':'Сохранить задачу открытой','Обычный контекст выбранного чата включается; другой профиль не используется. Повторный запуск автоматически не выполняется.',v.prompt].join('\n\n'),buttons:['Отмена','Запустить'],defaultId:0,cancelId:0,noLink:true})
+     return answer.response===1&&localPlanBefore29(s)
+    },
+    prepareNative:(v,proof)=>{if(!localPlanBefore29(s))throw Error('Owner scope changed');pinLocalPlanProof29(s,proof);return planner.handle('planner:prepare',v)},
+    discardNative:v=>planner.handle('planner:discard-proposal',v),
+    startNative:(v,{proof})=>{
+     if(!localPlanBefore29(s)||Date.now()>=v.expiresAt)throw Error('Owner scope changed')
+     pinLocalPlanProof29(s,proof);s.starting=true
+     return planner.handle('planner:start',{proposalId:v.proposalId,consent:v.consent})
+    }
+   })
+  }catch{return unavailable('owner-proof-unavailable')}
+  finally{if(s&&localPlanRun29===s){localPlanRun29=null;if(plannerProof?.ownerRunId===s.id)plannerProof=null}}
+ }
  async function plannerSnapshot(){
   if(!db||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled||scheduleBusy()||chatWork.count())throw Error('Для поручения нужен свободный локальный Codex в исходном профиле.')
   const beforeDB=db,root=db.root,route=env().HTTPS_PROXY
@@ -963,7 +1041,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(v.ok!==true)return {...partial,busy:scheduleBusy()||chatWork.count()>0}
   const choice=codexCtl.selection(ref.model,ref.effort)
   if(choice.model!==ref.model||choice.effort!==ref.effort)return partial
-  const stamp=digestRecovery(JSON.stringify([scheduleProfile,p.id,v.stamp,plannerProof.identity,c.id,c.messages.length,c.codexThread||null,c.contextStart||0,c.workMode||'code',ref.agent,choice.model,choice.effort,c.codexAccess||'read']))
+  const stamp=digestRecovery(JSON.stringify([scheduleProfile,p.id,v.stamp,plannerProof.identity,c.id,c.messages.length,c.codexThread||null,c.contextStart||0,c.workMode||'code',ref.agent,choice.model,choice.effort,c.codexAccess||'read',...(plannerProof.ownerRunId?[plannerProof.strictIdentity,plannerProof.ownerRunId]:[])]))
   return {...partial,root:p.root,projectSelected:db.root===p.root,chatId:c.id,chatAvailable:true,agent:ref.agent,model:choice.model,effort:choice.effort,access:c.codexAccess==='read'?'read':'write',authorized:isAuthorized()&&localTest()&&!lightSession(),busy:scheduleBusy()||chatWork.count()>0,stamp}
  }
  function plannerArtifacts(root,reply){
@@ -985,6 +1063,14 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  const planner=require('./planner').createPlanner({profile:scheduleProfile,read:()=>db.planner,
   authorized:()=>!!db&&isAuthorized(),write:next=>{const before=db.planner;db.planner=next;try{save()}catch(e){db.planner=before;throw e}},scope:plannerScope,emit:inform,
   dispatch:async ref=>{
+   if(localPlanRun29){
+    const s=localPlanRun29
+    if(!localPlanIdle29()||!localPlanCommon29(s)||!localPlanJournal29(s,ref)||!require('./owner-execution-proof-29').executionProofMatches29(s.proof,s.pinned,Date.now()))throw Error('Owner plan journal or scope changed')
+    pinLocalPlanProof29(s,s.proof)
+    const actual=plannerScope(ref)
+    if(actual.stamp!==ref.stamp||actual.root!==ref.root||actual.busy)throw Error('Owner plan scope changed')
+    return dispatch(null,'send',{id:ref.chatId,root:ref.root,turnId:ref.turnId,prompt:ref.prompt,draft:ref.prompt,files:[],write:ref.access==='write',effort:ref.effort,codexModel:ref.model,agent:ref.agent,plannerRef:{...ref,identity:s.proof.legacyIdentity,ownerRunId:s.id}},true)
+   }
    if(workflow.active())throw Error('Выполняется цепочка агентов')
     await plannerSnapshot()
     if(workflow.active())throw Error('Выполняется цепочка агентов')
@@ -1241,9 +1327,10 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      }
      return workflow.handle(op,a)
    }
+   if(op==='orchestrator:planner-run'){if(internal)throw Error('Invalid owner run');return runLocalPlan29(a)}
    if(typeof op==='string'&&op.startsWith('planner:')){
    if(!isAuthorized())throw Error('Ежедневник недоступен')
-   if(op==='planner:prepare'||op==='planner:start'){if(workflow.active())throw Error('Выполняется цепочка агентов');await plannerSnapshot();if(workflow.active())throw Error('Выполняется цепочка агентов')}
+   if(op==='planner:prepare'||op==='planner:start'){if(localPlanRun29)throw Error('Finish the current 2.9 planner confirmation first');if(workflow.active())throw Error('Выполняется цепочка агентов');await plannerSnapshot();if(workflow.active())throw Error('Выполняется цепочка агентов')}
    return planner.handle(op,a)
   }
   if(op==='recovery:view-save'||op==='recovery:view-get'){
@@ -2065,6 +2152,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      if(originWorktree){await verifyWorktreeRecord(originWorktree);if(!contextValid())throw Error('Контекст рабочей копии изменился.')}
      if(parallel&&(!localTest()||!isAuthorized()||lightSession()||db.room?.enabled||a.files?.length||a.worktreeConfirmed!==true))throw Error('Нужно явно подтвердить запуск Codex в отдельной рабочей копии без вложений.')
     const resumed=internal?a.recovery:null,plannerRef=internal?a.plannerRef:null,brokerRef=internal?a.brokerRef:null,windRef=internal?a.windRef:null
+    if(plannerRef?.ownerRunId&&(!localPlanRun29||localPlanRun29.id!==plannerRef.ownerRunId||!localPlanCommon29(localPlanRun29)||!localPlanJournal29(localPlanRun29,plannerRef)))throw Error('Owner plan no longer current')
     if(windRef&&!windRef.guard())throw Error('Команда остановлена или изменился чат.')
     if(!internal&&(a.recovery||a.scheduledId||a.plannerRef||a.brokerRef))throw Error('Internal recovery operation')
     if(!resumed&&a.id&&recovery.list().some(x=>x.chatId===a.id&&x.root===origin&&!['completed','cancelled','error','abandoned'].includes(x.status)))throw Error('Review or abandon the interrupted task in the recovery card first.')
@@ -2245,7 +2333,12 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
        if(!overlap)quotaBefore=await captureQuota()
        if(!resumed&&localTest()&&!db.room?.enabled){
         const p=pm.view(db).find(x=>x.root===folder&&x.status==='active')
-        const snap=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true}).catch(()=>null)
+        let snap
+        if(plannerRef?.ownerRunId){
+         const s=localPlanRun29
+         if(!s||s.id!==plannerRef.ownerRunId||!localPlanCommon29(s,2)||!localPlanJournal29(s,plannerRef)||!require('./owner-execution-proof-29').executionProofMatches29(s.proof,s.pinned,Date.now()))throw Error('Owner execution proof changed')
+         snap={identity:s.proof.legacyIdentity,checkedAt:s.proof.checkedAt,blocked:false,rows:s.proof.quota.windows.map(w=>({kind:w.kind,percent:w.usedPercent,until:w.resetAt,durationMins:w.durationMins}))}
+        }else snap=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true}).catch(()=>null)
          const scheduledClaim=internal&&a.scheduledId?db.scheduledMessages?.find(r=>r.id===a.scheduledId&&r.profile===scheduleProfile&&r.status==='starting'&&r.projectId===p?.id&&r.chatId===chat.id&&r.root===folder&&r.agent===(a.agent||'codex')&&r.model===selected.model&&r.effort===selected.effort&&r.access===(writable?'write':'read')):null
          if(internal&&a.scheduledId&&(!scheduledClaim||require('./scheduled').checkScheduleQuota(scheduledClaim,snap)!=='ready'))throw Error('Аккаунт или квота запланированной задачи больше не подтверждены. Запрос не отправлен.')
          if(brokerRef&&(!snap?.identity||snap.blocked!==false||!commandReceiver?.matchesProof(snap.identity,brokerRef.identity)))throw Error('Аккаунт или лимиты принимающего профиля изменились.')
@@ -2330,7 +2423,20 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
         const fresh=await codexCtl.handle('codex:schedule-snapshot',{taskMeter:true})
         if(claimNow()!==pinned||authStamp()!==auth||!recoveryModule.snapshotReady(fresh,pinned.quota,pinned.accountIdentity,Date.now()))throw Error('Аккаунт или восстановление лимита не подтверждены. Запрос не отправлен.')
        }
-       task=(codex?agents.codex:engine.start)({...(codex?{bin:cli.binary(userDir,childEnv),writable,images,effort:selected.effort,codexModel:selected.model,githubMcp:bridge?.config,subagentMcp:subagentBridge?.config}:{}),cwd,env:childEnv,model,prompt:makePrompt(),session:thread,emit:data=>{
+       const agentArgs={...(codex?{bin:cli.binary(userDir,childEnv),writable,images,effort:selected.effort,codexModel:selected.model,githubMcp:bridge?.config,subagentMcp:subagentBridge?.config}:{}),cwd,env:childEnv,model,prompt:makePrompt(),session:thread}
+       if(plannerRef?.ownerRunId){
+        const s=localPlanRun29,proofAPI=require('./owner-execution-proof-29')
+        const validRun=()=>{
+         try{
+          const r=db.recoveryJournal?.find(x=>x.id===recoveryId&&x.turnId===turnId&&x.chatId===chat.id&&x.profile===scheduleProfile)
+          return !!(s&&s.id===plannerRef.ownerRunId&&codex&&!parallel&&!overlap&&!stopped&&!providerEnd&&contextValid()&&localPlanCommon29(s,2,providerThread)&&localPlanJournal29(s,plannerRef)&&proofAPI.executionProofMatches29(s.proof,s.pinned,Date.now())&&job===control&&chatWork.count()===1&&chatWork.get(chat.id,turnId)===activity&&!activity.ended&&folder===s.root&&fs.realpathSync.native(cwd)===s.canonical&&chat===s.chat&&chat.messages.at(-1)===reply&&chat.messages.at(-2)?.role==='user'&&chat.messages.at(-2)?.text===s.a.prompt&&a.prompt===s.a.prompt&&selected.model===s.a.model&&selected.effort===s.a.effort&&(writable?'write':'read')===s.a.access&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY&&r&&['dispatching','running'].includes(r.status)&&r.accountIdentity===s.proof.legacyIdentity)
+         }catch{return false}
+        }
+        if(!validRun())throw Error('Owner native attempt or recovery receipt changed')
+        const turnBinding=proofAPI.executionTurnBinding29(agentArgs)
+        agentArgs.executionGate29=proofAPI.createExecutionGate29({expectedProof:s.proof,nativeAttemptId:plannerRef.attemptId,nativeTurnId:turnId,expectedTurnBinding:turnBinding,scope:()=>validRun()?{...s.pinned,authorized:true,online:true,routeVerified:true,ownerSelected:true,routeCheckedAt:s.routeCheckedAt,confirmed:true,journaled:true,nativeAttemptId:plannerRef.attemptId,nativeTurnId:turnId,turnBinding}:null})
+       }
+       task=(codex?agents.codex:engine.start)({...agentArgs,emit:data=>{
        if(data.kind==='provider-quota-snapshot'){
          try{if(codex&&activity&&chatWork.get(chat.id,turnId)===activity&&!activity.ended&&!stopped&&!providerEnd&&db===sendDB&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY){quotaRefresh.observe(data.rows);if(recoveryId||resumed?.recoveryId)recovery.observeQuota(recoveryId||resumed.recoveryId,data.rows)}}catch{}
          return

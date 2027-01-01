@@ -1,5 +1,5 @@
 // Standalone planner page for Chatik 1.8.7. Renderer only requests typed operations.
-import {plannerPreviewIdle,plannerPreviewText} from './planner-preview-29.mjs'
+import {plannerPreviewIdle,plannerPreviewText,plannerRunText} from './planner-preview-29.mjs'
 export function mountPlanner({container,call,context,notify,decide,openChat,openArtifact,chooseProject,onClose,subscribe}){
  const el=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
  const button=(text,action,cls='')=>{const b=el('button',cls,text);b.type='button';b.onclick=async()=>{try{await action()}catch(e){notify(String(e?.message||e))}};return b}
@@ -148,6 +148,17 @@ export function mountPlanner({container,call,context,notify,decide,openChat,open
    control.onchange=()=>{old?.();previewGeneration++;preview.disabled=false;previewStatus.textContent=plannerPreviewIdle}
   }
   d.append(preview,previewStatus)
+  const run29=button('Проверить и запустить по плану 2.9',async()=>{
+   run29.disabled=true;preview.disabled=true;send.disabled=true
+   previewGeneration++;previewStatus.textContent='Проверяю аккаунт, маршрут и лимиты; затем потребуется отдельное подтверждение.'
+   try{
+    const result=await call('orchestrator:planner-run',{...previewRequest(),prompt:prompt.value.trim(),autoClose:auto.checked})
+    if(d.isConnected)previewStatus.textContent=plannerRunText(result)
+    notify(plannerRunText(result))
+    if(result?.state==='recorded'||result?.state==='review-required')d.close()
+    await refresh()
+   }finally{if(d.isConnected){run29.disabled=false;preview.disabled=false;send.disabled=false}}
+  },'pl-primary')
   const send=button('Проверить и подтвердить',async()=>{
    send.disabled=true
    try{
@@ -161,7 +172,7 @@ export function mountPlanner({container,call,context,notify,decide,openChat,open
     await refresh()
    }finally{if(send.isConnected)send.disabled=false}
   },'pl-primary')
-  d.append(send)
+  d.append(run29,send)
  }
  async function refresh(){
   const seq=++revision

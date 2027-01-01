@@ -143,4 +143,9 @@ function claimExecutionGate29(token,{session,request,turnBinding}={}){
   invalidate
  })
 }
-module.exports={readExecutionProof29,createExecutionGate29,claimExecutionGate29,executionTurnBinding29}
+// The owner controller uses the same private brand on every preflight;
+ // a public DTO, old cache or serialized identity cannot be promoted.
+function executionProofMatches29(proof,scope,now,previous=null){
+ return proofCurrent(proof,now)&&sameScope(proof,scope)&&(!previous||sameProof(previous,proof,now))
+}
+module.exports={readExecutionProof29,createExecutionGate29,claimExecutionGate29,executionTurnBinding29,executionProofMatches29}

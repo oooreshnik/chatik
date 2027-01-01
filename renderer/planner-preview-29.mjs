@@ -26,6 +26,18 @@ export function plannerPreviewText(v){
  const parts=[reasons[v.reason]||'Предварительная проверка не подтвердилась.']
  if(v.quota&&Object.hasOwn(quotaLabels,v.quota.state))parts.push('Лимиты: '+quotaLabels[v.quota.state]+'.')
  if(v.graph&&Object.hasOwn(graphLabels,v.graph.reason))parts.push('Граф: '+graphLabels[v.graph.reason]+'.')
- parts.push('Запуск из плана пока недоступен: не связаны разрешение, аккаунт и маршрут. Обычное поручение Планировщика не изменилось.')
+ parts.push('Предпросмотр не выдаёт разрешение. Локальный запуск по плану требует отдельной проверки аккаунта и родного подтверждения. Обычное поручение Планировщика не изменилось.')
  return parts.join('\n')
+}
+
+export function plannerRunText(v){
+ if(v?.version!==1)return 'Не удалось подтвердить запуск по плану. Проверь журнал задачи.'
+ if(v.state==='cancelled')return 'Поручение не запущено: подтверждение отклонено.'
+ if(v.state==='review-required')return 'Исход поручения не подтверждён полностью. Проверь журнал; повторной отправки не будет.'
+ if(v.state==='recorded'){
+  const status={result:'Результат записан в журнале. Проверь его и при необходимости заверши задачу.',failed:'Попытка завершилась ошибкой; смотри журнал.',cancelled:'Попытка отменена; смотри журнал.', 'waiting-quota':'Попытка остановлена по лимиту; смотри журнал.'}
+  return status[v.attemptStatus]||'Попытка записана. Проверь журнал задачи.'
+ }
+ const reasons={'invalid-owner-request':'Проверь выбранный профиль Pro, модель Codex, задачу без прошлых попыток и текст до 20 000 символов.','task-or-context-changed':'Задача, проект или чат изменились. Обнови их и проверь снова.','owner-proof-unavailable':'Тот же аккаунт, маршрут и доступный лимит Codex не подтверждены. Задача не отправлена.','proposal-not-current':'Контекст или разрешение изменились; задача не отправлена.','native-preflight-failed':'Проверка перед запуском не прошла; задача не отправлена.'}
+ return reasons[v.reason]||'Проверка запуска по плану не прошла. Открой журнал задачи; обычное поручение доступно отдельно.'
 }
