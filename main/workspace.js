@@ -680,6 +680,33 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   return overviewModule.buildOrchestratorOverview({authorized:true,profileId:workProfile.id,profileName:workProfile.name,active:activeProjects(),quota:reading,verifiedQuota:stamp&&verified?.stamp===stamp?verified.view:null,peerSummaries,now,poolSources:{planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow}})
  }
 
+ function orchestratorPlannerPreview(a){
+  return require('./orchestrator-planner-preview-29').previewLocalPlanner(a,{
+   authorized:()=>controlAvailable(),profileId:()=>workProfile.id,
+   readEntry:id=>{
+    const store=db?.planner
+    if(store?.version!==1||store.profile!==workProfile.id||!Array.isArray(store.entries))return null
+    const entries=store.entries.filter(e=>e?.id===id)
+    return entries.length===1?entries[0]:null
+   },
+   // Raw existing registry only: pm.view() may initialize/migrate it.
+   readScope:ref=>{
+    const projects=Array.isArray(db?.projectRegistry)?db.projectRegistry.filter(p=>p?.id===ref.projectId):[]
+    const p=projects.length===1?projects[0]:null
+    const chats=p&&Array.isArray(db?.chats)?db.chats.filter(c=>c?.id===ref.chatId&&c.projectId===p.id&&c.root===p.root):[]
+    const chat=chats.length===1?chats[0]:null
+    let modelKnown=false
+    try{const selection=codexCtl.selection(ref.model,ref.effort);modelKnown=selection.model===ref.model&&selection.effort===ref.effort}catch{}
+    return {profileId:workProfile.id,projectId:ref.projectId,chatId:ref.chatId,
+     projectActive:p?.status==='active'&&Array.isArray(db.projects)&&db.projects.includes(p.root),projectSelected:!!p&&db.root===p.root,
+     chatAvailable:!!chat,actualAccess:chat?(chat.codexAccess==='read'?'read':'write'):null,nativeCodex:ref.agent==='codex',modelKnown,
+     busy:!!(scheduleBusy()||chatWork.count()||subagentHarness.count()||subagentHarness.pending()||workflow.active()||worktrees?.isPending(db.root))}
+   },
+   readPool:()=>require('./task-pool-view').snapshotTaskPool({profileId:workProfile.id,planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow,limit:100}),
+   readQuota:()=>{const scope=quotaScope(),stamp=ownerQuotaStamp(scope),v=verifiedOverviewQuotaCache;return stamp&&v?.stamp===stamp?v.view:null}
+  })
+ }
+
  const codexHandle=codexCtl.handle.bind(codexCtl)
  let scheduleBinding=null,scheduleBindingEpoch=0
  const clearScheduleBinding=()=>{scheduleBinding=null;scheduleBindingEpoch++}
@@ -1024,6 +1051,10 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(op==='orchestrator:overview'){
    if(internal||!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length)throw Error('Invalid overview request')
    return orchestratorOverview()
+  }
+  if(op==='orchestrator:planner-preview'){
+   if(internal)throw Error('Invalid planner preview request')
+   return orchestratorPlannerPreview(a)
   }
   init()
   if(typeof op==='string'&&op.startsWith('notifications:')){

@@ -1,4 +1,5 @@
 // Standalone planner page for Chatik 1.8.7. Renderer only requests typed operations.
+import {plannerPreviewIdle,plannerPreviewText} from './planner-preview-29.mjs'
 export function mountPlanner({container,call,context,notify,decide,openChat,openArtifact,chooseProject,onClose,subscribe}){
  const el=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
  const button=(text,action,cls='')=>{const b=el('button',cls,text);b.type='button';b.onclick=async()=>{try{await action()}catch(e){notify(String(e?.message||e))}};return b}
@@ -129,6 +130,24 @@ export function mountPlanner({container,call,context,notify,decide,openChat,open
   if(chooseProject)d.append(button('Открыть выбранный проект',async()=>{if(project.value&&project.value!==context().projectId){d.close();await chooseProject(project.value)}}))
   d.append(label('Точный промпт',prompt),label('Закрыть задачу автоматически, только если результат подтверждён системой',auto))
   if(hasUncertain)d.append(label('Я проверил предыдущий неопределённый результат и разрешаю новое поручение',reviewed))
+  // Explicit read-only check, independent of the existing native delegation.
+  let previewGeneration=0
+  const previewStatus=el('p','pl-hint',plannerPreviewIdle);previewStatus.setAttribute('role','status');previewStatus.style.whiteSpace='pre-line'
+  const previewRequest=()=>({id:e.id,revision:e.revision,profile:context().profile,projectId:project.value,chatId:chat.value,agent:agent.value,model:model.value,effort:effort.value,access:access.value})
+  const preview=button('Проверить план 2.9',async()=>{
+   const generation=++previewGeneration,snapshot=previewRequest();preview.disabled=true
+   previewStatus.textContent='Читаю текущий контекст и состояние лимитов…'
+   try{
+    const result=await call('orchestrator:planner-preview',snapshot)
+    if(d.isConnected&&generation===previewGeneration&&JSON.stringify(snapshot)===JSON.stringify(previewRequest()))previewStatus.textContent=plannerPreviewText(result)
+   }catch{if(d.isConnected&&generation===previewGeneration)previewStatus.textContent=plannerPreviewText(null)}
+   finally{if(d.isConnected&&generation===previewGeneration)preview.disabled=false}
+  })
+  for(const control of [project,chat,agent,model,effort,access]){
+   const old=control.onchange
+   control.onchange=()=>{old?.();previewGeneration++;preview.disabled=false;previewStatus.textContent=plannerPreviewIdle}
+  }
+  d.append(preview,previewStatus)
   const send=button('Проверить и подтвердить',async()=>{
    send.disabled=true
    try{
