@@ -11,11 +11,12 @@ const FIELDS=['profileId','projectId','chatId','deviceSession','consumerSession'
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
 const scopeOk=v=>exact(v,FIELDS)&&FIELDS.every(k=>typeof v[k]==='string'&&ID.test(v[k]))
 const eq=(a,b)=>scopeOk(a)&&scopeOk(b)&&FIELDS.every(k=>a[k]===b[k])
+const TASK_ID=/^m5-task:[0-9a-f]{64}$/;const TASK_TEXT=/^P[1-5] #[0-9A-F]{8} (?:RUNNING|THINKING|READING|EDITING|CHECKING|TOOL|CHECK PC|RESPONDING|PLANNING|TESTING|BUILDING|REVIEWING|DONE|ERROR)$/
 const TASK_RESULTS=new Set(['unavailable','busy','accepted','unconfirmed','full','conflict','invalid'])
 const QUOTA_RESULTS=new Set(['committed','failed','unconfirmed'])
 function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onStatus=()=>{},onClosed=()=>{},now=Date.now,maxFrames}={}){
  if(!scopeOk(scope)||![currentScope,authorized,writeLine,onPCM,onStatus,onClosed,now].every(x=>typeof x==='function'))throw Error('Invalid device pipe owner')
- const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}
+ const bound=Object.freeze({...scope}), pending={task:null,quota:null}, channels={voice:false,control:false}, retired={task:new Set(),quota:new Set()}
  let closed=false,listening=false,buf=Buffer.alloc(0),window=null,lastTask=0,lastQuota=-1
  function permitted(){try{return !closed&&eq(currentScope(),bound)&&authorized(bound)===true}catch{return false}}
  function abort(){window?.abort();window=null}
@@ -30,12 +31,16 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
    if(!listening||!exact(obj,['kind','role','state'])||!Object.hasOwn(channels,obj.role)||!['connected','disconnected'].includes(obj.state))return false
    channels[obj.role]=obj.state==='connected'
    if(obj.role==='voice'&&!channels.voice)abort()
-   if(obj.role==='control'&&!channels.control){pending.task=null;pending.quota=null}
+   if(obj.role==='control'&&!channels.control){for(const k of ['task','quota']){if(pending[k]!==null){retired[k].add(pending[k]);if(retired[k].size>32)retired[k].delete(retired[k].values().next().value)}pending[k]=null}}
   }else if(obj.kind==='task-result'){
-   if(!exact(obj,['kind','attempt_id','result'])||!Number.isSafeInteger(obj.attempt_id)||pending.task!==obj.attempt_id||!TASK_RESULTS.has(obj.result))return false
+   if(!exact(obj,['kind','attempt_id','result'])||!Number.isSafeInteger(obj.attempt_id)||!TASK_RESULTS.has(obj.result))return false
+   if(retired.task.has(obj.attempt_id))return true // expired connection: never report success
+   if(pending.task!==obj.attempt_id)return false
    pending.task=null
   }else if(obj.kind==='quota-result'){
-   if(!exact(obj,['kind','roster_revision','result'])||!Number.isSafeInteger(obj.roster_revision)||pending.quota!==obj.roster_revision||!QUOTA_RESULTS.has(obj.result))return false
+   if(!exact(obj,['kind','roster_revision','result'])||!Number.isSafeInteger(obj.roster_revision)||!QUOTA_RESULTS.has(obj.result))return false
+   if(retired.quota.has(obj.roster_revision))return true // old connection result cannot acknowledge current roster
+   if(pending.quota!==obj.roster_revision)return false
    pending.quota=null
   }else return false
   try{onStatus(Object.freeze({...obj}),bound);return true}catch{return false}
@@ -76,12 +81,12 @@ function createDevicePipe29({scope,currentScope,authorized,writeLine,onPCM,onSta
   const task=record.kind==='task',quota=record.kind==='quota'
   if(task){
    if(pending.task!==null||!exact(record,['kind','attempt_id','event_id','text','state'])||!Number.isSafeInteger(record.attempt_id)||record.attempt_id<=lastTask||
-    typeof record.event_id!=='string'||!/^[A-Za-z0-9._:-]{1,128}$/.test(record.event_id)||typeof record.text!=='string'||[...record.text].length>48||Buffer.byteLength(record.text)>96||!/^[\x20-\x7e\u0401\u0410-\u044f\u0451]+$/u.test(record.text)||!['R','D','E'].includes(record.state))return false
+    typeof record.event_id!=='string'||!TASK_ID.test(record.event_id)||typeof record.text!=='string'||!TASK_TEXT.test(record.text)||record.text.split(' ')[1]!=='#'+record.event_id.slice(-8).toUpperCase()||!['R','D','E'].includes(record.state)||(record.state==='D')!==record.text.endsWith(' DONE')||(record.state==='E')!==record.text.endsWith(' ERROR'))return false
   }else if(quota){
-   if(pending.quota!==null||!exact(record,['kind','roster_revision','confirmed_at','rows'])||!Number.isSafeInteger(record.roster_revision)||record.roster_revision<=lastQuota||!Number.isSafeInteger(record.confirmed_at)||Math.floor(now()/1000)-record.confirmed_at>5||Math.floor(now()/1000)<record.confirmed_at||!Array.isArray(record.rows)||record.rows.length>5)return false
+   if(pending.quota!==null||!exact(record,['kind','roster_revision','confirmed_at','rows'])||!Number.isSafeInteger(record.roster_revision)||record.roster_revision<=lastQuota||!Number.isSafeInteger(record.confirmed_at)||record.confirmed_at<1704067200||record.confirmed_at>2147483647||Math.floor(now()/1000)-record.confirmed_at>5||Math.floor(now()/1000)<record.confirmed_at||!Array.isArray(record.rows)||record.rows.length>5)return false
    const seen=new Set()
-   for(const r of record.rows){
-    if(!exact(r,['slot','observed_at','status','five_remaining','five_reset','week_remaining','week_reset'])||!Number.isInteger(r.slot)||r.slot<0||r.slot>4||seen.has(r.slot)||!['F','S','U'].includes(r.status)||!Number.isSafeInteger(r.observed_at)||r.observed_at<0)return false
+   for(const [index,r] of record.rows.entries()){
+    if(!exact(r,['slot','observed_at','status','five_remaining','five_reset','week_remaining','week_reset'])||!Number.isInteger(r.slot)||r.slot!==index||seen.has(r.slot)||!['F','S','U'].includes(r.status)||!Number.isSafeInteger(r.observed_at)||r.observed_at<0)return false
     seen.add(r.slot)
     for(const k of ['five_remaining','week_remaining'])if(r[k]!==null&&(!Number.isInteger(r[k])||r[k]<0||r[k]>100))return false
     for(const k of ['five_reset','week_reset'])if(r[k]!==null&&(!Number.isSafeInteger(r[k])||r[k]<1704067200||r[k]>2147483647))return false

@@ -30,7 +30,7 @@ test('invalid length, malformed JSON and PTT without trusted channel fail closed
 })
 test('control receipts exact known attempt; unrequested acknowledgements never succeed',()=>{
  const f=fixture();f.pipe.read(ready)
- const req={kind:'task',attempt_id:1,event_id:'m5-task:foo',text:'RUNNING',state:'R'}
+ const req={kind:'task',attempt_id:1,event_id:'m5-task:'+'a'.repeat(64),text:'P1 #AAAAAAAA RUNNING',state:'R'}
  assert.equal(f.pipe.send(req),true);assert.equal(f.pipe.send(req),false)
  assert.equal(f.pipe.read(j({kind:'task-result',attempt_id:1,result:'accepted'})),true)
  assert.equal(f.pipe.send({...req,attempt_id:2}),true)
@@ -46,4 +46,12 @@ test('quota current owner only and no stale or unknown percentages',()=>{
  assert.equal(f.pipe.send(req),true)
  assert.equal(f.pipe.read(j({kind:'quota-result',roster_revision:1,result:'committed'})),true)
  f.revoke();assert.equal(f.pipe.send({...req,roster_revision:2}),false)
+})
+
+test('disconnect fences delayed quota and task acknowledgements; exact new revision remains usable',()=>{
+ const f=fixture();f.pipe.read(ready);const task={kind:'task',attempt_id:1,event_id:'m5-task:'+'b'.repeat(64),text:'P1 #BBBBBBBB RUNNING',state:'R'}
+ const row={slot:0,observed_at:0,status:'U',five_remaining:null,five_reset:null,week_remaining:null,week_reset:null};const quota={kind:'quota',roster_revision:1,confirmed_at:1704067200,rows:[row]}
+ assert.equal(f.pipe.send({...task,text:'P1 #BBBBBBBB DONE'}),false);assert.equal(f.pipe.send({...task,text:'P1 #CCCCCCCC RUNNING'}),false);assert.equal(f.pipe.send({...quota,rows:[{...row,slot:1}]}),false)
+ assert.equal(f.pipe.send(task),true);assert.equal(f.pipe.send(quota),true);f.pipe.read(j({kind:'channel',role:'control',state:'disconnected'}));f.pipe.read(j({kind:'channel',role:'control',state:'connected'}));
+ assert.equal(f.pipe.send({...quota,roster_revision:2}),true);assert.equal(f.pipe.read(j({kind:'quota-result',roster_revision:1,result:'committed'})),true);assert.equal(f.pipe.read(j({kind:'task-result',attempt_id:1,result:'accepted'})),true);assert.equal(f.events.filter(e=>e.kind.endsWith('-result')).length,0);assert.equal(f.pipe.read(j({kind:'quota-result',roster_revision:2,result:'committed'})),true);assert.equal(f.events.filter(e=>e.kind.endsWith('-result')).length,1)
 })
