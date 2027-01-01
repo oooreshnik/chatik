@@ -42,7 +42,7 @@ if(process.env.QA24){
 const gallery=process.env.CHECK_GALLERY==='1',galleryPath=process.env.CHATIK_GALLERY_FIXTURE||'';
 if(gallery&&!galleryPath)throw Error('Set CHATIK_GALLERY_FIXTURE to an authorized local gallery HTML fixture.');
 if(gallery)fs.copyFileSync(galleryPath,path.join(project,'gallery.html'));else fs.writeFileSync(path.join(project,'gallery.html'),'<html><body><h1>Local preview fixture</h1></body></html>');
-fs.writeFileSync(path.join(home,'settings.json'),JSON.stringify({licenseKey:'fixture-license',dolphinTokenEnc:'plain:fixture-token',...(process.env.QA24==='regions'?{proOnboarding:{version:1,profileId:'primary',status:'pending'}}:{})}));
+fs.writeFileSync(path.join(home,'settings.json'),JSON.stringify({licenseKey:'fixture-license',dolphinTokenEnc:'plain:fixture-token',...(['profile28','regions'].includes(process.env.QA24)?{proOnboarding:{version:1,profileId:'primary',status:'pending'}}:{})}));
 const setupPath=require.resolve(path.join(base,'setup.js')),realSetup=require(setupPath);
 const fixture={ok:true,license:{devices_used:1,devices_limit:2,plan:'pro',expires_at:'2030-01-01'},profile:{country_name:'Netherlands',timezone:'Europe/Amsterdam',locale:'nl_NL'},proxy:{host:'127.0.0.1',type:'http',port:1,login:'fixture',password:'only-test-secret'}};
 const routesFixture=require('./fixture-routes-22.cjs')(fixture,process.env.QA24==='regions'?'DE':'NL');
@@ -57,7 +57,7 @@ require(path.join(base,'proxy-connection-check.js')).probeProxy=async()=>({ok:tr
 require(path.join(base,'route.js')).via=async()=>({status:200,text:async()=>''});
 const cli=require(path.join(base,'codex.js')),status={installed:true,managed:true,version:'0.180.0',signed:process.env.QA23!=='cli'};
 cli.binary=()=> 'fixture';cli.status=async()=>status;
-if(process.env.QA24==='team'){const auth=cli.environment(home,{}).CODEX_HOME;fs.writeFileSync(path.join(auth,'auth.json'),'synthetic-team-auth-metadata')}
+if(['panels28','team'].includes(process.env.QA24)){const auth=cli.environment(home,{}).CODEX_HOME;fs.writeFileSync(path.join(auth,'auth.json'),'synthetic-team-auth-metadata')}
 cli.controller=()=>({stop(){},cancelLimits:async()=>{},selection:(model,effort)=>({model,effort}),busy:()=>false,async handle(op){if(op==='codex:login'&&process.env.QA23==='cli'){status.signed=true;return status}if(op==='codex:limits')return [{kind:'primary',label:'5 часов',percent:84,until:Date.now()+122*60000}];if(op==='codex:models')return [{name:'Demo',model:'demo',efforts:['low','medium','high','xhigh']}];return status}});
 let providerCalls=0;require(path.join(base,'agents.js')).codex=({emit,cwd,prompt,writable})=>{++providerCalls;const turn='fixture-turn-'+providerCalls,thread='fixture-thread';emit({kind:'session',value:thread});emit({kind:'provider-turn',threadId:thread,turnId:turn});
  if(process.env.CHECK_PRIMARY_RESULT==='1'&&prompt.includes('Create website fixture')){assert.equal(path.resolve(cwd),path.resolve(project));assert(writable,'fixture requires explicit write');fs.writeFileSync(path.join(cwd,'primary-result.html'),'<html><body><h1>Primary result fixture</h1></body></html>');emit({kind:'text',value:'Synthetic complete.\nCHATIK_PRIMARY_RESULT: {"kind":"website","path":"primary-result.html"}'});emit({kind:'provider-terminal',threadId:thread,turnId:turn,status:'completed',terminal:true})}else if(process.env.CHECK_PRIMARY_RESULT==='1'&&prompt.includes('Render video fixture')){assert.equal(path.resolve(cwd),path.resolve(project));assert(writable);fs.writeFileSync(path.join(cwd,'primary-result.mp4'),Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAN1bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAfQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAqB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAfQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAH0AAAIAAABAAAAAAIYbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAFABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABw21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAYNzdGJsAAAAv3N0c2QAAAAAAAAAAQAAAK9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANWF2Y0MBZAAK/+EAGGdkAAqs2UQmwEQAAAMABAAAAwBQPEiWWAEABmjr48siwP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAw8AAAAAAAAAAYc3R0cwAAAAAAAAABAAAABQAABAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAADhjdHRzAAAAAAAAAAUAAAABAAAIAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAAFAAAAAQAAAChzdHN6AAAAAAAAAAAAAAAFAAAC3QAAAA4AAAAMAAAADAAAAAwAAAAUc3RjbwAAAAAAAAABAAADpQAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjMuMS4xMDIAAAAIZnJlZQAAAxdtZGF0AAACrgYF//+q3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NSByMzIyMyAwNDgwY2IwIC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyNSAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEwIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAJ2WIhAAQ//7mwPmWVQ1Xf/1pPSv4zSLlJeKSOrCiJeV3ezaG+F4beQAAAApBmiRsQ3/+p4+IAAAACEGeQniHfwW9AAAACAGeYXRDfwd8AAAACAGeY2pDfwd9','base64'));emit({kind:'text',value:'Synthetic complete.\nCHATIK_PRIMARY_RESULT: {"kind":"video","path":"primary-result.mp4"}'});emit({kind:'provider-terminal',threadId:thread,turnId:turn,status:'completed',terminal:true})}else emit({kind:'text',value:'Synthetic reply '+providerCalls+' [Gallery](gallery.html)'});
@@ -99,6 +99,7 @@ async function run(){
  }
  const create=()=>q('[...document.querySelectorAll(".ccd button")].find(x=>x.textContent.includes("Создать профиль")).click()')
  const profileList=()=>q('window.nest.workingProfiles("list",{}).then(x=>x.profiles)')
+ if(process.env.QA24==='profile28')return require('./profile-28-electron.cjs')({win,q,click,until,wait,ok,repo,packed})
  if(process.env.QA24==='regions'){
   await until('!!document.querySelector(".pro-welcome[open]")','primary pending wizard')
   await q('document.querySelector("#pw-name").value="Primary dev advisory";document.querySelector("#pw-name").dispatchEvent(new Event("input",{bubbles:true}))')
@@ -155,6 +156,7 @@ async function run(){
   finishTask()
   await until('!document.querySelector("#loadUsage").disabled','chat ready')
   ok(providerCalls===1,'ordinary chat remains available')
+  await wait(450)
   return
  }
  if(team)return team({win,q,click,until,wait,ok,repo,packed})
@@ -219,6 +221,9 @@ async function run(){
   return
  }
  if(process.env.QA25==='preview')return require('./preview-25-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask?.()})
+ if(process.env.QA24==='dialogs28')return require('./dialogs-28-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask()})
+ if(process.env.QA24==='panels28')return require('./panels-28-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask()})
+ if(process.env.QA24==='shell28')return require('./shell-28-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask()})
  if(process.env.QA24)return require('./review-24.cjs')({win,q,click,until,wait,ok,repo,sendPrompt,finishTask:()=>finishTask()})
  const scenario=process.env.QA23==='office'?'./office-23.cjs':process.env.QA23?'./review-23.cjs':'./workshops-22-maya-scenario.cjs'
  await require(scenario)({win,q,click,until,wait,ok,repo,packed,home})

@@ -77,7 +77,7 @@ export function mountActiveProjects({host,localStatus,openChat,notify=()=>{},now
  }
  function display(){
   const groups=groupActiveProjects(snapshot),label=snapshot.known?activeProjectLabel(groups.length):'Статус неизвестен';
-  trigger.textContent='· '+label;
+  trigger.textContent=snapshot.known&&!groups.length?'· Нет задач':'· '+label;
   trigger.setAttribute('aria-label','На этом ПК · '+label+'. Показать активные задачи');
   trigger.title=label+' · открыть список';
   trigger.dataset.active=snapshot.known&&groups.length?'true':'false';

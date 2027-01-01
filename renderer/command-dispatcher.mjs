@@ -37,7 +37,7 @@ function caps(t,c){
 export function mountDispatcher({host,call,notify,allowed,profileId,profiles,openProfile,openChat,openResult,openVoice,voiceAvailable=()=>false,onVoiceResolved=()=>{},scheduleContext=()=>null,createProfile,openTask,profileMark}){
  let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,permissionKey='',queue=[],scheduleRequest=null
  const section=e('section','ccd'),intro=e('div','ccd-intro'),copy=e('div')
- copy.append(e('p','ccd-kicker','РАБОЧИЕ ПРОФИЛИ'),e('h3','','Диспетчер задач'),e('p','ccd-sub','Назначайте поручения текущему окну или разрешённым рабочим профилям. До вашего подтверждения задачи не запускаются.'))
+ copy.append(e('h3','','Диспетчер задач'),e('p','ccd-sub','Выберите рабочий профиль. Запуск только после вашего подтверждения.'))
  const introActions=e('div','ccd-inline'),live=e('span','ccd-fresh','Данные не получены'),refreshButton=btn('Обновить',()=>refresh(true),'ccd-action'),voice=btn('◉  Windsurf',()=>openVoice?.(),'ccd-primary')
  const voiceStatus=e('small','ccd-voice-status','Доступность голосового окна проверяется');voiceStatus.setAttribute('role','status');const createProfileBtn=btn('＋ Создать профиль',async()=>{if(!canCreateProfile||!profileCapacity||profileCreating||!allowed()||!opened||!createProfile)return;profileCreating=true;createProfileBtn.disabled=true;try{const ok=await createProfile();if(ok){say('Рабочий профиль создан.');await refresh(true)}}catch(err){say(describe(err))}finally{profileCreating=false;createProfileBtn.disabled=!canCreateProfile||!profileCapacity}},'ccd-primary');createProfileBtn.hidden=true;introActions.append(live,refreshButton,createProfileBtn,voice,voiceStatus);intro.append(copy,introActions)
  const counts=e('nav','ccd-filters');counts.setAttribute('aria-label','Фильтры профилей')
@@ -89,7 +89,15 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  }
  function renderProfiles(){
   const data=roster.map(p=>({p,t:targetFor(id(p)),state:status(p,targetFor(id(p)))}))
-  counts.replaceChildren(...[['all','Все'],...Object.entries(states)].map(([key,title])=>{const b=btn(title+' · '+(key==='all'?data.length:data.filter(x=>x.state===key).length),()=>{filter=key;renderProfiles()},'ccd-filter');b.dataset.filter=key;b.setAttribute('aria-pressed',String(filter===key));return b}))
+  const focused=counts.contains(document.activeElement)?document.activeElement.dataset.filter:null
+  const totals=new Map([['all',data.length]])
+  for(const {state} of data)totals.set(state,(totals.get(state)||0)+1)
+  // Preserve a selected empty filter when a profile changes state during polling.
+  counts.replaceChildren(...[['all','Все'],...Object.entries(states)].filter(([key])=>totals.has(key)||filter===key).map(([key,title])=>{
+   const b=btn(title+' · '+(totals.get(key)||0),()=>{filter=key;renderProfiles()},'ccd-filter')
+   b.dataset.filter=key;b.setAttribute('aria-pressed',String(filter===key));return b
+  }))
+  if(focused)([...counts.children].find(b=>b.dataset.filter===focused)||counts.firstElementChild).focus({preventScroll:true})
   const shown=filter==='all'?data:data.filter(x=>x.state===filter);grid.replaceChildren()
   for(const {p,t,state} of shown){
    const profileId=id(p),name=str(p.name||t?.name,'Рабочий профиль'),s=p.live||p.statusInfo||t||{},info=stale(s)?{}:s,activeProject=!stale(t)&&arr(t?.projects).length===1?t.projects[0]:null,runningChats=arr(activeProject?.chats).filter(c=>valid(c.turnId)&&active.has(c.status)),activeChat=runningChats.length===1?runningChats[0]:null

@@ -144,7 +144,7 @@ async function probeAppServer({child,signal,home,root,threadId,selectedModel,run
  signal?.addEventListener('abort',abort,{once:true})
  try{
   if(!effective())throw Error('Контекст проверки изменился.')
-  const init=await rpc('initialize',{clientInfo:{name:'chatik',title:'Chatik',version:'2.7.0'}})
+  const init=await rpc('initialize',{clientInfo:{name:'chatik',title:'Chatik',version:'2.8.0'}})
   if(!plain(init)||typeof init.userAgent!=='string'||!samePath(init.codexHome,home))throw Error('Неверное хранилище Runtime.')
   send({method:'initialized',params:{}})
   return await inspect({request:rpc,root,threadId,selectedModel,runtimeVersion,stillBound:effective,now,samePath})

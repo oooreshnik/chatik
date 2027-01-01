@@ -1,0 +1,160 @@
+/* Desktop 2.8 – keep the existing theme IDs, palette variables and split containers. */
+body[data-theme],body[data-theme] :is(button,input,textarea,select,h1,.brand){
+ font-family:"Segoe UI Variable Text","Segoe UI",sans-serif!important
+}
+body[data-theme] .layout{--hover28:color-mix(in srgb,var(--ink) 7%,transparent);--divider28:color-mix(in srgb,var(--line) 75%,transparent)}
+body[data-theme] .layout :is(button,select,summary):focus-visible{outline:2px solid var(--accent)!important;outline-offset:1px}
+body[data-theme] .layout :is(button,select,summary){font-weight:500;cursor:pointer}
+body[data-theme] .layout :disabled{cursor:default}
+html[data-pixel-motion=live] body[data-theme] #code>.ambienceRaster{opacity:.055}
+html[data-pixel-motion=live] body[data-theme] #rail>.ambienceRaster{opacity:.03}
+body .layout #rail{background:var(--side)!important;border-color:var(--divider28)!important}
+body .layout #center>header,body .layout #center>footer{background:var(--base)!important;border-color:var(--divider28)!important}
+body .layout #rail .brand .brand-title{font-size:16px;font-weight:650;letter-spacing:-.4px}
+body .layout #rail .brand .mode-header-provider{background:transparent;border:0;color:var(--muted);font-size:12px;animation:none}
+body .layout:not(.noleft) #rail .brand{height:52px;min-height:52px;flex:none}
+body .layout:not(.noleft) #rail .projectCard{background:transparent!important;border:0!important;box-shadow:none;padding:2px 6px 6px;border-radius:8px;margin-block:0}
+body .layout:not(.noleft) #rail #selectProject{min-height:28px;padding-inline:5px}
+body .layout:not(.noleft) #rail #activeProject{font-weight:600;font-size:14px}
+body .layout:not(.noleft) #rail .project-active-environment{padding:0 4px;gap:4px;flex-wrap:nowrap;min-height:26px;margin:0}
+body .layout #rail .project-active-environment :is(#localStatus,.project-active-toggle){font-size:12px;line-height:1.35;padding:3px 2px;font-weight:400}
+body .layout:not(.noleft) #rail :is(#new,#search){margin-block:1px;height:34px;min-height:34px;flex:none;font-size:14px;padding-block:4px;border-radius:8px}
+body .layout #rail kbd,#quickActions kbd,#actionPalette kbd{font:12px/1.5 "Segoe UI",sans-serif;color:var(--muted);letter-spacing:0}
+body .layout:not(.noleft) #rail .railTabs{margin-block:10px 5px;padding:3px;height:34px;min-height:34px;border:0;border-radius:9px;background:var(--hover28);gap:2px}
+body .layout:not(.noleft) #rail .railTabs button{border:0!important;border-radius:7px;min-height:28px;height:28px;padding:3px;font-size:12px;color:var(--muted)}
+body .layout:not(.noleft) #rail .railTabs button[aria-pressed=true]{color:var(--ink);background:var(--card);box-shadow:0 1px 3px #0002,inset 0 0 0 1px var(--line)}
+body .layout:not(.noleft) #rail #sessions .dateGroup{font-size:12px;color:var(--muted);font-weight:400;line-height:1.45}
+body .layout:not(.noleft) #rail .railEnd{border-top:1px solid var(--divider28);padding-top:7px}
+body .layout:not(.noleft) #rail .railEnd>button,body .layout:not(.noleft) #rail #modeCatalogOpen{
+ background:transparent!important;box-shadow:none!important;border:0!important;color:var(--ink);border-radius:8px;
+ height:30px!important;min-height:30px!important;padding:4px 10px!important;font-weight:450!important;font-size:13px!important;gap:9px
+}
+body .layout:not(.noleft) #rail #modeCatalogOpen{font-size:12px!important}
+body .layout #rail .railEnd>button>svg,body .layout #rail #modeCatalogOpen svg{color:var(--muted);width:16px;height:16px}
+body .layout:not(.noleft) #rail #modeSlot{gap:3px;margin:0}
+body .layout:not(.noleft) #rail #modeSlot .nd-work-modes,body .layout:not(.noleft) #rail #ndWorkMode{height:33px;min-height:33px;border-radius:8px;border-color:var(--line)!important;box-shadow:none!important}
+body .layout:not(.noleft) #rail #ndWorkMode{background-color:var(--card)!important;font-size:13px;padding-block:4px}
+body .layout #rail :is(.railEnd>button,#modeCatalogOpen,#new,#search,#selectProject):enabled:hover{background:var(--hover28)!important}
+body .layout #rail #compact{padding-block:3px}
+body .layout #rail .account{margin-top:5px}
+body .layout #rail .account #planLetter{border-radius:50%;font-weight:600}
+body .layout #rail .session.selected{border-radius:8px;background:var(--soft)!important}
+body .layout #rail .session .sessionTitle{font-weight:500}
+body .layout #rail .railMenu:popover-open{border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:0 12px 40px #0003;padding:6px}
+#downloadTip{display:block;color:var(--muted);font-weight:400;padding:0 10px 6px;max-width:215px;white-space:normal}
+#downloadTip[hidden]{display:none}
+body .layout #center>header #modes button{height:30px;min-height:28px;border-radius:8px;padding:5px 9px;color:var(--muted)}
+body .layout #center>header #modes button.active{background:var(--soft)!important;color:var(--ink)!important}
+body .layout #center>header #codexCompactSummary{border-color:transparent;background:transparent}
+body .layout #center>header #network{display:inline-flex!important;align-items:center;min-height:29px;max-width:157px;width:auto!important;gap:5px;color:var(--muted)!important}
+body.managed .layout #center>header #network{display:none!important}
+body .layout #center>header #network #routeLabel{display:inline!important;font-size:12px;white-space:nowrap;line-height:1.4;color:var(--muted)}
+body .layout #center>header #network #country:empty{display:none!important}
+body .layout #center>header #network .dot{flex:none}
+body .layout #center>header #quickActions{display:flex!important;align-items:center;gap:7px;font-size:13px;font-weight:400;color:var(--muted);min-height:28px;border:1px solid var(--divider28);border-radius:8px;background:var(--hover28);padding:3px 9px;-webkit-app-region:no-drag}
+body.windowsOverlay .layout #center>header #quickActions{position:absolute;z-index:3;top:8px;left:clamp(12px,calc(50% - 138px),calc(100% - 432px));width:min(276px,calc(100% - 174px));height:29px}
+body .layout #center>header #quickActions kbd,#actionResults kbd{margin-left:auto}
+body .layout #center>header #quickActions:hover{background:var(--soft)}
+body .layout #center>header #quickActions svg{width:15px}
+body:not(.windowsOverlay) .layout #center>header #quickActions{display:none!important}
+body.windowsOverlay .layout #center>header #quickActions{max-width:calc(100vw - 174px)}
+@container(max-width:310px){body.windowsOverlay .layout #center>header #quickActions{display:none!important}}
+body .layout #center>footer :is(button,#releaseHistoryOpen){font-size:12px!important;min-height:26px}
+body .layout #center #workbench #welcome{width:min(100%,800px);margin:auto;padding:16px;min-height:0}
+html body .layout #workbench #welcome .horizon{width:min(400px,54vh,88%)!important;background:transparent!important;margin:0 auto 10px}
+html body .layout #workbench #welcome h1{font-size:clamp(23px,3vw,31px)!important;font-weight:620!important;line-height:1.2;letter-spacing:-.9px;margin:0;color:var(--ink)}
+html body .layout #workbench #welcome>p{font-size:15px;font-weight:400;color:var(--muted);margin:7px 0 21px}
+body .layout #code #inputArea #quotaAlert{border:none!important;background:transparent!important;min-height:26px;height:auto;font-weight:500;padding:4px 8px;box-shadow:none;text-align:left;font-size:13px;margin:0 0 4px}
+body .layout #code #inputArea #quotaAlert:hover{background:var(--hover28)!important}
+html body .layout #code #inputArea #composer{border:1px solid color-mix(in srgb,var(--ink) 19%,var(--card))!important;box-shadow:0 4px 15px #0000000c,0 1px 2px #0001!important;border-radius:21px!important;background:var(--card)!important;padding:13px 14px}
+html body .layout #code #inputArea #composer:focus-within{border-color:color-mix(in srgb,var(--ink) 43%,var(--card))!important;box-shadow:0 4px 17px #0001!important}
+body .layout #code #composer #prompt{background:transparent;font-size:16px!important;line-height:1.55;min-height:52px!important;padding:3px 4px;font-weight:400;outline:none!important}
+body .layout #code #composer #prompt::placeholder{color:var(--muted);opacity:1}
+body .layout #code #composer .line>button:not(#send,#enqueue,#steer){border:0;background:transparent!important;border-radius:9px;color:var(--muted);width:32px;min-width:32px;height:32px;padding:6px}
+body .layout #code #composer .line>button svg{width:18px;height:18px}
+body .layout #code #composer .line>button:enabled:not(#send):hover{color:var(--ink);background:var(--hover28)!important}
+body .layout #code #composer .line #send:not(.stop){border-radius:50%!important;box-shadow:none!important}
+body .layout #code #composer .line select{font-size:13px!important;font-weight:500}
+body .layout #code #inputArea #deck{margin-top:5px;gap:4px;min-height:32px;background:transparent;border:none}
+body .layout #code #deck :is(button,select){font-size:12px!important;font-weight:450;color:var(--muted);border-radius:7px}
+body .layout #code #deck #folder{background:transparent!important}
+body .layout #code #deck .bottom-access{max-width:none!important;width:auto!important;flex:none;min-width:0}
+body .layout #code #deck .bottom-access #access{width:148px!important;min-width:148px!important;max-width:none!important;color:var(--ink)!important;padding-inline:7px 24px!important;background-color:var(--soft)!important}
+body .layout #code #deck #access:not([hidden])+#accessHint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html body[data-theme] .layout #workbench #welcome .ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin:18px 0 0;width:100%}
+html body[data-theme] .layout #workbench #welcome .ideas button{
+ display:flex!important;align-items:center;gap:12px;flex-direction:row;justify-content:flex-start;padding:11px 12px!important;margin:0;
+ background:transparent!important;border:0!important;border-radius:12px!important;height:auto!important;min-height:58px!important;box-shadow:none!important;
+ white-space:normal;overflow:hidden;text-align:left;color:var(--ink)
+}
+html body[data-theme] .layout #workbench #welcome .ideas button:hover{background:var(--hover28)!important;transform:none!important}
+body .layout #workbench #welcome .ideas .taskText{display:grid;min-width:0;gap:1px;margin:0}
+body .layout #workbench #welcome .ideas .taskText strong{font-weight:550;font-size:14px}
+body .layout #workbench #welcome .ideas .taskText small{font-weight:400;font-size:12px;color:var(--muted)}
+html body .layout #workbench #welcome .ideas button svg:first-child{width:33px;height:33px;padding:7px;background:var(--soft);border-radius:10px;flex:none;color:var(--mode-color,var(--accent))}
+html body .layout #workbench #welcome .ideas button::after{position:static;margin-left:auto;opacity:0}
+html body .layout #workbench #welcome .ideas button:is(:hover,:focus-visible)::after{opacity:.8}
+body #actionPalette{width:min(540px,calc(100vw - 24px));padding:0;overflow:hidden;background:var(--card);color:var(--ink);border-radius:18px;border:1px solid var(--line);box-shadow:0 24px 80px #0005}
+body #actionPalette::backdrop{background:#07091070}
+#actionPalette .action-query,#actionResults [role=option]{display:flex;align-items:center;gap:12px}
+#actionPalette .action-query{padding:10px 18px;border-bottom:1px solid var(--line)}
+body #actionPalette input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 0;border:none;outline:none!important;box-shadow:none;background:none;color:inherit}
+#actionPalette .action-query button{background:var(--soft);color:var(--muted);padding:4px 8px}
+#actionPalette p{margin:18px;color:var(--muted)}
+#actionResults{max-height:min(51vh,398px);overflow-y:auto;padding:7px}
+#actionResults [role=option]{padding:10px 12px;border-radius:9px;cursor:pointer}
+#actionResults [role=option]:hover{background:var(--hover28,var(--soft))}
+#actionResults [aria-selected=true]{background:var(--tint);color:var(--ink)}
+#actionResults svg{color:var(--muted)}
+@container(max-width:980px){
+ body .layout #center>header #alarmOpen span{display:none}
+ body .layout #center>header #githubLabel{display:none!important}
+}
+@container(max-width:690px){
+ body .layout #center>header #network #country{display:none!important}
+ body .layout #center>header #quickActions kbd{display:none}
+ body .layout #code #inputArea #deck{flex-wrap:wrap;justify-content:flex-start}
+ body .layout #code #inputArea #deck>.grow{display:none}
+}
+@container(max-width:540px){
+ body .layout #center #workbench #welcome{padding:10px 6px}
+ html body .layout #workbench #welcome .horizon{width:min(80%,36vh)!important}
+ html body .layout #workbench #welcome>p{margin:5px 0 14px;font-size:13px}
+ body .layout #code #inputArea #deck{padding:0;gap:2px}
+ body .layout #code #inputArea #deck button{padding-inline:5px!important}
+ body .layout #code #inputArea #deck #crew{max-width:105px}
+ body .layout #code #inputArea #deck #ctx{font-size:0!important;width:30px}
+ body .layout #code #inputArea #deck #ctx::before{font-size:12px}
+ html body .layout #code #inputArea #composer{padding:9px}
+ body .layout #code #composer .line>button:not(#send,#enqueue,#steer){width:29px;min-width:29px;padding:5px}
+ body .layout #code #composer #prompt{min-height:42px!important;font-size:15px!important}
+ html body[data-theme] .layout #workbench #welcome .ideas{gap:4px;margin-top:12px}
+ html body[data-theme] .layout #workbench #welcome .ideas button{min-height:52px!important;padding:6px!important;gap:6px}
+ body .layout #workbench #welcome .ideas .taskText strong{font-size:12px;line-height:1.25;white-space:normal}
+ body .layout #workbench #welcome .ideas .taskText small{display:none}
+ html body .layout #workbench #welcome .ideas button svg:first-child{width:27px;height:27px;padding:5px}
+ html body .layout #workbench #welcome .ideas button::after{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .layout :is(#rail,#composer,#welcome,#center>header) button{transition:background-color .14s,color .14s,transform .12s}
+ .layout :is(#rail,#composer,#welcome,#center>header) button:enabled:active{transform:scale(.98)}
+ #actionPalette[open]{animation:palette-in .14s ease-out}
+ @keyframes palette-in{from{opacity:0;transform:translateY(-5px)}}
+}
+
+/* Compact execution controls: keep the clock, quota, log, and stop affordance visible. */
+@media(max-width:540px){
+ body .layout #center>footer{padding-inline:7px!important;gap:3px!important}
+ body .layout #center>footer #releaseHistoryOpen.app-version[data-compact]{font-size:0!important;min-width:102px!important;width:auto!important;max-width:none;flex:none;padding-inline:4px}
+ body .layout #center>footer #releaseHistoryOpen[data-compact]::after{content:attr(data-compact);font-size:12px}
+ body .layout #center>footer #resourcesToggle{padding-inline:3px}
+ body .layout #center>footer #toggleTerm{width:29px;min-width:29px;justify-content:center;padding-inline:5px;font-size:0!important;gap:0}
+ body .layout #workbench #inputArea .nd-activity-strip:not([hidden]){padding:7px 10px 6px}
+ body .layout #workbench .nd-activity-main{gap:2px 6px;grid-template-columns:1fr auto}
+ body .layout #workbench .nd-activity-main .nd-task-actions{flex-direction:row;align-self:start;gap:4px}
+ body .layout #workbench #inputArea .nd-task-actions button{padding-inline:6px;min-height:31px}
+ body .layout #workbench .nd-task-events{font-size:11px}
+ body .layout #workbench .nd-task-quota-note{font-size:11px;line-height:1.25;margin:3px 0 0}
+ body .layout #workbench #inputArea .nd-activity-strip #activity{padding-right:44px}
+ body .layout #center>header #alarmOpen{min-width:28px;min-height:28px}
+}

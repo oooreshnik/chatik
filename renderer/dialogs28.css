@@ -1,0 +1,184 @@
+/* Desktop sheets share the active profile's theme, including custom palettes. */
+body dialog:is(#settings,#limits,#localHelp,#decision,#permission,#renameTask,#pickFile,#finder,#githubPanel,#attachmentImageDialog,#crewPanel,#opinion)[open]{
+ --sheet-fill:color-mix(in srgb,var(--ink) 6%,transparent);
+ --sheet-hover:color-mix(in srgb,var(--ink) 10%,transparent);
+ --sheet-rule:color-mix(in srgb,var(--ink) 11%,transparent);
+ box-sizing:border-box;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);
+ background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;
+ box-shadow:0 18px 56px #0003,0 3px 12px #0001;overscroll-behavior:contain;
+ font-family:Inter,"Segoe UI",sans-serif;font-size:13px;line-height:1.5;overflow-wrap:anywhere;
+ &::backdrop{background:rgb(8 9 11 / 43%);backdrop-filter:blur(3px)}
+ & h2{margin:0;color:var(--ink);font:650 19px/1.3 Inter,"Segoe UI",sans-serif;letter-spacing:-.4px}
+ & button:not(.settings-palette-card,[role=tab],.crewOption){
+   min-width:0;min-height:32px;max-width:100%;padding:7px 12px;border-radius:8px;
+   font:550 13px/1.35 Inter,"Segoe UI",sans-serif;white-space:normal;
+   border:1px solid transparent;box-shadow:none;
+   transition:background-color .14s,color .14s,filter .14s;
+   &:not(.primary){background:var(--sheet-fill)!important;color:var(--ink)!important}
+   &:not(.primary):enabled:hover{background:var(--sheet-hover)!important}
+   &.primary:enabled:hover{filter:brightness(.94)}
+   &:disabled{opacity:.55}
+ }
+ & :is(button,input,summary,select,pre):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
+ & :is(#closeLimits,#closeSettings,#closeFinder,#pickClose,#closeCrew,#opClose,#closeLocalHelp,#attachmentImageClose):not(.primary){
+   display:grid;place-items:center;flex:none;width:32px;height:32px;min-height:32px;min-width:32px;
+   padding:0;background:transparent!important;border:0!important;color:var(--muted)!important;
+ }
+ & summary{cursor:pointer;font-size:13px;font-weight:550}
+ & :is(.row,.decisionBtns,footer){flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:no-preference){
+ body dialog:is(#settings,#limits,#permission,#decision,#githubPanel,#finder,#pickFile,#renameTask)[open]{animation:sheet-in .15s ease-out}
+}
+@keyframes sheet-in{from{opacity:0;translate:0 5px}}
+@media(prefers-reduced-motion:reduce){
+ body dialog[open] :is(button,input,select,summary){transition:none!important}
+}
+
+/* Preferences */
+body #settings[open]{
+ width:min(928px,calc(100vw - 32px));height:min(680px,calc(100dvh - 32px));background:var(--base);
+ & .settings-heading{padding:12px 18px 12px 23px!important;min-height:56px!important;border-bottom-color:var(--sheet-rule)}
+ & .settings-heading h2{font-size:19px;font-weight:650;letter-spacing:-.45px}
+ & .settings-grid{grid-template-columns:222px minmax(0,1fr)}
+ & .settings-tabs{padding:15px 10px;gap:3px;border-color:var(--sheet-rule);background:var(--side)}
+ & .settings-tabs button{
+   min-height:38px;gap:9px;padding:8px 10px;border:none!important;border-radius:8px;
+   box-shadow:none;font-size:13px;letter-spacing:-.12px;font-weight:500;
+   &:hover:not([aria-selected=true]){color:var(--ink)!important;background:var(--sheet-fill)!important}
+   &[aria-selected=true]{font-weight:600;background:var(--sheet-hover)!important;color:var(--ink)!important}
+   &[aria-selected=true] svg{color:var(--accent)}
+ }
+ & .settings-tab-icon{width:20px;height:20px}
+ & .settings-content{padding:23px 24px 24px 28px}
+ & .settings-content h3{margin:0 0 10px;font-size:17px;font-weight:650;letter-spacing:-.3px}
+ & .settings-content :is(.settings-option,.settings-note,.settings-advanced,.local-tts-panel,#codexCard){
+   background:none;margin:0;padding:16px 0;border:none;border-bottom:1px solid var(--sheet-rule);border-radius:0
+ }
+ & .settings-content :is(.settings-option,.settings-note,.settings-advanced,.local-tts-panel):last-child{border-bottom:0}
+ & .settings-content :is(.settings-option,#codexCard) strong{font-size:14px;font-weight:600}
+ & .settings-content :is(button,select){max-width:100%;min-width:0}
+ & .settings-content :is(input,textarea){max-width:100%}
+ & .settings-content :is(.settings-option,#codexCard) small{font-size:12.5px}
+ & .settings-content :is(.settings-advanced,#otherAccount) summary{color:var(--ink);font-size:13px;font-weight:550}
+ & #settingsAccount>p{margin:12px 0}
+ & #settingsAccount>.row{padding:16px 0;border-bottom:1px solid var(--sheet-rule)}
+ & #codexCard .row button{margin:0}
+ & #codexStatus{margin:6px 0;font-weight:500}
+ & #hwidLabel{font:12px/1.4 Consolas,monospace;color:var(--muted)}
+ & #otherAccount{padding:12px 0;border-bottom:1px solid var(--sheet-rule)}
+ & #otherAccount[open] summary{margin-bottom:10px}
+ & .settings-corner-mascot{flex-basis:32px;width:32px;height:32px;margin:0 18px 5px auto}
+ & .settings-palette-gallery{padding-top:12px}
+ & .settings-palette-group h4{text-transform:none;font-weight:550;letter-spacing:0;font-size:13px}
+ & .settings-content .settings-palette-card{border-radius:11px;min-height:116px}
+ & .settings-content .settings-palette-card[aria-checked=true]{box-shadow:0 0 0 1px var(--accent)}
+}
+
+/* Quota first, then local activity. */
+body #limits[open]{
+ width:610px;padding:20px 24px;overflow:auto;
+ & #devices{margin:2px 0 14px}
+ & #limitScope{float:right;max-width:48%}
+ & #limitHeading{font-size:14px;font-weight:600;margin:14px 0 6px}
+ & #bars{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ & #bars .meter{min-width:0;background:none;padding:7px 0;font-size:13px}
+ & #bars progress{display:block;width:100%;margin:7px 0;height:6px}
+ & #bars progress.unknown{visibility:hidden}
+ & #bars small{display:block}
+ & #bars [data-countdown]::after{display:block;content:attr(data-countdown);color:var(--ink)}
+ & #meterTime{margin:7px 0 0}
+ & #loadUsage{margin:6px 0 0}
+ & summary{padding:8px 0}
+ & #spending{margin-top:16px;border-color:var(--sheet-rule)}
+ & #providerRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ & #providerRows .spendCard{background:var(--sheet-fill);border:0;border-radius:10px;padding:10px 12px}
+ & #ecoSwitch{margin:14px 0 0;padding:13px 0 0;border-bottom:none;align-items:center}
+ & #eco{flex:none;box-sizing:border-box;width:39px!important;min-width:39px;height:23px!important;padding:3px!important}
+}
+
+/* Confirmations and permission summaries */
+body #permission[open]{
+ width:550px;overflow:hidden;padding:0;display:flex;flex-direction:column;
+ &>.line{padding:21px 22px 10px;gap:10px;flex-shrink:0}
+ &>.line svg{color:var(--accent);width:20px;height:20px}
+ & .permission-body{padding:6px 22px 18px;overflow:auto;min-height:0}
+ & #toolName{font-weight:600}
+ & #permissionRisk{margin:6px 0 12px;color:var(--muted);font-size:13px}
+ & dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px}
+ & dt{color:var(--muted)}
+ & dd{margin:0;white-space:pre-wrap;user-select:text;font:13px/1.45 Consolas,monospace;unicode-bidi:isolate}
+ & details{padding:10px 0;border-block:1px solid var(--sheet-rule);margin:14px 0}
+ & #toolInput{font:12px/1.5 Consolas,monospace;background:var(--sheet-fill);color:var(--ink);border-radius:8px;padding:12px;max-height:32dvh;overflow:auto;user-select:text}
+ & small{font-size:12px;color:var(--muted)}
+ &>.row{display:flex;gap:10px;padding:14px 20px;justify-content:flex-end;flex:none;margin:0;border-top:1px solid var(--sheet-rule)}
+}
+body #decision.ndDecision[open]{
+ width:430px;padding:24px;
+ & #decisionBody{margin:10px 0 22px;font-size:14px;color:var(--muted);line-height:1.5;max-height:45dvh;overflow:auto}
+ & .decisionIcon{background:none;width:auto;height:auto;display:inline-flex;margin:0 0 12px}
+ & .decisionBtns{gap:8px;justify-content:flex-end}
+ &.delete #decisionOK,&.danger #decisionOK{background:#bc363c!important;color:white!important}
+}
+body #githubPanel[open]{
+ width:478px;
+ & #githubForm{padding:23px;gap:12px;grid-template-columns:minmax(0,1fr)}
+ & #githubForm header>span{width:32px;height:32px;background:none;color:var(--ink)}
+ & #githubForm header svg{width:26px;height:26px}
+ & #githubForm label{font-size:13px;font-weight:550}
+ & #githubUrl{box-sizing:border-box;min-width:0;border-radius:8px;font-size:14px;padding:10px 12px}
+ & #githubOffice{justify-content:space-between;text-align:left;gap:10px}
+ & #githubOffice span{flex:1}
+ & #githubForm footer{gap:8px}
+}
+body :is(#finder,#pickFile)[open]{
+ width:570px;padding:0;
+ &>.line{padding:10px 14px;border-bottom:1px solid var(--sheet-rule);gap:10px;color:var(--muted)}
+ & :is(#query,#pickQuery){flex:1;min-width:0;padding:7px 0;font-size:15px;border:none!important;background:none!important;box-shadow:none}
+ & :is(#query,#pickQuery):focus-visible{outline:none!important}
+ &>.line:has(input:focus-visible){box-shadow:inset 0 -2px var(--accent)}
+ & :is(#results,#pickList){padding:8px;margin:0;max-height:50dvh;overflow:auto}
+ & #results:not(:has(button)){padding:20px;text-align:center;color:var(--muted)}
+ & #results:not(:has(button))+footer{display:none}
+ & #results button:not(.primary){background:transparent!important;text-align:left;justify-content:flex-start;display:flex;width:100%;min-height:37px;gap:9px}
+ & #results button:not(.primary):is(:focus,:hover){background:var(--sheet-fill)!important}
+ & footer,& #pickInfo{display:flex;justify-content:space-between;padding:9px 16px;color:var(--muted);font-size:12px;gap:8px;border-top:1px solid var(--sheet-rule)}
+}
+@media(max-width:680px){
+ body #settings[open]{
+   width:calc(100vw - 24px);height:calc(100dvh - 24px);
+   & .settings-heading{padding:8px 14px!important;min-height:49px!important}
+   & .settings-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+   & .settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;overflow:auto;padding:8px;gap:4px}
+   & .settings-tabs button{width:100%;min-height:34px;white-space:normal;justify-content:center;text-align:center;font-size:12px;padding:6px;gap:6px}
+   & .settings-tab-icon{display:none}
+   & .settings-content{padding:16px}
+   & .settings-content .settings-palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+   & .settings-option{min-width:0}
+   & .settings-content .settings-palette-card{min-width:0}
+   & .settings-content .settings-palette-meta{min-width:0}
+   & .settings-content .settings-palette-meta small{white-space:normal}
+ }
+ body #limits[open]{padding:16px}
+ body #githubPanel[open] #githubForm{padding:17px}
+}
+@media(max-width:480px){
+ body #limits[open] #bars{grid-template-columns:1fr;gap:0}
+ body #limits[open] #limitScope{float:none;max-width:100%}
+ body #permission[open]>.row{padding:12px;gap:6px}
+ body #permission[open]>.row button{padding-inline:8px;font-size:12px}
+ body #permission[open] dl{grid-template-columns:minmax(0,1fr);gap:4px}
+}
+
+/* Secondary utilities keep their own field layouts, including the planner canvas. */
+body dialog:is(.working-profiles-dialog,.pl-dialog,.pm-dialog,.alarm-dialog,.cloud-chat-dialog,.rh-dialog,.scheduled-dialog,#studio,.planner-shell)[open]{
+ color:var(--ink);background-color:var(--card);border:1px solid var(--line);border-radius:18px;
+ box-shadow:0 18px 56px #0003,0 3px 12px #0001;overscroll-behavior:contain
+}
+body dialog.working-profiles-dialog .wp-item{border-color:var(--line);border-radius:12px;padding:12px;gap:6px;min-width:0}
+body dialog.working-profiles-dialog .wp-item strong{overflow-wrap:anywhere}
+body dialog.working-profiles-dialog .wp-item small{font-size:12px;color:var(--muted)}
+body dialog.working-profiles-dialog button{background:var(--soft);border:0;border-radius:9px;min-height:32px;padding:6px 12px}
+body dialog.working-profiles-dialog button.wp-create{background:var(--accent);color:var(--base);font-weight:600}
+body dialog.working-profiles-dialog button:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+body dialog.working-profiles-dialog .wp-head button{border-radius:50%;width:32px;padding:0}

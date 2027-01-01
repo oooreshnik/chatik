@@ -224,6 +224,15 @@ export function mountModeCatalog({button,getCatalog,getCurrent=()=>'',onSelect=(
  function clear(){heroes.destroy();++epoch;catalog=null;detailId=null;favorites.clear();favoriteKey=null;close();grid.replaceChildren();detail.replaceChildren();if(button.onclick===open)button.onclick=null;page.remove()}
  button.onclick=open
  search.oninput=()=>{detailId=null;render();body.scrollTop=0}
+ search.setAttribute('aria-keyshortcuts','Control+F Meta+F')
+ page.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyF'){
+   e.preventDefault();search.focus();search.select()
+  }else if(e.target===search&&e.key==='ArrowDown'&&!detailId){
+   const first=grid.querySelector('.mc-card-select:enabled')
+   if(first){e.preventDefault();first.focus()}
+  }
+ })
  page.addEventListener('close',()=>{
   if(page.open)return
   releaseIcons();heroes.reset();++epoch;button.setAttribute('aria-expanded','false')

@@ -57,9 +57,11 @@ export function mountRecovery({mount,call,scopedCall=call,context,confirm,notify
   card.append(make('summary','',active?'Цель · '+count+'/'+goal.steps.length+' критериев'+(pending?' · ожидает решения':''):'Цель задачи'))
   card.ontoggle=()=>{if(card.isConnected)goalOpen=card.open}
   const body=make('div','goal-body');card.append(body)
-  body.append(make('small','','Критерии фиксируются в этом чате. Подтверждение вручную не заменяет проверку результата агентом.'))
+  body.append(make('small','','Цель хранится в этом чате. Проверка агента и ваше подтверждение учитываются отдельно.'))
   if(active){
-   body.append(make('strong','',goal.title),decisionCard(goal))
+   const progress=make('progress','goal-progress');progress.max=goal.steps.length||1;progress.value=count;progress.setAttribute('aria-label','Подтверждённые критерии')
+   card.dataset.pending=String(!!pending)
+   body.append(make('strong','',goal.title),progress,decisionCard(goal))
    if(goal.verifiedResult)body.append(make('small','','Есть подтверждённое завершение turn · '+new Date(goal.verifiedResult.completedAt).toLocaleString('ru-RU')+'. Его можно привязать к критерию после проверки результата.'))
    if(goal.status==='completed')body.append(make('small','','Все критерии подтверждены пользователем.'))
    for(const step of goal.steps){
@@ -77,7 +79,11 @@ export function mountRecovery({mount,call,scopedCall=call,context,confirm,notify
    const title=make('input','goal-input');title.maxLength=240;title.placeholder='Конкретный ожидаемый результат';title.value=goalDraft.title;title.setAttribute('aria-label','Цель');title.oninput=()=>{goalDraft.title=title.value}
    const criteria=make('textarea','goal-input');criteria.maxLength=2412;criteria.rows=3;criteria.placeholder='Критерии проверки, каждый с новой строки';criteria.value=goalDraft.criteria;criteria.setAttribute('aria-label','Критерии');criteria.oninput=()=>{goalDraft.criteria=criteria.value}
    const add=button('Зафиксировать цель',()=>goalAction('add',{title:goalDraft.title,criteria:goalDraft.criteria.split('\n').map(s=>s.trim()).filter(Boolean)},scope()));add.disabled=goalBusy
-   body.append(title,criteria,add)
+   add.classList.add('goal-save')
+   const fields=make('div','goal-fields')
+   const result=make('label','','Результат'),checks=make('label','','Критерии проверки')
+   result.append(title);checks.append(criteria);fields.append(result,checks)
+   body.append(fields,add)
   }
   const probe=button(capBusy?'Проверяем Codex…':'Проверить нативные Goal / Persistence',probeCapability);probe.disabled=capBusy||goalBusy;body.append(probe)
   const v=capability?.value
@@ -98,6 +104,7 @@ export function mountRecovery({mount,call,scopedCall=call,context,confirm,notify
 
   for(const row of rows.filter(r=>matches(r)&&(NEED.has(r.status)||(['running','awaiting-approval','dispatching'].includes(r.status)&&r.parachutePoints?.length)))){
    const card=make('article','recovery-card'),head=make('strong','',LABEL[row.status]||'Восстановление')
+   card.dataset.status=row.status
    card.append(head,make('div','',row.label||'Исходная задача'),make('small','',row.message||''))
    // Hiding this informational explanation never suppresses main risk checks
    // or the separate explicit review required to continue a task.

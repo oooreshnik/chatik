@@ -16,7 +16,9 @@ const num=v=>v==null?'Нет данных':new Intl.NumberFormat('ru-RU').format
 const e=(tag,cls='',value='')=>{const x=document.createElement(tag);if(cls)x.className=cls;if(value!=='')x.textContent=String(value);return x}
 export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,openChat,notify,allowed,profiles,openProfile,openResult,openVoice,voiceAvailable,notificationButton,notificationBadge,commandBadge,onVoiceResolved,scheduleContext,createProfile,openTask}){
  const dialog=e('dialog','command-center-dialog'),head=e('header'),h=e('h2','','Командный центр'),close=e('button','','Закрыть'),controls=e('div','cc-filters'),cards=e('div','cc-cards'),chart=e('div','cc-chart'),list=e('div','cc-list'),note=e('p','cc-note')
- close.type='button';close.onclick=()=>dialog.close();head.append(h,close)
+ h.id='cc-title';dialog.setAttribute('aria-labelledby',h.id)
+ const nav=e('nav','cc-jump');nav.setAttribute('aria-label','Разделы командного центра')
+ close.type='button';close.onclick=()=>dialog.close();head.append(h,nav,close)
  const select=(title,opts)=>{const label=e('label','',title),s=e('select');s.setAttribute('aria-label',title);opts.forEach(([v,t])=>{const o=e('option','',t);o.value=v;s.append(o)});label.append(s);controls.append(label);return s}
  const profile=select('Профиль',[['local','Текущий'],['all','Все (только сводка)']]),period=select('Период',[['3600000','1 час'],['86400000','24 часа'],['604800000','7 дней']]),project=select('Проект',[['','Все']]),chat=select('Чат',[['','Все']]),provider=select('Агент / провайдер',[['','Все']]),status=select('Состояние',[['','Все'],...Object.entries(text)])
  period.value='86400000'
@@ -30,6 +32,18 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
  const notificationHost=e('div','nc-host')
  const notifications=notificationButton?mountNotificationCenter({host:notificationHost,localButton:notificationButton,globalButton:button,localBadge:notificationBadge,globalBadge:commandBadge,compactPreview:true,call,profiles,profileId,allowed,notify,openChat:async ref=>{if(await openChat(ref)&&dialog.open)dialog.close()},openProfile:openProfile&& (async id=>{if(await openProfile(id)!==false&&dialog.open)dialog.close()})}):null
  const statsTitle=e('h3','ccd-legacy-heading','Наблюдаемая статистика')
+ const jump=(title,target,top=false)=>{
+  const b=e('button','',title);b.type='button';target.tabIndex=-1
+  b.onclick=()=>{
+   target.focus({preventScroll:true})
+   dialog.scrollTop=top?0:dialog.scrollTop+target.getBoundingClientRect().top-head.getBoundingClientRect().bottom-12
+  }
+  nav.append(b);return b
+ }
+ const dispatchJump=jump('Задачи',dispatchHost,true)
+ const queueJump=jump('Очередь',dispatchHost.querySelector('.ccd-queue'))
+ if(notifications)jump('Уведомления',notificationHost)
+ jump('Статистика',statsTitle)
  dialog.append(head,dispatchHost,notificationHost,statsTitle,controls,share,shareNote,cards,chart,list,note);document.body.append(dialog)
  let snapshot=null,seq=0,timer=null,loading=false
  function updateOptions(s,options,fallback=''){const old=s.value,unchanged=s.options.length===options.length&&options.every(([v,t],i)=>s.options[i].value===v&&s.options[i].textContent===t);if(unchanged)return
@@ -77,7 +91,7 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
  for(const s of [profile,project,chat,provider,status])s.onchange=draw
  period.onchange=()=>{seq++;snapshot=null;cards.replaceChildren();chart.replaceChildren();list.replaceChildren();note.textContent='Обновляем период…';refresh()}
  share.onclick=async()=>{try{await call('command-center:sharing',{enabled:!snapshot.sharing});await refresh()}catch(err){notify(String(err.message||err))}}
- function open(scope='all'){if(!allowed())return;if(dialog.open){notifications?.activate(scope);return}dispatchHost.hidden=!canDispatch();clearInterval(timer);dialog.showModal();dialog.scrollTop=0;if(canDispatch())dispatcher.activate();notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)}
+ function open(scope='all'){if(!allowed())return;if(dialog.open){notifications?.activate(scope);return}dispatchJump.hidden=queueJump.hidden=dispatchHost.hidden=!canDispatch();clearInterval(timer);dialog.showModal();dialog.scrollTop=0;if(canDispatch())dispatcher.activate();notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)}
  button.onclick=()=>open('all');if(notificationButton)notificationButton.onclick=()=>{open('local');dialog.scrollTop=0}
  dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
  return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();snapshot=null},sync(){button.hidden=!allowed();notifications?.sync()},notificationEvent(){notifications?.event()},

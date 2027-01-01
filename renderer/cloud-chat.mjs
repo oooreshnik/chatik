@@ -9,6 +9,7 @@ const format=v=>typeof v==='number'&&Number.isFinite(v)?new Date(v).toLocaleStri
 function opts(node,items,placeholder){const old=node.value;node.replaceChildren(...[['',placeholder],...items].map(([v,t])=>{const o=e('option','',t);o.value=v;return o}));node.value=items.some(x=>x[0]===old)?old:''}
 export function mountCloudChat({button,call,allowed=()=>true,accountScope=()=>null,notify=()=>{}}){
  const d=e('dialog','cloud-chat-dialog'),head=e('header','cloud-head'),heading=e('div'),close=btn('Закрыть',()=>d.close())
+ d.setAttribute('aria-label','Облачный чат')
  heading.append(e('p','cloud-kicker','НЕЗАВИСИМО ОТ КОМПЬЮТЕРА'),e('h2','','Облачный чат'),e('p','cloud-help','Задачи выполняются на связанном сервере. Локальные чаты и файлы не отправляются автоматически.'));head.append(heading,close)
  const status=e('p','cloud-status','Сервер не проверен'),refresh=btn('Обновить',()=>load()),fields=e('div','cloud-fields')
  status.setAttribute('role','status')

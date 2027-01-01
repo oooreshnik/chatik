@@ -146,7 +146,8 @@ test('RPC unsupported is not a native capability; abort invalidates all',async()
 // Through actual Codex controller entrypoint: synthetic CLI process/verified
 // executable receipt, no real account, no network and no production file.
 test('controller uses runtime-resolved CLI, base, proxy, selected home and exact guarded arguments',async t=>{
- const base=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-cap27-')),home=path.join(base,'codex-home'),project=path.join(base,'project')
+ // Windows TEMP can use a short 8.3 alias. The controller requires a canonical auth path.
+ const base=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik-cap27-')),home=path.join(base,'codex-home'),project=path.join(base,'project')
  fs.mkdirSync(home);fs.mkdirSync(project);fs.writeFileSync(path.join(home,'auth.json'),'fixture only')
  t.after(()=>fs.rmSync(base,{recursive:true,force:true}))
  const prev={resolve:runtime.resolve,checked:runtime.checked}

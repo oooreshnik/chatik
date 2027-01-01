@@ -86,7 +86,7 @@ export function mountPlanner({container,call,context,notify,decide,openChat,open
  function modal(title){
   if(dialog?.isConnected)dialog.remove()
   const d=el('dialog','pl-dialog'),top=el('div','pl-head')
-  top.append(el('h3','',title),button('×',()=>d.close()));d.append(top);document.body.append(d);dialog=d;d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();return d
+  top.append(el('h3','',title),button('×',()=>d.close()));d.setAttribute('aria-label',title);top.lastChild.setAttribute('aria-label','Закрыть');d.append(top);document.body.append(d);dialog=d;d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();return d
  }
  async function editor(e){
   const d=modal(e?'Изменить запись':'Новая запись'),kind=select([{id:'task',label:'Задача'},{id:'idea',label:'Идея'},{id:'note',label:'Заметка'}],e?.kind||({ideas:'idea',notes:'note'})[mode]||'task')

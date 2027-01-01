@@ -14,6 +14,8 @@ export function workingProfilesUI({call,notify,error,decide,getState,onName=()=>
   const currentProfile=data.profiles.find(p=>p.current);if(currentProfile){onName(currentProfile.name);onProfile(currentProfile)}
   modal=el('dialog','working-profiles-dialog');const head=el('div','wp-head')
   head.append(el('h2','','Рабочие профили'),button('×',()=>modal.close()))
+  modal.setAttribute('aria-label','Рабочие профили')
+  head.lastChild.setAttribute('aria-label','Закрыть')
   modal.append(head,el('p','','Каждый профиль — отдельное окно и отдельная авторизация. Открытие окна не останавливает задачи в других профилях. Для работы требуется действующая подписка Чатик Pro.'))
   if(recovery)modal.append(el('p','wp-identity-note','Маршрут занят прежним профилем. Откройте его из списка; архивный профиль можно восстановить и открыть; его существующее назначение сохраняется. Если нужного профиля здесь нет, обратитесь к администратору для проверенного освобождения точного серверного маршрута. Новый профиль не создаётся автоматически.'))
   const list=el('div','wp-list')

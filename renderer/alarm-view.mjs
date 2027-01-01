@@ -9,6 +9,7 @@ const safeState=s=>s&&['idle','armed','ringing','missed','dismissed','cancelled'
 function nextTime(v,now=Date.now()){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))return null;const [h,m]=v.split(':').map(Number),d=new Date(now);d.setHours(h,m,0,0);if(d.getTime()<=now)d.setDate(d.getDate()+1);return d.getHours()===h&&d.getMinutes()===m?localInput(d.getTime()):null}
 export function mountAlarm({button,call,allowed=()=>true,notify=()=>{},tone=null,now=Date.now,audio=createAlarmTone({now})}){
  const label=button.querySelector('span'),d=e('dialog','alarm-dialog'),head=e('header','', 'Будильник'),desc=e('p','alarm-note','Сигнал прозвучит на этом ПК, если Чатик открыт. При закрытом приложении будильник будет отмечен как пропущенный.'),status=e('p','alarm-current','Не проверено')
+ d.setAttribute('aria-label','Будильник')
  status.setAttribute('role','status')
  const dateLabel=e('label','alarm-field','Дата и время (местные)'),input=e('input');input.type='datetime-local';input.setAttribute('aria-label','Дата и время будильника');dateLabel.append(input)
  const nextLabel=e('label','alarm-field','Ближайшее время (сегодня или завтра)'),hm=e('input');hm.type='time';hm.setAttribute('aria-label','Ближайшее время будильника');nextLabel.append(hm)

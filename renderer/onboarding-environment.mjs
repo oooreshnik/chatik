@@ -1,4 +1,5 @@
 import './onboarding-environment.css'
+import {marks} from './provider-marks.mjs'
 const PROVIDERS=[
  {id:'codex',label:'Codex',sub:'ChatGPT / OpenAI',icon:'C',note:'\u0410\u0433\u0435\u043d\u0442 \u0441 \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u044b\u043c Codex CLI'},
  {id:'claude',label:'Claude Code',sub:'Anthropic',icon:'A',note:'\u0410\u0433\u0435\u043d\u0442 \u0432 \u0437\u0430\u0449\u0438\u0449\u0451\u043d\u043d\u043e\u0439 \u0440\u0430\u0431\u043e\u0447\u0435\u0439 \u0441\u0440\u0435\u0434\u0435'},
@@ -24,11 +25,11 @@ export function normalizeEnvironment(value){
 export function mountProviderOnboarding(choiceHost,environmentHost,{environment,desired=null,onChange=()=>{},refresh=async()=>environment}={}){
  let selected=PROVIDERS.some(p=>p.id===desired)?desired:null,view=normalizeEnvironment(environment),disposed=false,busy=false
  const box=el('div','po-provider-box'),cards=el('div','po-provider-cards');box.append(el('strong','po-provider-title','\u041a\u0430\u043a\u043e\u0439 AI-\u0430\u0433\u0435\u043d\u0442 \u0432\u044b \u0445\u043e\u0442\u0438\u0442\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c?'),cards)
- choiceHost.append(box)
+ choiceHost.querySelector('.pw-field').before(box)
  const list=el('div','po-checklist'),desc=el('p','po-guidance'),refreshBtn=el('button','po-refresh','\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443');refreshBtn.type='button'
  environmentHost.append(list,desc,refreshBtn)
  const buttons=[]
- for(const p of PROVIDERS){const b=el('button','po-provider-choice');b.type='button';b.dataset.provider=p.id;b.setAttribute('aria-pressed','false');const mark=el('span','po-provider-icon',p.icon),title=el('strong','',p.label),sub=el('small','',p.sub),note=el('span','po-provider-detail',p.note),badge=el('span','po-provider-badge');b.append(mark,title,sub,note,badge);cards.append(b);buttons.push({b,p,badge});b.onclick=()=>{selected=p.id;paint();onChange(selected)}}
+ for(const p of PROVIDERS){const b=el('button','po-provider-choice');b.type='button';b.dataset.provider=p.id;b.setAttribute('aria-pressed','false');const mark=el('span','po-provider-icon',p.icon),title=el('strong','',p.label),sub=el('small','',p.sub),note=el('span','po-provider-detail',p.note),badge=el('span','po-provider-badge');mark.innerHTML=marks[p.id];mark.setAttribute('aria-hidden','true');b.title=p.note;b.append(mark,title,sub,note,badge);cards.append(b);buttons.push({b,p,badge});b.onclick=()=>{selected=p.id;paint();onChange(selected)}}
  function paint(){
   for(const {b,p,badge} of buttons){b.setAttribute('aria-pressed',String(selected===p.id));const row=view[p.id];badge.textContent=row.integration==='planned'?'\u0412 \u043f\u043b\u0430\u043d\u0430\u0445':row.integration==='unknown'?'\u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438':p.id==='codex'&&row.checks[0].state==='detected'?'\u0424\u0430\u0439\u043b CLI \u043d\u0430\u0439\u0434\u0435\u043d':'\u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438'}
   list.replaceChildren();desc.textContent=selected?hints[selected]:''

@@ -42,7 +42,8 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
  page.innerHTML=`
  <div class="wind-top"><button class="wind-exit" aria-label="Вернуться к чату" title="К чату"></button><strong>Windsurf</strong><span class="wind-project"></span><button class="wind-settings">Команда</button><button class="wind-log">Журнал</button></div>
  <div class="wind-sky">
-  <div class="wind-captain"><div class="wind-main-art"></div><div><small>ГЛАВНЫЙ АГЕНТ · CODEX</small><h2></h2><p></p></div></div>
+  <div class="wind-captain"><div class="wind-main-art"></div><div><small>Главный агент · Codex</small><h2></h2><p></p></div></div>
+  <div class="wind-summary" hidden></div>
   <div class="wind-grid"></div>
  </div>
  <div class="wind-foot"><div class="wind-tools"></div><div class="wind-tip" role="status"></div>
@@ -50,7 +51,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   <div class="wind-compose"><button class="wind-mic"></button><textarea rows="2" maxlength="2000" aria-label="Команда или цель" placeholder="Например, создай лендинг с тремя субагентами"></textarea><button class="wind-send"></button></div>
   <small class="wind-limits"></small>
  </div>
- <aside class="wind-drawer" hidden><div><h3></h3><button aria-label="Закрыть панель"></button></div><section></section></aside>`
+ <aside class="wind-drawer" aria-labelledby="windDrawerTitle" hidden><div><h3 id="windDrawerTitle"></h3><button aria-label="Закрыть панель"></button></div><section></section></aside>`
  document.body.append(page)
  const q=s=>page.querySelector(s),entry=q('textarea'),tip=q('.wind-tip'),drawer=q('aside'),panel=q('aside section'),grid=q('.wind-grid'),tools=q('.wind-tools')
  const heroes=createModeHeroes({root:q('.wind-sky'),page,limit:3,fps:20})
@@ -69,6 +70,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
  const error=e=>msg(String(e.message||e).split('Error: ').pop())
  function stateFailure(e){
   stateReady=false
+  q('.wind-summary').hidden=true
   const reason=String(e?.message||e).split('Error: ').pop().slice(0,320)
   q('.wind-captain h2').textContent=run?'Не удалось обновить команду':'Не удалось открыть команду'
   q('.wind-captain p').textContent=reason
@@ -111,13 +113,17 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   panel.append(box)
   return ()=>({model:m.value,effort:effort.value,...(lead?{}:{name:name.value,role:role.value,minutes:Number(minutes.value),tokens:Number(tokens.value)})})
  }
+ let drawerOpener=null
  function hideDrawer(){
   drawer.hidden=true;drawerMode='';panel.replaceChildren()
   for(const n of page.children)if(n!==drawer)n.inert=false
-  entry.focus()
+  const target=drawerOpener?.isConnected&&!drawerOpener.disabled?drawerOpener:entry
+  drawerOpener=null;target.focus({preventScroll:true})
  }
  function showDrawer(mode,title){
+  if(drawer.hidden)drawerOpener=page.contains(document.activeElement)?document.activeElement:entry
   drawerMode=mode;drawer.hidden=false;q('aside h3').textContent=title
+  drawer.dataset.mode=mode;panel.scrollTop=0
   for(const n of page.children)if(n!==drawer)n.inert=true
   panel.replaceChildren();q('aside button').focus()
  }
@@ -127,7 +133,9 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   const maxTasks=el('input');maxTasks.type='number';maxTasks.min=config.count;maxTasks.max=12;maxTasks.step=1;maxTasks.value=taskLimit(config)
   const auto=el('input');auto.type='checkbox';auto.checked=config.auto
   const presets=el('div','wind-row')
-  panel.append(el('p','','Настройки этого проекта. До '+limit+' процессов одновременно. Один слот может выполнять несколько шагов по очереди. Лимит команды 30 мин. Модели и глубина зависят от каталога Codex.'),field('Слотов исполнителей',count),field('Максимум шагов (до 12)',maxTasks),field('Автоподбор числа',auto),presets)
+  const limits=el('div','wind-fields')
+  limits.append(field('Слотов исполнителей',count),field('Максимум шагов (до 12)',maxTasks))
+  panel.append(el('p','','До '+limit+' процессов одновременно, до 30 минут на команду. Свободный слот берёт следующий шаг. Доступные модели и глубина зависят от каталога Codex.'),presets,limits,field('Автоподбор числа',auto))
   const lead=editor(config.lead,0,true),slots=Array.from({length:6},(_,i)=>editor(config.slots[i]||{role:Object.keys(roles)[i],minutes:5,...models().lead},i))
   const groups=[...panel.querySelectorAll('fieldset')].slice(1)
   count.onchange=()=>{
@@ -195,19 +203,37 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   q('.wind-captain h2').textContent=run?.goal||'Что поручим команде?'
   q('.wind-captain p').textContent=run?[labels[run.status],run.plan.status!=='succeeded'?'Планирование':finished+' из '+tasks.length+' шагов · '+tasks.filter(occupied).length+' в работе',model(run.config.lead)].join(' · '):model(config.lead)
   q('.wind-captain').title=main?.reason||''
+  const summary=q('.wind-summary')
+  summary.hidden=!!run&&!tasks.length
+  const queue=tasks.filter(t=>t.status==='queued').length
+  const slots=(cfg.slots||[]).slice(0,cfg.count).map(s=>s.name||roles[s.role])
+  const summaryText=run?'В очереди · '+queue+'   /   Параллельно до '+limit:(cfg.auto?'Автоподбор из команды':'Состав команды')
+  const summaryKey=JSON.stringify([summaryText,finished,tasks.length,run?null:slots])
+  if(summary.dataset.key!==summaryKey){
+   summary.dataset.key=summaryKey;summary.replaceChildren()
+   if(run){
+    const progress=el('progress');progress.max=tasks.length||1;progress.value=finished;progress.setAttribute('aria-label','Выполненные шаги')
+    summary.append(progress,el('small','',summaryText))
+   }else if(slots.length)summary.append(el('small','',summaryText),el('span','',slots.join('  ·  ')))
+  }
   const next=JSON.stringify(tasks.map(t=>[t.taskId,t.actorId,t.status,t.name,t.role,t.model,t.effort,t.reason,t.attempts,t.goal,t.dependsOn]))
   if(next!==signature){
    const focus=document.activeElement?.dataset.task
    signature=next;heroes.reset();captain.replaceChildren();heroes.attach(captain,'general');grid.replaceChildren()
    grid.dataset.count=tasks.length
-   for(const t of tasks){
+   for(const [index,t] of tasks.entries()){
     const b=button('',()=>history(t.taskId),'wind-actor')
     b.dataset.state=t.status;b.dataset.task=t.taskId
     const info=el('span','wind-info'),title=el('strong','',t.name),clock=el('time')
+    title.prepend(el('span','wind-order',String(index+1).padStart(2,'0')))
     clock.dataset.id=t.taskId
     const waiting=t.status==='queued'&&Array.isArray(t.dependsOn)&&t.dependsOn.some(id=>!tasks.some(x=>x.taskId===id&&x.status==='succeeded'))
     const slotBusy=t.status==='queued'&&tasks.some(x=>x!==t&&x.actorId===t.actorId&&occupied(x))
     info.append(title,el('small','','Слот '+t.actorId+' · '+(t.name===roles[t.role]?'':roles[t.role]+' · ')+model(t)),el('span','wind-task',t.goal),el('b','',waiting?'Ждёт зависимости':slotBusy?'Ждёт освобождения слота':labels[t.status]),clock)
+    if(waiting){
+     const deps=tasks.flatMap((x,i)=>t.dependsOn.includes(x.taskId)&&x.status!=='succeeded'?[i+1]:[])
+     if(deps.length)info.append(el('small','wind-deps','После шагов · '+deps.join(', ')))
+    }
     if(t.reason&&['failed','blocked','cancelled','unknown'].includes(t.status))info.append(el('small','',t.reason))
     const avatar=el('span','mc-card-icon')
     if(t.status!=='queued')heroes.attach(avatar,art[t.role])
@@ -229,7 +255,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   q('.wind-send').textContent=live?'Передать':'Запустить'
   q('.wind-send').disabled=blocked||pending||!stateReady
   q('.wind-limits').textContent=(blocked?'В другом чате действует команда. ':'')+(cfg.auto?'До ':'')+cfg.count+' слотов · до '+taskLimit(cfg)+' шагов · до '+limit+' одновременно · '+((live?run.write:context()?.write)?'запись только главным':'только чтение')+' · расход квоты Codex'
-  entry.placeholder=live?'Команда или уточнение…':'Цель команды, например «Создай лендинг с тремя субагентами»'
+  entry.placeholder=live?'Команда или уточнение…':'Опишите цель команды…'
  }
  async function refresh(rebind=false){
   if(!page.open||!same()){if(page.open)stateFailure(Error('Выбранный чат изменился. Вернитесь к чату и откройте Windsurf снова.'));return}
@@ -343,6 +369,7 @@ export function mountWindsurf({call,api,icon,decide,notify,context,prepare,model
   clearInterval(timer);heroes.reset();signature='';mic.cancel()
   hideDrawer();scope=scopeRoot=run=config=null;archive=[];entry.value='';msg('')
   grid.replaceChildren();tools.replaceChildren();captain.replaceChildren()
+  const summary=q('.wind-summary');summary.hidden=true;summary.replaceChildren();delete summary.dataset.key
  }
  function closePage(){
   if(page.open)page.close()
