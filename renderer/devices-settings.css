@@ -1,0 +1,10 @@
+/* Read-only device catalog; uses existing Settings palette variables. */
+#settingsDevicesPane .chatik-devices{display:grid;gap:12px;min-width:0}
+#settingsDevicesPane .chatik-device-card{display:grid;gap:8px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+#settingsDevicesPane .chatik-device-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+#settingsDevicesPane .chatik-device-card h4{margin:0;color:var(--ink);font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+#settingsDevicesPane .chatik-device-note{margin:0;font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+#settingsDevicesPane .chatik-device-state,#settingsDevicesPane .chatik-device-connection{display:inline-flex;align-items:center;max-width:100%;min-width:0;font-size:12px;line-height:1.35;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;overflow-wrap:anywhere}
+#settingsDevicesPane .chatik-device-connection{justify-self:start}
+#settingsDevicesPane .chatik-device-state[data-state='supported'],#settingsDevicesPane .chatik-device-connection[data-state='connected']{color:var(--accent);border-color:var(--accent)}
+@media(max-width:480px){#settingsDevicesPane .chatik-device-card{padding:10px}#settingsDevicesPane .chatik-device-card-head{display:grid;justify-content:stretch;justify-items:start}}

@@ -90,6 +90,8 @@ import modeCatalogData from './main/mode-catalog.js'
 import {agentIdentity,mountHeaderProvider,renderProxyFlag} from './renderer/mode-visual.mjs'
 import {displayRegion,regionClock,createRouteStatus} from './renderer/profile-diagnostics.mjs'
 import './renderer/settings-polish.css'
+import {renderDevicesSettings} from './renderer/devices-settings.mjs'
+import './renderer/devices-settings.css'
 import paletteData from './main/theme-palettes.js'
 import {mountSettingsPalettes} from './renderer/settings-palettes.mjs'
 import {syncPlanBrand,syncPlanSettings} from './renderer/plan-brand.mjs'
@@ -1806,6 +1808,7 @@ function showSettingsPage(page='account'){
  if(isCodex())$('codexCard').after(secondary)
  else $('codexCard').before(secondary)
  if(page==='models'&&!lightMode())void integrationsPanel.refresh()
+ if(page==='devices')renderDevicesSettings($('settingsDevicesView')) // no trusted device endpoint in this build
  for(const tab of document.querySelectorAll('[data-settings-tab]'))tab.setAttribute('aria-selected',String(tab.dataset.settingsTab===page))
  for(const pane of document.querySelectorAll('[data-settings-page]'))pane.hidden=pane!==target
  $('settingsThemeValue').textContent=db?.theme==='dark'?'Тёмная':'Светлая';settingsThemes?.sync()
