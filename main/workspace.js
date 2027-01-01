@@ -288,7 +288,8 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  }
  async function deviceAction29(kind,a){
   if(!a||typeof a!=='object'||Array.isArray(a))throw Error('Invalid device request')
-  if(['status','install','connect','disconnect'].includes(kind)&&Object.keys(a).length)throw Error('Invalid device request')
+  if(['status','peek','install','connect','disconnect'].includes(kind)&&Object.keys(a).length)throw Error('Invalid device request')
+  if(kind==='peek')return deviceStatus29() // cached owner snapshot only: no adapter creation or inspection
   if(!['status','install','pair','connect','disconnect','consent'].includes(kind))throw Error('Invalid device action')
   const o=getDeviceOwner29()
   if(!o){if(kind==='status'||kind==='disconnect')return deviceStatus29();throw Error('Verified Chatik device owner unavailable')}

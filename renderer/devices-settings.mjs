@@ -61,7 +61,7 @@ function ownerControls(doc,control,run){
  const button=(label,kind,enabled,payload=()=>({}))=>{const b=el(doc,'button','chatik-device-button',label);b.type='button';b.disabled=!enabled;b.onclick=()=>{if(b.disabled)return;const value=payload();b.disabled=true;void run(kind,value)};return b}
  buttons.append(button('Обновить','status',true),button('Установить модуль','install',control.canInstall===true),button('Подключить','connect',control.canConnect===true),button('Отключить','disconnect',control.canDisconnect===true))
  panel.append(buttons)
- if(control.available!==true){panel.append(el(doc,'p','chatik-device-note','Проверенный DEV-модуль пока недоступен. Старый Dot Bridge продолжает работать отдельно.'));return panel}
+ if(control.available!==true){const why=control.reason==='owner-required'?'Открой основной профиль Pro в локальном режиме. Подключение устройства пока недоступно.':control.reason==='loading'?'Проверяю состояние отдельного моста…':'Проверенный DEV-модуль пока недоступен. Старый Dot Bridge продолжает работать отдельно.';panel.append(el(doc,'p','chatik-device-note',why));return panel}
  if(control.canPair===true&&control.pairing==='configured'){
   panel.append(el(doc,'p','chatik-device-note','USB уже подтверждён. Оставь M5 в режиме Chatik (APP); при проверке сети коротко нажми A для подтверждения голосового канала.'),button('Проверить TLS-подключение','pair',true,()=>({host:'',ssid:'',password:'',port:''})))
  }else if(control.canPair===true){

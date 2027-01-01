@@ -1302,6 +1302,7 @@ api.event(e=>{
  if(e.kind==='ego:chat-state'){void refreshEgoView();splitWorkspace?.sync();splitWorkspace?.refreshEgo();return}
  if(e.kind==='download-center:change'){downloadCenterUI?.event(e);return}
  if(e.kind==='notifications:changed'){commandCenter?.notificationEvent();return}
+ if(e.kind==='devices:status'){void refreshDevices('peek');return}
  if(e.kind==='alarm:change'){localAlarm?.event(e.alarm);return}
  if(e.kind==='command-center:voice-proposal'){const voiceOpen=assistantPanel?.active()===true;if(commandCenter?.voiceProposal(e.proposal,{openPanel:!voiceOpen})&&voiceOpen)showPeerProposal(e.proposal);return}
  if(e.kind==='command-center:voice-clear'){commandCenter?.voiceClear(e.ids);return}
@@ -1798,20 +1799,41 @@ $('authCheck').onclick=checkAuth
 let settingsPage='account',settingsVoiceRead=0
 const integrationsPanel=egoIntegrationsPanel=mountIntegrationsPanel({host:$('settingsModelsPane'),call,notify,confirm:decide})
 
-let deviceRead=0
+let deviceRead=0,deviceActionBusy=false,devicePeekBusy=false,devicePendingStatus=false,deviceDirty=false
+const deviceHost=$('settingsDevicesView')
+for(const kind of ['input','change'])deviceHost.addEventListener(kind,e=>{if(e.target?.matches('input,select,textarea'))deviceDirty=true})
+function canPeekDevices(){
+ const focus=document.activeElement
+ return settingsPage==='devices'&&$('settings').open&&!deviceDirty&&!(focus&&deviceHost.contains(focus)&&focus.matches('input,select,textarea'))
+}
 async function refreshDevices(action='status',payload={}){
+ const peek=action==='peek'
+ if(peek&&(deviceActionBusy||devicePeekBusy||!canPeekDevices()))return
+ if(!peek&&deviceActionBusy){if(action==='status')devicePendingStatus=true;return}
  const seq=++deviceRead
+ if(peek)devicePeekBusy=true
+ else{deviceActionBusy=true;for(const b of deviceHost.querySelectorAll('button'))b.disabled=true}
+ const current=()=>seq===deviceRead&&settingsPage==='devices'&&(!peek||canPeekDevices())
  try{
   const c=await call('devices:'+action,payload)
-  if(seq!==deviceRead||settingsPage!=='devices')return
+  if(!current())return
   const observed=c?.observedAt&&c?.profileId&&['installed','not-installed'].includes(c.module)?{version:1,source:'chatik-main-devices',profileId:c.profileId,observedAt:c.observedAt,module:{managed:true,installed:c.module==='installed'},devices:c.connected===true&&c.model==='m5stickc-plus2'?[{model:c.model,profileId:c.profileId,mode:'chatik',verified:true,observedAt:c.observedAt,support:'supported',pairing:'chatik-confirmed',session:'chatik-confirmed',firmwareCapability:'chatik-compatible',connection:'connected'}]:[]}:null
-  renderDevicesSettings($('settingsDevicesView'),{profileId:c?.profileId,observation:observed,trustedMain:true,controls:c,onAction:(kind,value)=>refreshDevices(kind,value)})
- }catch(e){if(seq===deviceRead&&settingsPage==='devices'){renderDevicesSettings($('settingsDevicesView'),{controls:{available:false},onAction:(kind,value)=>refreshDevices(kind,value)});if(action!=='status')notify(error(e))}}
+  renderDevicesSettings(deviceHost,{profileId:c?.profileId,observation:observed,trustedMain:true,controls:c&&typeof c.available==='boolean'?c:{available:false},onAction:(kind,value)=>refreshDevices(kind,value)})
+  deviceDirty=false
+ }catch(e){if(current()){renderDevicesSettings(deviceHost,{controls:{available:false},onAction:(kind,value)=>refreshDevices(kind,value)});deviceDirty=false;if(action!=='status'&&!peek)notify(error(e))}}
+ finally{
+  if(peek)devicePeekBusy=false
+  else{
+   deviceActionBusy=false
+   if(devicePendingStatus){devicePendingStatus=false;if(settingsPage==='devices'&&$('settings').open)void refreshDevices('status')}
+  }
+ }
 }
 
 function showSettingsPage(page='account'){
  if($('workProfilesOption')){const pro=state?.license?.plan==='pro'&&Date.now()<Date.parse(state.license.expires_at);$('workProfilesOption').hidden=!pro;$('workProfileLabel').textContent=db?.workProfile?.name||'Основной'}
  const target=document.querySelector('[data-settings-page="'+page+'"]');if(!target)return
+ const openingDevices=page==='devices'&&(settingsPage!=='devices'||!$('settings').open)
  settingsPage=page
  const secondary=$('otherAccount')
  secondary.hidden=!!state?.localTest||lightMode()
@@ -1820,7 +1842,7 @@ function showSettingsPage(page='account'){
  if(isCodex())$('codexCard').after(secondary)
  else $('codexCard').before(secondary)
  if(page==='models'&&!lightMode())void integrationsPanel.refresh()
- if(page==='devices')renderDevicesSettings($('settingsDevicesView')) // no trusted device endpoint in this build
+ if(openingDevices){deviceDirty=false;renderDevicesSettings(deviceHost,{controls:{available:false,reason:'loading'},onAction:(kind,value)=>refreshDevices(kind,value)});void refreshDevices('status')}
  for(const tab of document.querySelectorAll('[data-settings-tab]'))tab.setAttribute('aria-selected',String(tab.dataset.settingsTab===page))
  for(const pane of document.querySelectorAll('[data-settings-page]'))pane.hidden=pane!==target
  $('settingsThemeValue').textContent=db?.theme==='dark'?'Тёмная':'Светлая';settingsThemes?.sync()

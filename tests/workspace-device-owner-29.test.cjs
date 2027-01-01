@@ -134,3 +134,15 @@ test('configured pairing verification does not display password, and stop invali
   assert.notEqual(before.routeEpoch,next.routeEpoch);assert.equal(before.ownerEpoch,next.ownerEpoch);assert(f.stops()>=1);assert.equal(f.scope(),null)
  }finally{f.dispose()}
 })
+
+test('cached devices:peek does not create owner or re-inspect installed native module',async()=>{
+ const f=fixture()
+ try{
+  const empty=await f.call('peek');assert.equal(empty.available,false);assert.equal(f.inspectCount(),0);assert.equal(f.opens(),0)
+  await f.call('status');assert.equal(f.inspectCount(),1)
+  for(let i=0;i<3;i++){const v=await f.call('peek');assert.equal(v.module,'installed')}
+  assert.equal(f.inspectCount(),1);assert.equal(f.opens(),0)
+  await assert.rejects(f.call('peek',{probe:true}),/Invalid device request/)
+  f.setAllow(false);const denied=await f.call('peek');assert.equal(denied.available,false);assert.equal(denied.reason,'owner-required');assert.equal(f.inspectCount(),1)
+ }finally{f.dispose()}
+})

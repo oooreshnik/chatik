@@ -7,7 +7,7 @@ const archive=process.env.QA26_ASAR
 // Electron's patched fs treats ASAR paths as virtual directories; use physical fs.
 assert(typeof archive==='string'&&path.isAbsolute(archive)&&path.basename(archive)==='app.asar'&&require('original-fs').statSync(archive).isFile(),'Specify exact build ASAR')
 const packed=JSON.parse(fs.readFileSync(path.join(archive,'package.json'),'utf8'))
-assert.equal(packed.version,'2.9.0-preview.1');assert.equal(packed.productName,'Чатик Preview 2.5')
+assert.equal(packed.version,'2.9.0-preview.2');assert.equal(packed.productName,'Чатик Preview 2.5')
 const moduleAt=name=>require(path.join(archive,'main',name))
 const wp=moduleAt('working-profiles.js'),release=moduleAt('release-contract.js'),runtime=moduleAt('codex-runtime.js'),dl=moduleAt('download-center.js')
 const version=packed.version,old='2.8.2-preview.1',delay=ms=>new Promise(r=>setTimeout(r,ms))
