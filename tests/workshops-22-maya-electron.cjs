@@ -16,7 +16,9 @@ if(restart){
  fs.mkdirSync(project);fs.mkdirSync(other);fs.mkdirSync(path.join(home,'sessionData'))
 }
 let chooseFolder=other;dialog.showOpenDialog=async()=>({canceled:false,filePaths:[chooseFolder]});app.setPath('userData',home);app.setPath('documents',home);app.setPath('sessionData',path.join(home,'sessionData'));
-app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');
+app.commandLine.appendSwitch('disable-background-networking')
+if(process.env.QA_NATIVE_GPU==='1')app.once('gpu-info-update',()=>console.log('GPU compositing',app.getGPUFeatureStatus().gpu_compositing))
+else app.commandLine.appendSwitch('disable-gpu')
 if(process.env.QA24){
  if(process.env.QA24.startsWith('wind')||process.env.QA24==='team')app.commandLine.appendSwitch('force-prefers-reduced-motion')
  const {ipcMain}=require('electron'),handle=ipcMain.handle.bind(ipcMain)
@@ -52,7 +54,10 @@ if(process.env.QA24==='regions'){
  routesFixture.verify=async(p,{flexible}={})=>{assert.equal(flexible,true,'dev GeoIP requires dual proof');const same=await verify(p);return require(path.join(base,'proxy-connection-check.js')).probeFlexible(p,{includeAddress:true,request:async()=>({status:200,text:async()=>JSON.stringify({success:true,country:'NL',country_code:'NL',ip:same.address.endsWith('.2')?'9.9.9.9':'8.8.8.8'})})})}
  routesFixture.routeRequest=async cmd=>{const r=await request(cmd);if(r?.route){r.route.health='region_mismatch';r.route.healthCheckedAt=Date.now()}return r}
 }
-require.cache[setupPath].exports=opts=>realSetup({...opts,proOnboarding:{...opts.proOnboarding,...routesFixture},validate:async key=>key==='fixture-license'?fixture:{ok:false},run:async()=>({out:'Dolphin Anty'}),fetchJson:async(_,x)=>({status:200,body:{success:JSON.parse(x.body).token==='fixture-token'}})});
+// Hold only the synthetic license response to inspect the real splash and login.
+let showLogin
+const splashCheck=process.env.QA24==='launch281'?new Promise(resolve=>{showLogin=()=>resolve({ok:false})}):null
+require.cache[setupPath].exports=opts=>realSetup({...opts,proOnboarding:{...opts.proOnboarding,...routesFixture},validate:async key=>splashCheck||(key==='fixture-license'?fixture:{ok:false}),run:async()=>({out:'Dolphin Anty'}),fetchJson:async(_,x)=>({status:200,body:{success:JSON.parse(x.body).token==='fixture-token'}})});
 require(path.join(base,'proxy-connection-check.js')).probeProxy=async()=>({ok:true,country:'NL'});
 require(path.join(base,'route.js')).via=async()=>({status:200,text:async()=>''});
 const cli=require(path.join(base,'codex.js')),status={installed:true,managed:true,version:'0.180.0',signed:process.env.QA23!=='cli'};
@@ -99,6 +104,7 @@ async function run(){
  }
  const create=()=>q('[...document.querySelectorAll(".ccd button")].find(x=>x.textContent.includes("Создать профиль")).click()')
  const profileList=()=>q('window.nest.workingProfiles("list",{}).then(x=>x.profiles)')
+ if(splashCheck)return require('./launch-281-electron.cjs')({win,q,click,until,wait,ok,repo,packed,showLogin})
  if(process.env.QA24==='profile28')return require('./profile-28-electron.cjs')({win,q,click,until,wait,ok,repo,packed})
  if(process.env.QA24==='regions'){
   await until('!!document.querySelector(".pro-welcome[open]")','primary pending wizard')

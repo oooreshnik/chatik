@@ -36,7 +36,7 @@ export function sampleRasterAlpha(x,y,t){
 }
 
 // Chat-scoped decorative states. Unknown provider status never implies a fake step.
-// Colours only tint the existing raster, never raise its baseline opacity.
+// Tint follows the tool. Overall brightness follows the selected turn in CSS.
 const palettes=Object.freeze({
  idle:[100,209,204,0,0,0],running:[34,137,255,.13,.06,.02],
  thinking:[54,147,242,.12,.06,.025],reading:[75,172,226,.13,.06,.025],
@@ -137,6 +137,7 @@ export function mountAmbience({api}={}){
   glow.dataset.active=String(n>0);glow.dataset.waiting=String(waiting)
   glow.dataset.activeCount=String(n);glow.dataset.state=status
   glow.dataset.scoped=String(v.scoped);visualScoped=v.scoped
+  if(layout)layout.dataset.ambience=n?(waiting?'waiting':'working'):'idle'
   visualTarget=status
   if(status==='completed'&&!still())pulse={x:innerWidth*.5,y:innerHeight*.72,start:time}
   visualChanged()
@@ -147,7 +148,7 @@ export function mountAmbience({api}={}){
   const canvas=document.createElement('canvas')
   canvas.className='ambienceRaster';canvas.setAttribute('aria-hidden','true');canvas.dataset.surface=host.id
   host.prepend(canvas)
-  const ctx=canvas.getContext('2d',{alpha:true,desynchronized:true})
+  const ctx=canvas.getContext('2d',{alpha:true})
   return {host,canvas,ctx,visible:false,rect:null,pattern:null}
  })
  const field=document.createElement('canvas'),fieldCtx=field.getContext('2d',{alpha:true})
@@ -158,6 +159,7 @@ export function mountAmbience({api}={}){
  }
  let scale=1,pitch=8,cols=1,rows=1,nx=1,ny=1,values,pixels,raf=0,frames=0,time=0,last=null,lastDraw=0,dirty=true,disposed=false
  const targets=new Set(hosts),visual=createAmbienceTransition()
+ let intro=false,flowTime=0,rate=1
  function measure(){
   dirty=false
   const w=Math.max(1,window.innerWidth),h=Math.max(1,window.innerHeight)
@@ -178,8 +180,10 @@ export function mountAmbience({api}={}){
    dotCtx.fillStyle='#fff';dotCtx.beginPath();dotCtx.arc(middle,middle,radius,0,Math.PI*2);dotCtx.fill()
    for(const s of surfaces)s.pattern=null
   }else scale=nextScale
+  const covered=surfaces.some(s=>s.host.id==='startup'&&!s.host.hidden)
   for(const s of surfaces){
    const {host,canvas,ctx}=s
+   if(covered&&host.id!=='startup'){s.visible=false;canvas.hidden=true;continue}
    const rect=host.getBoundingClientRect()
    s.visible=!!(ctx&&rect.width>0&&rect.height>0&&host.getClientRects().length&&!host.hidden)
    if(!s.visible){canvas.hidden=true;continue}
@@ -195,15 +199,20 @@ export function mountAmbience({api}={}){
    s.rect={left:Math.round(left*scale),top:Math.round(top*scale),width:bw,height:bh}
    if(!s.pattern)s.pattern=ctx.createPattern(dot,'repeat')
   }
+  intro=surfaces.some(s=>s.visible&&(s.host.id==='startup'||s.host.id==='gate'))
  }
  function updateField(t,read,write,reply){
   const step=pitch/scale*coarseStep
-  const age=pulse?t-pulse.start:2
+  const age=pulse?time-pulse.start:2
   if(age>1.45)pulse=null
   for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
    const px=x*step,py=y*step
    let light=sampleRasterAlpha(px,py,t)
-   if(read||write||reply)light+=.62*rasterWave(px,py,t,read,write,reply)
+   if(intro){
+    // A diagonal glint travels through the existing islands of light.
+    const crest=Math.sin(px*.009+py*.005+Math.sin(py*.012+t*.5)-t*.94)
+    light=.76*light+.54*clamp((crest-.58)/.42)
+   }else if(read||write||reply)light+=.74*rasterWave(px,py,(t+time)*.5,read,write,reply)
    if(pulse){
     const distance=Math.hypot(px-pulse.x,py-pulse.y)
     light+=clamp(1-Math.abs(distance-age*255)/64)*(1-age/1.45)
@@ -211,6 +220,14 @@ export function mountAmbience({api}={}){
    values[y*nx+x]=clamp(light)
   }
   const out=pixels.data
+  // Colour once per column at grid resolution, before scaling to the window.
+  if(intro){
+   for(let x=0;x<cols;x++){
+    const hue=x/cols*5+.9*Math.sin(t*.62)
+    const r=136+49*Math.sin(hue),g=220+35*Math.cos(hue),b=232-23*Math.cos(hue)
+    for(let k=x*4;k<out.length;k+=cols*4){out[k]=r;out[k+1]=g;out[k+2]=b}
+   }
+  }
   for(let y=0;y<rows;y++){
    const j=Math.floor(y/coarseStep),fy=y/coarseStep-j
    for(let x=0;x<cols;x++){
@@ -228,7 +245,7 @@ export function mountAmbience({api}={}){
   visual.set(visualScoped&&!(quiet&&terminalStates.has(visualTarget))?visualTarget:'idle',time,quiet)
   const [r,g,b,mix,dim,wave,read,write,reply]=visual.sample(time),tint=[r,g,b]
   glow.style.setProperty('--ambience-accent',tint.map(Math.round).join(','))
-  updateField(time,quiet?0:read,quiet?0:write,quiet?0:reply)
+  updateField(flowTime,quiet?0:read,quiet?0:write,quiet?0:reply)
   for(const s of surfaces){
    if(!s.visible||!s.pattern)continue
    const {ctx,rect,host}=s,{left,top,width,height}=rect
@@ -236,8 +253,8 @@ export function mountAmbience({api}={}){
    ctx.drawImage(field,-left,-top,cols*pitch,rows*pitch)
    ctx.globalCompositeOperation='destination-in'
    ctx.save();ctx.translate(-left,-top);ctx.fillStyle=s.pattern;ctx.fillRect(left,top,width,height);ctx.restore()
-   ctx.globalCompositeOperation='source-in'
    const light=document.body.dataset.theme==='light'
+   const launch=host.id==='startup'||host.id==='gate'
    if(host.id==='code'&&visualScoped){
     const base=light?[60,87,110]:[195,238,237]
     // Gentle breathing only reduces the original raster alpha. With
@@ -245,17 +262,28 @@ export function mountAmbience({api}={}){
     const breath=quiet?0:wave*(.5+.5*Math.sin(time*1.6))
     const colour=base.map((v,i)=>Math.round(lerp(v,tint[i],mix)))
     ctx.fillStyle='rgba('+colour.join(',')+','+clamp(1-dim-breath).toFixed(3)+')'
-   }else ctx.fillStyle=host.id==='startup'||host.id==='gate'?'#d7fefa':light?'#3c576e':'#c3eeed'
-   ctx.fillRect(0,0,width,height);ctx.globalCompositeOperation='source-over'
-   if(host.id==='code'&&!quiet){
+   }else ctx.fillStyle=light?'#3c576e':'#c3eeed'
+   if(!launch){ctx.globalCompositeOperation='source-in';ctx.fillRect(0,0,width,height)}
+   ctx.globalCompositeOperation='source-over'
+   if((launch||host.id==='code')&&!quiet){
     // Sparse highlights follow fixed grid nodes. Snow shares this clock.
-    const winter=mode==='winter',count=Math.min(96,Math.ceil(width*height/(scale*scale*14000)))
+    const winter=!launch&&mode==='winter',count=Math.min(96,Math.ceil(width*height/(scale*scale*(launch?11000:14000))))
     const centre=Math.floor(pitch/2)+.5
     for(let i=0;i<count;i++){
      const a=hash(i,1,71),b=hash(i,2,47),speed=hash(i,3,33)
      const x=Math.floor((left+a*width)/pitch)*pitch+centre-left
      const y=winter?(height*b+time*scale*(9+speed*15))%height:Math.floor((top+b*height)/pitch)*pitch+centre-top
-     const energy=.5+.5*Math.sin(time*(.8+speed*.6)+a*47)
+     const energy=.5+.5*Math.sin(flowTime*(.8+speed*.6)+a*47)
+     if(launch){
+      const shine=energy**4
+      if(shine<.08)continue
+      const arm=scale*(1+shine*(2+3*speed))
+      ctx.globalAlpha=.12+.88*shine
+      ctx.fillStyle=i%4===0?'#abafff':i%3===0?'#7bffed':'#e3fcff'
+      ctx.fillRect(x-arm,y-scale*.5,2*arm,scale)
+      ctx.fillRect(x-scale*.5,y-arm,scale,2*arm)
+      continue
+     }
      const size=scale*(winter?2.8:1.2+1.6*energy)
      ctx.globalAlpha=(winter?.62:.17+.74*energy*energy)*(1-.48*Math.sin(a*Math.PI))
      ctx.fillStyle=light?'#00786e':winter?'#f0fcff':'#55f9d5'
@@ -271,8 +299,12 @@ export function mountAmbience({api}={}){
   if(disposed||document.hidden||still()){last=null;return}
   if(last===null)last=now
   // Exclude background time, cap stalled frame delta; no phase jump on resume.
-  time+=Math.min(.075,Math.max(0,(now-last)/1000));last=now
-  const fps=visualTarget==='idle'&&!pulse&&mode!=='winter'?12:24
+  const dt=Math.min(.075,Math.max(0,(now-last)/1000));last=now
+  // Integrate speed separately so pulses, status fades and snow keep real time.
+  const target=intro?1.8:layout?.dataset.ambience==='working'?2.45:1
+  rate=lerp(rate,target,1-Math.exp(-dt*5))
+  time+=dt;flowTime+=dt*rate
+  const fps=intro?18:visualTarget==='idle'&&!pulse&&mode!=='winter'?12:24
   if(dirty||now-lastDraw>=1000/fps){draw();lastDraw=now}
   if(!raf)raf=requestAnimationFrame(tick)
  }
@@ -327,6 +359,7 @@ export function mountAmbience({api}={}){
   document.removeEventListener('pointerdown',ripple)
   resize.disconnect();changes.disconnect();window.removeEventListener('resize',reflow);document.removeEventListener('scroll',onScroll,true);document.removeEventListener('visibilitychange',sync);media.removeEventListener('change',sync)
   tracker.clear();glow.remove();for(const s of surfaces)s.canvas.remove();root.classList.remove('ambienceReady')
+  if(layout)delete layout.dataset.ambience
   if(signal===tracker)signal=null
   instance=null
  }
@@ -334,6 +367,6 @@ export function mountAmbience({api}={}){
  // First paint has an immediate CSS fallback. Draw one nonempty field before
  // hiding it; the existing launch poster/Lottie never waits for this frame.
  sync();root.classList.add('ambienceReady')
- instance={tracker,selectChat:v=>tracker.selectChat(v),dispose,state:()=>({running:!!raf,frames,time,active:tracker.count,selected:tracker.snapshot(),visual:visual.sample(time),pitch:pitch/scale,screenCount:surfaces.filter(s=>s.visible).length})}
+ instance={tracker,selectChat:v=>tracker.selectChat(v),dispose,state:()=>({running:!!raf,frames,time,rate,flowTime,active:tracker.count,selected:tracker.snapshot(),visual:visual.sample(time),pitch:pitch/scale,screenCount:surfaces.filter(s=>s.visible).length})}
  return instance
 }

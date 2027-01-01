@@ -19,10 +19,19 @@ html.startupPending,html.startupPending body{overflow:hidden!important}
 #startup::after{content:'';position:absolute;inset:0 150px auto 0;height:40px;-webkit-app-region:drag}
 .startupCard{position:relative;text-align:center;display:grid;justify-items:center;align-content:center;padding-bottom:4vh;width:100%}
 #startupSlot{width:min(640px,73vh,85vw);aspect-ratio:5/4}
+.startupCard::before,body #gate .giftCaption::before{
+ content:"";position:absolute;pointer-events:none;z-index:-1;
+ left:50%;bottom:0;transform:translateX(-50%);width:min(840px,124vw);height:255px;
+ background:radial-gradient(ellipse,#00131fcb 9%,#00131f7a 48%,transparent 73%)
+}
+body #gate .giftCaption::before{height:190px;bottom:-45px;width:115%}
 #startup h1,body #gate #giftTitle{position:relative;z-index:3;pointer-events:none;font:900 clamp(36px,4.35vw,56px)/1.14 'Nunito Variable',sans-serif;letter-spacing:-.04em;margin:0;color:#f6fffe}
 #startup h1 span,body #gate #giftTitle span{color:#60f6d2}
-#startupStatus,.giftCaption em{color:#a7c7d0;font-size:clamp(16px,1.42vw,20px);font-weight:550;margin-top:10px;line-height:1.45}
-.startupProgress{margin:23px auto 0;width:170px;height:4px;background:#1a3b46;border-radius:20px;overflow:hidden}
+#startupPhrase{color:#d6f7f5;font-weight:650;font-size:clamp(16px,1.58vw,22px);min-height:1.45em;line-height:1.45;margin:10px 12px 0;text-wrap:balance}
+#startupStatus{color:#97b9c3;font-size:14px;line-height:1.4;margin:12px 12px 0}
+#startup h1 span,body #gate #giftTitle span{white-space:nowrap}
+.giftCaption em{color:#a7c7d0;font-size:clamp(16px,1.42vw,20px);font-weight:550;margin-top:10px;line-height:1.45}
+.startupProgress{margin:19px auto 0;width:184px;height:3px;background:#1a3b46;border-radius:20px;overflow:hidden}
 .startupProgress i{display:block;width:100%;height:100%;background:#56f4ce;border-radius:20px}
 @media(prefers-reduced-motion:no-preference){
  #startup:not([data-phase=ready]) .startupProgress i{background:linear-gradient(90deg,transparent,#50e9d8 38%,#adffec 58%,transparent);animation:starting 1.46s cubic-bezier(.45,.1,.55,.9) infinite}
@@ -30,4 +39,13 @@ html.startupPending,html.startupPending body{overflow:hidden!important}
  #startup[data-phase=ready]{animation:openWorkspace .31s .085s ease-in both}
  @keyframes openWorkspace{to{opacity:0}}
 }
-@media(max-height:490px){#startupSlot{width:53vh}.startupProgress{margin-top:12px}}
+@media(max-width:600px){
+ #startup h1,html body #gate #giftTitle{font-size:clamp(24px,9vw,38px)}
+ #startupPhrase{min-height:2.9em;display:grid;align-items:center;margin-top:3px}
+ .startupProgress{margin-top:9px}
+}
+@media(max-height:540px){
+ #startupSlot{width:min(57vh,75vw)}
+ #startup h1{font-size:min(8vw,8vh)}
+ .startupProgress{margin-top:8px}
+}

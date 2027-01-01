@@ -6,8 +6,6 @@ body[data-theme] .layout{--hover28:color-mix(in srgb,var(--ink) 7%,transparent);
 body[data-theme] .layout :is(button,select,summary):focus-visible{outline:2px solid var(--accent)!important;outline-offset:1px}
 body[data-theme] .layout :is(button,select,summary){font-weight:500;cursor:pointer}
 body[data-theme] .layout :disabled{cursor:default}
-html[data-pixel-motion=live] body[data-theme] #code>.ambienceRaster{opacity:.055}
-html[data-pixel-motion=live] body[data-theme] #rail>.ambienceRaster{opacity:.03}
 body .layout #rail{background:var(--side)!important;border-color:var(--divider28)!important}
 body .layout #center>header,body .layout #center>footer{background:var(--base)!important;border-color:var(--divider28)!important}
 body .layout #rail .brand .brand-title{font-size:16px;font-weight:650;letter-spacing:-.4px}

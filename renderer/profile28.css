@@ -8,6 +8,21 @@ body dialog.pro-welcome[open]{
  box-shadow:0 36px 100px #0007,0 6px 24px #0003;color-scheme:dark
 }
 body dialog.pro-welcome::backdrop{background:#0b0c11bf}
+html.startupPending body dialog.pro-welcome::backdrop{background:#070c1a66;backdrop-filter:none}
+html.startupPending body:has(dialog.pro-welcome[open]) #startup .startupCard{visibility:hidden}
+/* Keep the raster behind the landscape, including in the narrow preview. */
+.pro-welcome .pa-sample::before{
+ content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+ background:linear-gradient(112deg,#eefaff0a 14%,#9ceaff66 32%,#efffffcd 45%,#b5a3ff88 56%,#9ceaff0a 80%) 50% 0/250% 100%;
+ mask:radial-gradient(circle,#000 .6px,transparent 1.15px) 0 0/8px 8px
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-pixel-motion=still]) .pro-welcome .pa-sample::before{animation:pwSky 6s ease-in-out infinite alternate}
+ html:not([data-pixel-motion=still]) .pw-vista>g:first-child path{animation:pwStar 3.2s ease-in-out infinite alternate}
+ html:not([data-pixel-motion=still]) .pw-vista>g:first-child path:nth-child(even){animation-delay:-2.1s}
+ @keyframes pwSky{from{background-position:0 0}to{background-position:100% 0}}
+ @keyframes pwStar{from{opacity:.28}to{opacity:1}}
+}
 body dialog.pro-welcome :is(button,input){font-family:inherit!important}
 body dialog.pro-welcome :is(button,input):focus-visible{outline:2px solid #a2eddb!important;outline-offset:2px}
 body dialog.pro-welcome .pa-sample{
