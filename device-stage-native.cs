@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -15,7 +16,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 
-internal static class DeviceStageNative {
+internal static partial class DeviceStageNative {
     const uint READ_ATTR=0x80, READ_CONTROL=0x20000, SYNCHRONIZE=0x100000, FILE_TRAVERSE=0x20, FILE_LIST=1;
     const uint ALL=0x1f01ff, SHARE_READ=1, SHARE_WRITE=2, SHARE_DELETE=4;
     const uint OPEN=1, CREATE=2, DIR=1, NONDIR=0x40, SYNC=0x20, OPEN_REPARSE=0x200000;
@@ -176,10 +177,18 @@ internal static class DeviceStageNative {
         readonly Dictionary<string,string> hashes=new Dictionary<string,string>(StringComparer.Ordinal);
         readonly Dictionary<string,int> sizes=new Dictionary<string,int>(StringComparer.Ordinal);
         readonly Dictionary<string,Info> identities=new Dictionary<string,Info>(StringComparer.Ordinal);
-        bool sealedFiles,promoted,ambiguous,disposed;
+        bool sealedFiles,promoted,ambiguous,disposed,rolledBack,renameFailed,commitVerified;
         public Stage(SafeFileHandle p,string approvedVersion){parent=p;CheckKind(p,true,null);Private(p);Require(approvedVersion!=null&&Regex.IsMatch(approvedVersion,@"\A[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[a-z][a-z0-9-]{0,19})?\z"),"invalid pinned target version");target=approvedVersion;original="stage-"+Guid.NewGuid().ToString("N");dir=CreatePrivate(parent,original,true,false);identity=Stat(dir);}
         public string Original {get{return original;}}
         public SafeFileHandle Handle {get{return dir;}}
+        public bool NativeSealed {get{return sealedFiles;}}
+        public bool NativePromoted {get{return promoted;}}
+        public bool NativeDisposed {get{return disposed;}}
+        public bool NativeRolledBack {get{return rolledBack;}}
+        public bool NativeRenameFailed {get{return renameFailed;}}
+        public bool NativeCommitVerified {get{return commitVerified;}}
+        public string Target {get{return target;}}
+        public bool MatchesPins(string m,int mb,string e,int eb){return hashes.Count==2&&sizes.Count==2&&hashes[Manifest]==m&&sizes[Manifest]==mb&&hashes[Exe]==e&&sizes[Exe]==eb;}
         public void Write(string name,byte[] bytes,string pin){
             Require(!disposed&&!sealedFiles&&!promoted&&((name==Manifest)||(name==Exe))&&!files.ContainsKey(name),"unapproved stage file");int max=name==Manifest?MAX_MANIFEST:MAX_EXE;
             Require(bytes!=null&&bytes.Length>0&&bytes.Length<=max&&Hash(bytes)==pin,"pin rejected before create");SafeFileHandle h=CreatePrivate(dir,name,false,false);files.Add(name,h);WritePinned(h,bytes,pin,max);hashes.Add(name,pin);sizes.Add(name,bytes.Length);identities.Add(name,Stat(h));
@@ -209,17 +218,17 @@ internal static class DeviceStageNative {
             foreach(var pair in files)pair.Value.Dispose();files.Clear();
             bool ok=RenameNoReplace(dir,parent,target,out error);if(!ok){
                 try{Require(String.Equals(FinalName(dir),Path.Combine(FinalName(parent),original),StringComparison.Ordinal)&&Same(Stat(dir),identity),"rename ambiguous");ReopenExactChildren();}
-                catch{ambiguous=true;throw;}return false;
+                catch{ambiguous=true;throw;}renameFailed=true;return false;
             }
             // From here no rollback/delete by production code even if a check fails.
             promoted=true;
             Require(String.Equals(FinalName(dir),Path.Combine(FinalName(parent),target),StringComparison.Ordinal)&&Same(Stat(dir),identity),"rename confirmation failed");ReopenExactChildren();
-            Check(FlushFileBuffers(dir),"promoted directory flush");Check(FlushFileBuffers(parent),"parent directory flush");return true;
+            Check(FlushFileBuffers(dir),"promoted directory flush");Check(FlushFileBuffers(parent),"parent directory flush");commitVerified=true;return true;
         }
         public void Rollback(){
             Require(!disposed&&!promoted&&!ambiguous&&Same(Stat(dir),identity)&&String.Equals(FinalName(dir),Path.Combine(FinalName(parent),original),StringComparison.Ordinal),"rollback blocked after possible promotion");Private(dir);CheckKind(dir,true,Stat(parent).Volume);
             foreach(var pair in files){CheckKind(pair.Value,false,identity.Volume);Private(pair.Value);MarkDelete(pair.Value);pair.Value.Dispose();}
-            files.Clear();Require(Names(dir).Count==0,"unknown files prohibit rollback");MarkDelete(dir);dir.Dispose();disposed=true;
+            files.Clear();Require(Names(dir).Count==0,"unknown files prohibit rollback");MarkDelete(dir);dir.Dispose();rolledBack=true;disposed=true;
         }
         // Test harness only: removes a successful *synthetic* stage by its own
         // retained handles. Never called by or exposed as production rollback.
@@ -227,6 +236,138 @@ internal static class DeviceStageNative {
             Require(!disposed&&promoted&&Same(Stat(dir),identity),"not a promoted synthetic stage");foreach(var pair in files){MarkDelete(pair.Value);pair.Value.Dispose();}files.Clear();Require(Names(dir).Count==0,"unexpected synthetic child");MarkDelete(dir);dir.Dispose();disposed=true;
         }
         public void Dispose(){if(disposed)return;foreach(var pair in files)pair.Value.Dispose();dir.Dispose();disposed=true;}
+    }
+    static bool IsHash(string s){return s!=null&&Regex.IsMatch(s,@"\A[0-9a-f]{64}\z");}
+    static bool IsVersion(string s){return s!=null&&Regex.IsMatch(s,@"\A[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:-[a-z][a-z0-9-]{0,19})?\z");}
+    static bool IsOpaque(string s){return s!=null&&Regex.IsMatch(s,@"\A[A-Za-z0-9_-]{1,128}\z");}
+    static string HashText(string s){return Hash(Encoding.ASCII.GetBytes(s));}
+    static string ClaimName(string consentId){Require(IsOpaque(consentId),"invalid consent ID");return "claim-"+HashText("chatik-device-consent-v1|"+consentId);}
+    static byte[] ReadBoundedPrivate(SafeFileHandle h,int max){
+        Private(h);CheckKind(h,false,null);ulong len=Size(Stat(h));Require(len>0&&len<=(ulong)max,"bounded journal/file size");
+        long pos;Check(SetFilePointerEx(h,0,out pos,0)&&pos==0,"read-only exact seek");byte[] b=new byte[(int)len];uint read;Check(ReadFile(h,b,(uint)b.Length,out read,IntPtr.Zero)&&read==b.Length,"read-only exact bytes");return b;
+    }
+    sealed class JournalSnapshot {
+        public string Claim,Scope,Operation,Version,Archive,ManifestPin,ExePin,State,StageName,LastHash;
+        public int ManifestBytes,ExeBytes;public Info StageIdentity;
+    }
+    // Native durable one-use claim only. The caller must independently verify a
+    // real trusted release and owner grant BEFORE constructing this object. The
+    // QA CLI cannot grant authorization. Main integration stays unimplemented.
+    // A claim filename is keyed solely by opaque consent ID (hashed), not scope;
+    // replay under a different profile/digest cannot create another claim. Claim
+    // is never deleted/overwritten by production, even if crash leaves it empty.
+    sealed class NativeJournal:IDisposable {
+        const int Max=8192;
+        readonly SafeFileHandle parent,file;readonly Info fileIdentity;readonly JournalSnapshot current;int length;bool disposed;
+        public string Name {get{return current.Claim;}}
+        public string State {get{return current.State;}}
+        static string Seed(string name){return HashText("chatik-install-journal-v1|"+name);}
+        public NativeJournal(SafeFileHandle dir,string consentId,string scope,string operation,string version,string archive,string manifestPin,int manifestBytes,string exePin,int exeBytes){
+            Private(dir);CheckKind(dir,true,null);Require(IsHash(scope)&&IsOpaque(operation)&&IsVersion(version)&&IsHash(archive)&&IsHash(manifestPin)&&IsHash(exePin)&&manifestBytes>0&&manifestBytes<=MAX_MANIFEST&&exeBytes>0&&exeBytes<=MAX_EXE,"invalid journal scope");
+            parent=dir;string name=ClaimName(consentId);current=new JournalSnapshot{Claim=name,Scope=scope,Operation=HashText("chatik-operation-v1|"+operation),Version=version,Archive=archive,ManifestPin=manifestPin,ExePin=exePin,ManifestBytes=manifestBytes,ExeBytes=exeBytes,State="C1",LastHash=Seed(name)};
+            file=CreatePrivate(parent,name,false,false);fileIdentity=Stat(file);
+            try{AppendRaw(String.Join("|",new[]{"C1",scope,current.Operation,version,archive,manifestPin,exePin,manifestBytes.ToString(CultureInfo.InvariantCulture),exeBytes.ToString(CultureInfo.InvariantCulture)}));}
+            catch{file.Dispose();throw;} // keep any partial claim consumed, never remove it
+        }
+        void AppendRaw(string body){
+            Require(!disposed&&Same(Stat(file),fileIdentity)&&Size(Stat(file))==(ulong)length,"journal file changed");Private(file);CheckKind(file,false,Stat(parent).Volume);Private(parent);
+            string next=HashText(current.LastHash+"|"+body);byte[] b=Encoding.ASCII.GetBytes(body+"|"+next+"\n");Require(length+b.Length<=Max,"journal capacity");uint written;Check(WriteFile(file,b,(uint)b.Length,out written,IntPtr.Zero)&&written==b.Length,"durable claim write");Check(FlushFileBuffers(file),"durable claim flush");Check(FlushFileBuffers(parent),"journal directory flush");length+=b.Length;current.LastHash=next;
+        }
+        static string Hex(uint n){return n.ToString("x8",CultureInfo.InvariantCulture);}
+        static bool Transition(string before,string after){return before=="C1"&&after=="S1"||before=="S1"&&(after=="S2"||after=="A1")||before=="S2"&&(after=="I1"||after=="A1")||before=="I1"&&(after=="D1"||after=="N1")||before=="N1"&&after=="A1";}
+        void Record(string next,Stage stage){
+            Require(Transition(current.State,next),"illegal journal transition");
+            if(next=="S1"){
+                Require(!stage.NativeDisposed&&!stage.NativePromoted&&stage.Target==current.Version&&Regex.IsMatch(stage.Original,@"\Astage-[a-f0-9]{32}\z"),"invalid stage identity");current.StageName=stage.Original;current.StageIdentity=Stat(stage.Handle);
+            }else if(next!="A1"){
+                Require(!stage.NativeDisposed&&stage.Original==current.StageName&&Same(Stat(stage.Handle),current.StageIdentity),"journal stage identity mismatch");
+                if(next=="S2"||next=="I1"||next=="N1"||next=="D1")Require(stage.MatchesPins(current.ManifestPin,current.ManifestBytes,current.ExePin,current.ExeBytes),"stage pins differ from claim");
+                if(next=="S2"||next=="I1"||next=="N1")Require(stage.NativeSealed&&!stage.NativePromoted,"unsealed or promoted stage");
+                if(next=="N1")Require(stage.NativeRenameFailed,"not-promoted assertion lacks native failure");
+                if(next=="D1")Require(stage.NativePromoted&&stage.NativeCommitVerified,"commit lacks verified native promotion");
+            }else Require(stage.NativeDisposed&&stage.NativeRolledBack&&!stage.NativePromoted&&stage.Original==current.StageName,"abort requires verified rollback");
+            Info i=current.StageIdentity;AppendRaw(String.Join("|",new[]{next,current.StageName,Hex(i.Volume),Hex(i.IndexHigh),Hex(i.IndexLow)}));current.State=next;
+        }
+        public void StageCreated(Stage s){Record("S1",s);} public void Sealed(Stage s){Record("S2",s);} public void Intent(Stage s){Record("I1",s);} public void Committed(Stage s){Record("D1",s);} public void NotPromoted(Stage s){Record("N1",s);} public void Aborted(Stage s){Record("A1",s);}
+        public void TestOnlyCorruptTail(){ byte[] b=Encoding.ASCII.GetBytes("partial");uint written;Check(WriteFile(file,b,(uint)b.Length,out written,IntPtr.Zero)&&written==b.Length,"partial test record");Check(FlushFileBuffers(file),"partial record flush"); }
+        static int ParseSize(string s,int max){int n;Require(Int32.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out n)&&n>0&&n<=max&&n.ToString(CultureInfo.InvariantCulture)==s,"journal size syntax");return n;}
+        static uint ParseHex(string s){uint n=0;Require(s.Length==8&&UInt32.TryParse(s,NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out n)&&Hex(n)==s,"journal identity syntax");return n;}
+        public static JournalSnapshot Read(SafeFileHandle parent,string consentId){
+            Private(parent);string name=ClaimName(consentId);byte[] b;
+            using(SafeFileHandle h=Relative(parent,name,false,FILE_LIST|READ_ATTR|READ_CONTROL|SYNCHRONIZE,SHARE_READ,OPEN,null)){b=ReadBoundedPrivate(h,Max);}
+            foreach(byte c in b)Require(c==10||c>=32&&c<=126,"noncanonical journal bytes");string text=Encoding.ASCII.GetString(b);Require(text.EndsWith("\n",StringComparison.Ordinal),"partial journal record");
+            string[] lines=text.Substring(0,text.Length-1).Split('\n');Require(lines.Length>=1&&lines.Length<=7,"journal record count");
+            JournalSnapshot s=new JournalSnapshot{Claim=name,LastHash=Seed(name)};
+            for(int i=0;i<lines.Length;i++){
+                string[] f=lines[i].Split('|');int at=lines[i].LastIndexOf('|');Require(at>0&&IsHash(f[f.Length-1])&&HashText(s.LastHash+"|"+lines[i].Substring(0,at))==f[f.Length-1],"journal checksum chain");
+                if(i==0){Require(f.Length==10&&f[0]=="C1"&&IsHash(f[1])&&IsHash(f[2])&&IsVersion(f[3])&&IsHash(f[4])&&IsHash(f[5])&&IsHash(f[6]),"claim record invalid");s.State="C1";s.Scope=f[1];s.Operation=f[2];s.Version=f[3];s.Archive=f[4];s.ManifestPin=f[5];s.ExePin=f[6];s.ManifestBytes=ParseSize(f[7],MAX_MANIFEST);s.ExeBytes=ParseSize(f[8],MAX_EXE);}
+                else{
+                    Require(f.Length==6&&Transition(s.State,f[0])&&Regex.IsMatch(f[1],@"\Astage-[a-f0-9]{32}\z"),"journal transition invalid");Info identity=new Info{Volume=ParseHex(f[2]),IndexHigh=ParseHex(f[3]),IndexLow=ParseHex(f[4])};
+                    if(f[0]=="S1"){s.StageName=f[1];s.StageIdentity=identity;}else Require(s.StageName==f[1]&&Same(s.StageIdentity,identity),"journal stage identity changed");s.State=f[0];
+                }s.LastHash=f[f.Length-1];
+            }return s;
+        }
+        public void Dispose(){if(!disposed){file.Dispose();disposed=true;}}
+    }
+    static string ProbeStage(SafeFileHandle parent,string name,JournalSnapshot s,bool verifyFiles){
+        try{using(SafeFileHandle d=Relative(parent,name,true,FILE_LIST|READ_ATTR|READ_CONTROL|SYNCHRONIZE,SHARE_READ|SHARE_WRITE,OPEN,null)){
+            Private(d);Require(String.Equals(FinalName(d),Path.Combine(FinalName(parent),name),StringComparison.Ordinal),"stage path changed");if(!Same(Stat(d),s.StageIdentity))return "different";
+            if(verifyFiles){Require(Names(d).SetEquals(new[]{Manifest,Exe}),"stage file set changed");using(SafeFileHandle m=Relative(d,Manifest,false,FILE_LIST|READ_ATTR|READ_CONTROL|SYNCHRONIZE,SHARE_READ,OPEN,null)){VerifyPinned(m,s.ManifestPin,s.ManifestBytes);}using(SafeFileHandle e=Relative(d,Exe,false,FILE_LIST|READ_ATTR|READ_CONTROL|SYNCHRONIZE,SHARE_READ,OPEN,null)){VerifyPinned(e,s.ExePin,s.ExeBytes);}}
+            return "verified";
+        }}catch(IOException e){Win32Exception w=e.InnerException as Win32Exception;return w!=null&&(w.NativeErrorCode==2||w.NativeErrorCode==3)?"absent":"unknown";}catch(InvalidDataException){return "unknown";}
+    }
+    // Read-only observation. Even an exact target after an interrupted intent is
+    // not a durable commit authorization. No automatic replay, rollback, adoption
+    // or service launch; a separately authorized main recovery decision is needed.
+    static string Reconcile(SafeFileHandle parent,JournalSnapshot s){
+        Private(parent);if(s.State=="C1")return "claim-consumed-stage-unrecorded";
+        string stage=ProbeStage(parent,s.StageName,s,s.State!="S1"&&s.State!="A1"),target=ProbeStage(parent,s.Version,s,s.State!="S1"&&s.State!="A1");
+        if(s.State=="S1"&&stage=="verified"&&target=="absent")return "unsealed-stage-review";
+        if(s.State=="S2"&&stage=="verified"&&target=="absent")return "sealed-uncommitted";
+        if(s.State=="I1"&&stage=="verified"&&target=="absent")return "rename-not-observed";
+        if(s.State=="I1"&&stage=="absent"&&target=="verified")return "committed-observed-unrecorded";
+        if(s.State=="D1"&&stage=="absent"&&target=="verified")return "committed-observed-inactive";
+        if(s.State=="N1"&&stage=="verified"&&(target=="absent"||target=="different"))return "not-promoted-recorded";
+        if(s.State=="A1"&&stage=="absent"&&(target=="absent"||target=="different"))return "aborted-recorded";
+        return "reconciliation-unknown";
+    }
+    static void TestOnlyRemoveJournal(SafeFileHandle parent,string consentId){using(SafeFileHandle h=Relative(parent,ClaimName(consentId),false,ALL,SHARE_READ,OPEN,null)){Private(h);MarkDelete(h);}}
+    static void TestOnlyRemoveTree(SafeFileHandle parent,string name,JournalSnapshot s){using(SafeFileHandle d=Relative(parent,name,true,ALL,SHARE_READ|SHARE_WRITE,OPEN,null)){
+        Private(d);Require(Same(Stat(d),s.StageIdentity)&&Names(d).SetEquals(new[]{Manifest,Exe}),"synthetic cleanup identity");
+        foreach(string n in new[]{Manifest,Exe})using(SafeFileHandle h=Relative(d,n,false,ALL,SHARE_READ,OPEN,null)){VerifyPinned(h,n==Manifest?s.ManifestPin:s.ExePin,n==Manifest?s.ManifestBytes:s.ExeBytes);MarkDelete(h);}
+        Require(Names(d).Count==0,"synthetic cleanup extra file");MarkDelete(d);
+    }}
+    static NativeJournal FixtureClaim(SafeFileHandle journal,string consent,string version){
+        byte[] m=Encoding.ASCII.GetBytes("synthetic manifest only"),e=Encoding.ASCII.GetBytes("not executable; native staging fixture only");
+        return new NativeJournal(journal,consent,HashText("fixture-scope"),"fixture-operation",version,HashText("fixture-archive"),Hash(m),m.Length,Hash(e),e.Length);
+    }
+    static int JournalTests(SafeFileHandle root){int count=0;
+        using(SafeFileHandle journal=CreatePrivate(root,"journal-fixture",true,false)){
+            using(NativeJournal claim=FixtureClaim(journal,"consent-claim-only","0.1.1-candidate")){}
+            JournalSnapshot snap=NativeJournal.Read(journal,"consent-claim-only");Require(Reconcile(root,snap)=="claim-consumed-stage-unrecorded","claim restart not conservative");count++;
+            Require(ExpectReject(delegate{using(NativeJournal again=FixtureClaim(journal,"consent-claim-only","0.1.2-candidate")){} }),"consent scope replay accepted");count++;
+            TestOnlyRemoveJournal(journal,"consent-claim-only");
+            using(NativeJournal claim=FixtureClaim(journal,"consent-before-rename","0.1.3-candidate"))using(Stage stage=new Stage(root,"0.1.3-candidate")){
+                claim.StageCreated(stage);Require(ExpectReject(delegate{claim.Intent(stage);}),"premature intent accepted");count++;Fill(stage);stage.Seal();claim.Sealed(stage);claim.Intent(stage);
+                // Simulate process interruption before rename: keep verified staged files.
+            }
+            snap=NativeJournal.Read(journal,"consent-before-rename");Require(Reconcile(root,snap)=="rename-not-observed","pre-rename recovery incorrect");count++;TestOnlyRemoveTree(root,snap.StageName,snap);TestOnlyRemoveJournal(journal,"consent-before-rename");
+            using(NativeJournal claim=FixtureClaim(journal,"consent-after-rename","0.1.4-candidate"))using(Stage stage=new Stage(root,"0.1.4-candidate")){
+                claim.StageCreated(stage);Fill(stage);stage.Seal();claim.Sealed(stage);claim.Intent(stage);int error;Require(stage.Promote(out error),"fixture rename failed"); // simulated interruption before commit record
+            }
+            snap=NativeJournal.Read(journal,"consent-after-rename");Require(Reconcile(root,snap)=="committed-observed-unrecorded","post-rename recovery falsely committed");count++;TestOnlyRemoveTree(root,snap.Version,snap);TestOnlyRemoveJournal(journal,"consent-after-rename");
+            using(NativeJournal claim=FixtureClaim(journal,"consent-committed","0.1.5-candidate"))using(Stage stage=new Stage(root,"0.1.5-candidate")){
+                claim.StageCreated(stage);Fill(stage);stage.Seal();claim.Sealed(stage);claim.Intent(stage);int error;Require(stage.Promote(out error),"fixture rename failed");claim.Committed(stage);
+            }
+            snap=NativeJournal.Read(journal,"consent-committed");Require(Reconcile(root,snap)=="committed-observed-inactive","durable inactive commit missing");count++;TestOnlyRemoveTree(root,snap.Version,snap);TestOnlyRemoveJournal(journal,"consent-committed");
+            using(NativeJournal claim=FixtureClaim(journal,"consent-aborted","0.1.6-candidate"))using(Stage stage=new Stage(root,"0.1.6-candidate")){
+                claim.StageCreated(stage);Fill(stage);stage.Seal();claim.Sealed(stage);stage.Rollback();claim.Aborted(stage);
+            }
+            snap=NativeJournal.Read(journal,"consent-aborted");Require(Reconcile(root,snap)=="aborted-recorded","abort recovery incorrect");count++;Require(ExpectReject(delegate{using(NativeJournal again=FixtureClaim(journal,"consent-aborted","0.1.6-candidate")){} }),"aborted consent replay accepted");count++;TestOnlyRemoveJournal(journal,"consent-aborted");
+            using(NativeJournal claim=FixtureClaim(journal,"consent-corruption","0.1.7-candidate")){claim.TestOnlyCorruptTail();}
+            Require(ExpectReject(delegate{NativeJournal.Read(journal,"consent-corruption");}),"partial journal accepted");Require(ExpectReject(delegate{using(NativeJournal again=FixtureClaim(journal,"consent-corruption","0.1.7-candidate")){} }),"corrupt consent replay accepted");count++;TestOnlyRemoveJournal(journal,"consent-corruption");
+            Require(Names(journal).Count==0,"journal fixture cleanup incomplete");MarkDelete(journal);
+        }return count;
     }
     static bool ExpectReject(Action action){try{action();return false;}catch(IOException){return true;}catch(InvalidDataException){return true;}}
     static void Fill(Stage s){byte[] m=Encoding.ASCII.GetBytes("synthetic manifest only"),e=Encoding.ASCII.GetBytes("not executable; native staging fixture only");s.Write(Manifest,m,Hash(m));s.Write(Exe,e,Hash(e));}
@@ -273,6 +414,7 @@ internal static class DeviceStageNative {
                     Info before=Stat(existing);using(Stage stage=new Stage(root,"0.1.0-existing")){Fill(stage);stage.Seal();int error;Require(!stage.Promote(out error),"overwrote existing target");Require(Same(before,Stat(existing)),"existing target changed");stage.Rollback();count++;}MarkDelete(existing);
                 }
                 using(Stage stage=new Stage(root,"0.1.0-candidate")){Fill(stage);stage.Seal();int error;Require(stage.Promote(out error),"native rename rejected: "+error);Require(ExpectReject(stage.Rollback),"rollback allowed after promote");stage.TestOnlyCleanSynthetic();count+=2;}
+                count+=JournalTests(root);
                 Require(Names(root).Count==0,"fixture cleanup incomplete");MarkDelete(root);root.Dispose();root=null;
                 Console.WriteLine("native-stage-self-test ok count="+count+" junction="+(junctionTest?"tested":"unavailable")+" hardlink="+(hardlinkTest?"tested":"unavailable"));return 0;
             }finally{if(root!=null)root.Dispose();}
@@ -287,5 +429,5 @@ internal static class DeviceStageNative {
             int status=NtCreateFile(out raw,ALL,ref oa,out ios,IntPtr.Zero,ATTRIBUTE_NORMAL,SHARE_READ|SHARE_WRITE,OPEN,NONDIR|SYNC|OPEN_REPARSE,IntPtr.Zero,0);NtCheck(status,"synthetic fixture link open");using(SafeFileHandle h=new SafeFileHandle(raw,true)){raw=IntPtr.Zero;Info i=Stat(h);Require((i.Attributes&(ATTRIBUTE_DIR|ATTRIBUTE_REPARSE))==0&&i.Volume==Stat(parent).Volume,"unsafe synthetic link");Private(h);Require(String.Equals(FinalName(h),Path.Combine(FinalName(parent),n),StringComparison.Ordinal),"fixture link path mismatch");MarkDelete(h);}
         }finally{GC.KeepAlive(parent);if(raw!=IntPtr.Zero)new SafeFileHandle(raw,true).Dispose();if(unp!=IntPtr.Zero)Marshal.FreeHGlobal(unp);if(text!=IntPtr.Zero)Marshal.FreeHGlobal(text);}
     }
-    public static int Main(string[] args){if(args.Length!=1||args[0]!="--self-test"){Console.Error.WriteLine("Native staging candidate: only isolated --self-test is available.");return 2;}try{return RunTest();}catch(Exception e){Console.Error.WriteLine("native-stage-self-test blocked: "+e.Message+(e.InnerException==null?"":" / "+e.InnerException.Message));return 1;}}
+    public static int Main(string[] args){if(args.Length!=1||args[0]!="--self-test")return DevMain(args);try{return RunTest();}catch(Exception e){Console.Error.WriteLine("native-stage-self-test blocked: "+e.Message+(e.InnerException==null?"":" / "+e.InnerException.Message));return 1;}}
 }
