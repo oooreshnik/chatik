@@ -12,6 +12,12 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  const view=assistantView(button)
  let wasLite=lite();view.setLite(wasLite)
  const {dialog,start,mute,stop,close,key,voice,duration,search,completion,memory,dispatcher,save,remove,fallbackButton,info,refs,line}=view
+ const inputChoice=make('select',{'aria-label':'Источник микрофона'},'')
+ const pcOption=make('option',{value:'pc'},'Микрофон компьютера'),m5Option=make('option',{value:'m5'},'M5 ЧАТИК (кнопка A)')
+ inputChoice.append(pcOption,m5Option);inputChoice.value='pc';m5Option.disabled=true
+ const inputLabel=make('label',{class:'al-input-source'},'Источник звука: ');inputLabel.append(inputChoice);inputLabel.hidden=true
+ dialog.querySelector('.assistant-live-controls')?.before(inputLabel)
+ let activeInput='pc',inputPreference='pc',m5Available=false,hasInputSources=false
  let fallbackPanel,thinking=false
  let id='',seq=0,phase='idle',stream=null,ctx=null,processor=null,source=null,muted=false,loading=false,next=0,players=new Set(),pending=false,starting=false,stopping=false,scopeEpoch=0,wasAllowed=allowed()
  let autoState={enabled:false,eligible:false},autoBusy=false,autoEpoch=0,autoScope='',scopePending=false,pendingReady=null,pendingSnapshot=null,contextSeq=0,memoryReviewKey='',memorySaving=false
@@ -52,13 +58,27 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   catch(e){if(stamp===autoEpoch&&scope===autoKey())notify(String(e?.message||'Автоподтверждение недоступно.'))}
   finally{if(stamp===autoEpoch&&scope===autoKey()){autoBusy=false;view.setAutoState(autoState,false);void refreshAuto()}else autoBusy=false}
  }
- const busyState=()=>view.setBusy(loading||stopping||starting&&phase==='idle')
+ function syncInput(){
+  inputLabel.hidden=!hasInputSources&&inputPreference!=='m5'
+  inputChoice.value=inputPreference
+  m5Option.disabled=!m5Available||lite()
+  inputChoice.disabled=phase!=='idle'||loading||stopping||starting
+  if(phase==='idle'&&inputPreference==='m5'&&m5Option.disabled)start.disabled=true
+ }
+ function inputStatus(status){
+  hasInputSources=!!status?.inputSources
+  m5Available=status?.inputSources?.m5===true&&!lite()
+  syncInput()
+ }
+ const busyState=()=>{view.setBusy(loading||stopping||starting&&phase==='idle');syncInput()}
+ inputChoice.onchange=()=>{const v=inputChoice.value;if(v==='pc'||v==='m5'&&!m5Option.disabled)inputPreference=v;busyState()}
  function setPhase(v){phase=v;view.setPhase(v,muted);busyState()}
  // The provider may finish sending long before the queued audio finishes playing.
  let receivingAudio=false,skipAudio=false
  function showTurn(){
   if(phase!=='ready')return
   view.interrupt.disabled=!players.size
+  if(activeInput==='m5'&&!players.size&&!thinking&&!muted&&!skipAudio){view.setState('listen','','M5: удерживай кнопку A, отпусти для отправки.');return}
   view.setState(players.size?'speak':thinking?'think':muted?'off':'listen','',skipAudio?'Озвучка этой реплики отключена':'')
  }
  view.interrupt.onclick=()=>{
@@ -74,7 +94,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   fallbackPanel?.release();clearOutput();if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch{}}
   try{source?.disconnect()}catch{};processor=null;source=null
   for(const t of stream?.getTracks()||[])t.stop();stream=null
-  const old=ctx;ctx=null;try{old?.close()}catch{};pending=false;muted=false
+  const old=ctx;ctx=null;try{old?.close()}catch{};pending=false;muted=false;activeInput='pc'
  }
  async function finish(message='Разговор завершён.',server=false,failed=false){
   seq++;id='';pendingReady=null;pendingSnapshot=null;contextSeq++;scopePending=false;resetAuto();view.setTaskSnapshot(null);release();view.timer();view.split();thinking=false;stopping=!server
@@ -100,7 +120,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  async function refresh(){
   if(loading||!allowed())return
   const epoch=scopeEpoch;loading=true;busyState()
-  try{const x=await call('assistant:status');if(epoch===scopeEpoch&&allowed()&&dialog.open)view.configure(x)}
+  try{const x=await call('assistant:status');if(epoch===scopeEpoch&&allowed()&&dialog.open){view.configure(x);inputStatus(x)}}
   catch(e){if(epoch===scopeEpoch&&dialog.open)view.setState('error','Нет доступа',String(e?.message||'Ассистент недоступен.'))}finally{loading=false;busyState();if(epoch!==scopeEpoch&&dialog.open&&allowed())refresh()}
  }
  async function configure(deleting){
@@ -115,7 +135,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
    await call('assistant:configure',data)
    const status=await call('assistant:status')
    if(epoch===scopeEpoch&&dialog.open&&allowed()){
-    view.configure(status)
+    view.configure(status);inputStatus(status)
     view.feedbackText(deleting?'Ключ удалён.':'Настройки сохранены.')
    }
   }catch(e){if(epoch===scopeEpoch&&dialog.open)view.feedbackText(String(e.message||'Не удалось сохранить настройки.'),true)}
@@ -128,6 +148,9 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  remove.onclick=()=>configure(true)
  start.onclick=async()=>{
   if(phase!=='idle'||starting||stopping||!allowed()||!view.ready())return
+  const chosenInput=inputPreference
+  if(chosenInput==='m5'&&(!m5Available||lite())){syncInput();return}
+  activeInput=chosenInput
   memoryReviewKey='';view.memoryReviewAvailable(false)
   const token=++seq,allowDispatcher=!lite()&&dispatcher.checked===true,bound={...(context?.()||{})},boundKey=scopeKey(),binding=++contextSeq;starting=true
   view.newSession();setPhase('connecting');view.setState('connecting','','Запрашиваю доступ к микрофону…')
@@ -135,14 +158,16 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   try{
    await beforeStart();if(token!==seq)return
    if(!await bindScope(bound,binding)||token!==seq||boundKey!==scopeKey())throw Error('Выбранный чат не подтверждён.')
-   await call('assistant:arm',{dispatcher:allowDispatcher});if(token!==seq)return
-   const media=await navigator.mediaDevices.getUserMedia({video:false,audio:{channelCount:{ideal:1},echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
-   if(token!==seq||!allowed()||boundKey!==scopeKey()){media.getTracks().forEach(t=>t.stop());if(token===seq)throw Error('Выбранный чат изменился.');return}
+   await call('assistant:arm',chosenInput==='m5'?{...bound,dispatcher:allowDispatcher,inputSource:'m5'}:{dispatcher:allowDispatcher});if(token!==seq)return
+   const media=chosenInput==='pc'?await navigator.mediaDevices.getUserMedia({video:false,audio:{channelCount:{ideal:1},echoCancellation:true,noiseSuppression:true,autoGainControl:true}}):null
+   if(token!==seq||!allowed()||boundKey!==scopeKey()){media?.getTracks().forEach(t=>t.stop());if(token===seq)throw Error('Выбранный чат изменился.');return}
    stream=media;ctx=new AudioContext({sampleRate:48000});await ctx.resume()
    if(token!==seq)return
-   const response=await call('assistant:start',{...bound,dispatcher:allowDispatcher})
+   const response=await call('assistant:start',chosenInput==='m5'?{...bound,dispatcher:allowDispatcher,inputSource:'m5'}:{...bound,dispatcher:allowDispatcher})
    if(token!==seq){await call('assistant:stop');return}
+   if(chosenInput==='m5'&&response.inputSource!=='m5'){await call('assistant:stop');throw Error('M5 input was not confirmed')}
    id=response.id;view.timer(true,response.seconds);view.setState('connecting','','Соединяюсь с Google…');if(pendingReady===id){pendingReady=null;connectedReady()}if(pendingSnapshot?.id===id){view.setTaskSnapshot(pendingSnapshot.snapshot);pendingSnapshot=null}
+   if(chosenInput==='pc'){
    source=ctx.createMediaStreamSource(stream);processor=ctx.createScriptProcessor(4096,1,1)
    const silent=ctx.createGain();silent.gain.value=0;source.connect(processor);processor.connect(silent);silent.connect(ctx.destination)
    processor.onaudioprocess=e=>{
@@ -151,12 +176,13 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
     pending=true;call('assistant:audio',{id,bytes}).catch(()=>{if(token===seq)fail('Передача звука прервана.')}).finally(()=>{if(token===seq)pending=false})
    }
    for(const t of stream.getAudioTracks())t.addEventListener('ended',()=>{if(token===seq)fail('Микрофон отключён.')},{once:true})
+   }
   }catch(e){if(token===seq)fail(String(e?.message||'Не удалось начать разговор.'))}finally{starting=false;busyState()}
  }
  mute.onclick=async()=>{
-  if(!stream||!id||phase!=='ready')return
+  if(activeInput!=='m5'&&!stream||!id||phase!=='ready')return
   const token=seq;muted=!muted
-  for(const t of stream.getAudioTracks())t.enabled=!muted
+  for(const t of stream?.getAudioTracks()||[])t.enabled=!muted
   view.setPhase(phase,muted);showTurn()
   try{await call('assistant:mute',{id,muted})}catch{if(token===seq)fail('Не удалось изменить микрофон.')}
  }
@@ -179,6 +205,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
 
  const brandVoice=document.getElementById('brandVoiceOpen');if(brandVoice){brandVoice.disabled=!allowed();brandVoice.onclick=()=>{if(allowed())button.click()}}
  api.event(event=>{
+  if(event?.kind==='devices:status'){if(dialog.open&&phase==='idle'&&allowed())void refresh();return}
   if(event?.kind==='assistant:auto-confirm'){
    if(!autoEligible()){showAuto();return}
    // The main process is authoritative; never enable from a stale chat.
@@ -190,6 +217,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   if(!id&&phase==='connecting'&&event.kind==='context'){pendingSnapshot=event;return}
   if(!id||event.id!==id)return
   if(event.kind==='ready')connectedReady()
+  if(event.kind==='m5-input-sent'&&activeInput==='m5'){thinking=true;showTurn()}
   if(event.kind==='context'){const snap=event.snapshot,current=context?.()||{};if(!snap?.bound||snap.profileId===profileId()&&snap.chatId===current.chat)view.setTaskSnapshot(snap)}
   if(event.kind==='greeting'){/* actual provider speech follows; no duplicated transcript */}
   if(event.kind==='ended'){stats(event.usage);finish(event.reason,true);return}
@@ -216,6 +244,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
    const permit=allowed(),isLite=lite();if(wasLite!==isLite){wasLite=isLite;scopeEpoch++;contextSeq++;memoryReviewKey='';if(phase!=='idle')finish();view.clear();if(dialog.open)view.dismiss()}view.setLite(isLite);if(memoryReviewKey&&memoryReviewKey!==scopeKey()){memoryReviewKey='';view.memoryReviewAvailable(false)}button.hidden=!permit;if(brandVoice)brandVoice.disabled=!permit
    if(id&&permit){
     const scope=autoKey(),changed=scope!==autoScope
+    if(changed&&!scopePending&&activeInput==='m5'){finish('Контекст M5 изменился. Начни новый разговор.');return}
     if(changed&&!scopePending){
      const binding=++contextSeq,bound={...(context?.()||{})},session=id
      view.setTaskSnapshot(null)
@@ -233,7 +262,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
     if(phase!=='idle')finish('Голосовой доступ завершён.')
     view.clear();if(dialog.open)view.dismiss()
    }
-   wasAllowed=permit
+   wasAllowed=permit;syncInput()
   },minimize:()=>view.collapse(true),stop:()=>finish(),active:()=>phase!=='idle'
  }
 }

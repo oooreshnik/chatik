@@ -26,7 +26,7 @@ function createDeviceOwner29({adapter,owner,authorized,confirm,settings,saveSett
   const o=checkOwner();if(!o)return {available:false,stage:'unavailable',reason:'owner-required',module:'unknown',pairing:'unpaired'}
   const c=consent(o),p=live?.pipe?.snapshot(),fresh=(now()-lastChecked)<=120000&&lastChecked>0,installed=module==='installed'
   const connected=!!(p?.state==='listening'&&p.control&&p.voice&&installed&&pairing==='paired')
-  return {available:adapterReady(),stage:busy?stage:connected?'connected':live?'connecting':stage,module:fresh||live?module:'unknown',pairing,profileId:o.profileId,observedAt:connected?now():fresh?lastChecked:null,connected,voiceReady:connected,controlReady:!!(p?.control&&installed&&pairing==='paired'),model:connected?'m5stickc-plus2':null,...c,canInstall:adapterReady()&&!busy&&!live&&module!=='installed',canPair:adapterReady()&&!busy&&!live&&installed&&pairing!=='paired',canConnect:adapterReady()&&!busy&&!live&&installed&&pairing==='paired',canDisconnect:!!live}
+  return {available:adapterReady(),stage:busy?stage:connected?'connected':live?'connecting':stage,module:fresh||live?module:'unknown',pairing,profileId:o.profileId,observedAt:connected?now():fresh?lastChecked:null,connected,voiceReady:!!(p?.state==='listening'&&p.voice&&installed&&pairing==='paired'),controlReady:!!(p?.control&&installed&&pairing==='paired'),model:connected?'m5stickc-plus2':null,...c,canInstall:adapterReady()&&!busy&&!live&&module!=='installed',canPair:adapterReady()&&!busy&&!live&&installed&&pairing!=='paired',canConnect:adapterReady()&&!busy&&!live&&installed&&pairing==='paired',canDisconnect:!!live}
  }
  async function refresh(o){
   if(!adapterReady()){module='unknown';pairing='unpaired';return false}

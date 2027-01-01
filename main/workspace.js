@@ -134,6 +134,166 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  let controlBroker=null,commandReceiver=null,rootLease=null,localControl=null,controlPolling=false,controlProofAttempt=0,controlProofEpoch=0,controlProofStage=null
  const controlProposals=new Map(),brokerPending=new Map()
  const controlAvailable=()=>!!(db&&activityShare?.authorized()&&isAuthorized()&&localTest()&&!lightSession()&&!db.room?.enabled)
+ // Optional Chatik-only device owner. Dashboard transport is independent of
+ // the selected Live chat; the latter is pinned at physical PTT begin.
+ let deviceOwner29=null,deviceGeneration29=0,deviceQuotaOutput29=null,deviceTaskOutput29=null,deviceWake29=null,deviceStatusDirty29=false,deviceQuotaCommit29=null,deviceNoticeState29='unknown'
+ const deviceNoticePending29=new Map()
+ function deviceScope29(){
+  try{
+   if(!db||workProfile.id!=='primary'||workProfile.secondary||!controlAvailable())return null
+   const o=currentAlarmScope(),route=env().HTTPS_PROXY
+   if(o?.profile!=='primary'||o.kind!=='pro'||!(/^[a-f0-9]{64}$/.test(o.account||''))||typeof route!=='string'||!route)return null
+   return {profileId:'primary',ownerEpoch:o.account,routeEpoch:digestRecovery(JSON.stringify([o.profile,o.account,route,deviceGeneration29]))}
+  }catch{return null}
+ }
+ const sameDeviceOwner29=o=>{const c=deviceScope29();return !!c&&!!o&&c.profileId===o.profileId&&c.ownerEpoch===o.ownerEpoch&&c.routeEpoch===o.routeEpoch}
+ function deviceConsent29(o){
+  const c=loadSettings().device29Consent
+  if(!sameDeviceOwner29(o)||c?.version!==1||c.profileId!==o.profileId||c.ownerEpoch!==o.ownerEpoch)return {localQuotaEnabled:false,notifyQuotaRestored:false,shareTasksEnabled:false}
+  return {localQuotaEnabled:c.localQuotaEnabled===true,notifyQuotaRestored:c.localQuotaEnabled===true&&c.notifyQuotaRestored===true,shareTasksEnabled:c.shareTasksEnabled===true}
+ }
+ function saveDeviceConsent29(o,c){
+  if(!sameDeviceOwner29(o)||typeof c?.localQuotaEnabled!=='boolean'||typeof c?.notifyQuotaRestored!=='boolean'||typeof c?.shareTasksEnabled!=='boolean'||!c.localQuotaEnabled&&c.notifyQuotaRestored)throw Error('Device owner changed')
+  saveSettings({...loadSettings(),device29Consent:{version:1,profileId:o.profileId,ownerEpoch:o.ownerEpoch,localQuotaEnabled:c.localQuotaEnabled,notifyQuotaRestored:c.notifyQuotaRestored,shareTasksEnabled:c.shareTasksEnabled}})
+ }
+ async function confirmDevice29(kind,o,detail={}){
+  const w=win()
+  if(!sameDeviceOwner29(o)||!w||w.isDestroyed())return false
+  let message,details
+  if(kind==='install'){message='Установить отдельный модуль Chatik Bridge?';details='Выбери только проверенный DEV-архив Чатика. Существующий Dot Bridge не меняется.'}
+  else if(kind==='pair'){
+   if(detail.phase==='verify'){message='Проверить аутентифицированное подключение M5?';details='Используется ранее настроенное физически устройство. Пароль Wi-Fi повторно не передаётся.'}
+   else{message='Настроить выбранный M5 по USB?';details='USB: '+detail.port+' / IPv4: '+detail.host+'. На M5 открой физическое окно USB pairing. Пароль Wi-Fi передаётся только выбранному устройству; Dot Bridge не меняется.'}
+  }
+  else if(kind==='connect'){message='Подключить устройство ЧАТИК к текущему профилю?';details='Запускается только проверенный модуль Chatik Bridge. Не переключает источник микрофона автоматически.'}
+  else if(kind==='quota-consent'){message='Разрешить передачу выбранных данных на M5?';details=(detail.localQuotaEnabled?'Лимиты текущего профиля: да.':'Лимиты текущего профиля: нет.')+' '+(detail.shareTasksEnabled?'Краткие статусы задач: да.':'Краткие статусы задач: нет.')+' '+(detail.notifyQuotaRestored?'Уведомления о восстановлении лимитов: да, после подтверждённой доставки.':'Уведомления о восстановлении: нет.')+' Тексты задач, чатов и секреты не передаются.'}
+  else return false
+  const answer=await dialog.showMessageBox(w,{type:'question',title:'Устройства ЧАТИК',message,detail:details,buttons:['Отмена','Подтвердить'],defaultId:0,cancelId:0,noLink:true})
+  return answer.response===1&&win()===w&&!w.isDestroyed()&&sameDeviceOwner29(o)
+ }
+ function resetDeviceOutputs29(){
+  const q=deviceQuotaOutput29,t=deviceTaskOutput29
+  deviceQuotaOutput29=null;deviceTaskOutput29=null;deviceQuotaCommit29=null;deviceNoticePending29.clear();deviceNoticeState29='unknown'
+  try{q?.close()}catch{}try{t?.disconnect()}catch{}
+ }
+ const sameDevicePipe29=(a,b)=>!!a&&!!b&&['profileId','projectId','chatId','deviceSession','consumerSession','routeEpoch'].every(k=>a[k]===b[k])
+ function deviceQuotaCommitReceipt29(receipt){
+  const b=deviceOwner29?.quotaBinding()
+  if(!b||!Number.isSafeInteger(receipt?.transportRevision)||!Number.isSafeInteger(receipt.rosterRevision))return
+  deviceQuotaCommit29={scope:{...b.scope},pipe:b.pipe,transportRevision:receipt.transportRevision,rosterRevision:receipt.rosterRevision}
+  queueDeviceTick29(true)
+ }
+ function deviceQuotaRestoreCandidate29(n){
+  const b=deviceOwner29?.quotaBinding(),c=deviceQuotaCommit29,t=Math.floor(Date.now()/1000)
+  if(!b?.notifyQuotaRestored||!c||b.pipe!==c.pipe||!sameDevicePipe29(c.scope,b.scope)||n?.type!=='quota-restored'||n.roster_revision!==c.rosterRevision||n.slot!==0||!/^m5-quota:[a-f0-9]{64}$/.test(n.event_id||'')||!Number.isSafeInteger(n.at)||n.at>t||n.at<1704067200||deviceNoticePending29.size>=32||deviceNoticePending29.has(n.event_id))return false
+  const expires=Math.min(n.at+300,t+120)
+  if(expires<=t)return false
+  const record={kind:'notice',event_id:n.event_id,notice_type:'quota-restored',slot:n.slot,at:n.at,expires,roster_revision:c.transportRevision}
+  // A true send is only pending; the separate authenticated notice-result
+  // receipt is the sole evidence of physical delivery or read.
+  deviceNoticePending29.set(n.event_id,{scope:{...b.scope},expires,delivered:false})
+  if(deviceOwner29.notice(record)!==true){deviceNoticePending29.delete(n.event_id);deviceNoticeState29='unconfirmed';return false}
+  deviceNoticeState29='awaiting-receipt';queueDeviceTick29(true);return true
+ }
+ function deviceNoticeReceipt29(event,scope){
+  if(event?.kind!=='notice-result')return
+  const b=deviceOwner29?.quotaBinding(),pending=deviceNoticePending29.get(event.event_id)
+  if(!b?.notifyQuotaRestored||!pending||!sameDevicePipe29(pending.scope,scope)||!sameDevicePipe29(b.scope,scope))return
+  if(pending.expires<=Math.floor(Date.now()/1000)){deviceNoticePending29.delete(event.event_id);deviceNoticeState29='unconfirmed';return}
+  if(event.result==='delivered'||event.result==='read')pending.delivered=true
+  if(['queued','delivered','read'].includes(event.result)){if(event.result!=='queued'||!pending.delivered)deviceNoticeState29=event.result}
+  else if(!pending.delivered)deviceNoticeState29='unconfirmed'
+  if(event.result==='read'||!['queued','delivered'].includes(event.result))deviceNoticePending29.delete(event.event_id)
+ }
+ function ensureDeviceOutputs29(){
+  if(!deviceOwner29?.quotaBinding())return false
+  if(!deviceQuotaOutput29)deviceQuotaOutput29=require('./m5-quota-output-29').createM5QuotaOutput29({binding:()=>deviceOwner29?.quotaBinding()||null,sources:quotaDeviceSources,onCommitted:deviceQuotaCommitReceipt29,onStalled:()=>queueDeviceTick29(true),onRestoreCandidate:deviceQuotaRestoreCandidate29})
+  if(!deviceTaskOutput29)deviceTaskOutput29=require('./m5-task-output-29').createM5TaskOutput29({
+   readScope:()=>{const b=deviceOwner29?.quotaBinding();return b?{...b.scope,authorized:b.authorized,shareTasksEnabled:b.shareTasksEnabled,connected:b.pipe.snapshot()?.control===true,profileSlot:1}:null},
+   readSources:()=>({profileId:workProfile.id,commandRows:commandJournal?.rows()||[],pool:require('./task-pool-view').snapshotTaskPool({profileId:workProfile.id,planner:db.planner,scheduled:db.scheduledMessages,recovery:db.recoveryJournal,goals:db.goalJournal,workflows:db.workflow,limit:100}),links:[]}),
+   send:record=>deviceOwner29?.quotaBinding()?.pipe.send(record)===true,now:Date.now})
+  return true
+ }
+ function queueDeviceTick29(statusChanged=false){
+  if(statusChanged===true)deviceStatusDirty29=true
+  if(!deviceOwner29&&!deviceStatusDirty29&&!deviceQuotaOutput29&&!deviceTaskOutput29)return
+  if(deviceWake29!==null)return
+  deviceWake29=setImmediate(()=>{
+   deviceWake29=null;const dirty=deviceStatusDirty29;deviceStatusDirty29=false
+   try{
+    const b=deviceOwner29?.quotaBinding()
+    for(const [id,n] of deviceNoticePending29)if(n.expires<=Math.floor(Date.now()/1000)){deviceNoticePending29.delete(id);if(!n.delivered)deviceNoticeState29='unconfirmed'}
+    if(!b)resetDeviceOutputs29()
+    else if(ensureDeviceOutputs29()){
+     const p=b.pipe.snapshot()
+     // Sending into the pipe's PTT receive window is not a failed delivery.
+     if(p?.control===true&&p.recording!==true){deviceQuotaOutput29?.tick();deviceTaskOutput29?.tick()}
+    }
+    liveAssistant.revalidateM5Input()
+   }catch{}
+   if(dirty)try{inform({kind:'devices:status'})}catch{}
+  })
+ }
+ function deviceStatusEvent29(event,scope){
+  try{
+   if(event?.kind==='owner-disconnected')resetDeviceOutputs29()
+   else if(ensureDeviceOutputs29()){
+    if(event?.kind==='channel'&&event.role==='control'&&event.state==='disconnected'||event?.kind==='consent-changed'&&!deviceOwner29?.quotaBinding()?.notifyQuotaRestored){deviceQuotaCommit29=null;deviceNoticePending29.clear();deviceNoticeState29='unknown'}
+    deviceNoticeReceipt29(event,scope)
+    deviceQuotaOutput29?.handleStatus(event,scope);deviceTaskOutput29?.receive(event,scope)
+   }
+  }catch{}
+  queueDeviceTick29(true)
+ }
+ function getDeviceOwner29(){
+  if(deviceOwner29)return deviceOwner29
+  if(!deviceScope29())return null
+  try{
+   const adapter=require('./device-main-adapter-29').createMainDeviceAdapter29({app,dialog,win})
+   deviceOwner29=require('./device-owner-29').createDeviceOwner29({adapter,owner:deviceScope29,authorized:sameDeviceOwner29,confirm:confirmDevice29,settings:deviceConsent29,saveSettings:saveDeviceConsent29,
+    captureVoiceScope:bound=>liveAssistant.captureM5Scope(bound),voiceAuthorized:(ticket,bound)=>liveAssistant.m5CaptureAllowed(ticket,bound),onPCM:(pcm,bound,ticket)=>{const ok=liveAssistant.acceptM5PCM(pcm,bound,ticket);queueDeviceTick29();return ok},onStatus:deviceStatusEvent29})
+   return deviceOwner29
+  }catch{return null}
+ }
+ function deviceStatus29(value){
+  const o=deviceScope29()
+  const v=value||deviceOwner29?.status()||{available:false,stage:'unavailable',reason:o?'module-unavailable':'owner-required',module:'unknown',pairing:'unpaired',connected:false,voiceReady:false,controlReady:false,canInstall:false,canPair:false,canConnect:false,canDisconnect:false}
+  return {...v,quotaOutput:deviceQuotaOutput29?.status()||{state:'unknown',pending:false,committed:false},taskOutput:deviceTaskOutput29?.status()||{state:'disconnected'},quotaNoticeState:deviceNoticeState29}
+ }
+ async function deviceAction29(kind,a){
+  if(!a||typeof a!=='object'||Array.isArray(a))throw Error('Invalid device request')
+  if(['status','install','connect','disconnect'].includes(kind)&&Object.keys(a).length)throw Error('Invalid device request')
+  if(!['status','install','pair','connect','disconnect','consent'].includes(kind))throw Error('Invalid device action')
+  const o=getDeviceOwner29()
+  if(!o){if(kind==='status'||kind==='disconnect')return deviceStatus29();throw Error('Verified Chatik device owner unavailable')}
+  try{
+   const v=await o.action(kind,a)
+   if(kind!=='status')queueDeviceTick29(true)
+   return deviceStatus29(v)
+  }catch{
+   if(kind==='status')return deviceStatus29()
+   throw Error('Chatik device action was not confirmed. Check module, pairing and owner scope.')
+  }
+ }
+ function closeDeviceOwner29(reason='workspace-stopped'){
+  deviceGeneration29++;const old=deviceOwner29;deviceOwner29=null
+  try{old?.close(reason)}catch{}
+  resetDeviceOutputs29()
+  if(deviceWake29!==null){clearImmediate(deviceWake29);deviceWake29=null}
+  deviceStatusDirty29=false
+  try{liveAssistant.revalidateM5Input()}catch{}
+ }
+ function m5InputScope(){
+  try{
+   if(!deviceOwner29||!deviceScope29()||!assistantAvailable()||!db||!artifactView)return null
+   const b=deviceOwner29.quotaBinding(),p=b?.pipe.snapshot(),v=artifactView,wc=win()?.webContents
+   if(!b?.authorized||p?.state!=='listening'||p.voice!==true||!wc||wc.isDestroyed()||v.renderer!==wc||v.db!==db||v.root!==db.root)return null
+   const project=db.projectRegistry?.filter(x=>x.id===v.projectId&&x.root===v.root&&x.status==='active')||[]
+   const chat=db.chats?.filter(x=>x.id===v.chatId&&x.projectId===v.projectId&&x.root===v.root)||[]
+   if(project.length!==1||chat.length!==1||!db.projects.includes(v.root)||!(/^([a-f0-9-]{36})$/.test(v.epoch||'')))return null
+   return {...b.scope,projectId:v.projectId,chatId:v.chatId,root:v.root,selectionEpoch:v.epoch,windowId:String(wc.id)}
+  }catch{return null}
+ }
  const profileRows=()=>activityShare?.profiles()||[]
  function markControlProof(state,epoch=controlProofEpoch){if(epoch===controlProofEpoch)controlProofStage={state,observedAt:Date.now()}}
  function controlReadiness(config){
@@ -373,7 +533,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    localProof:()=>quotaOwnerProof(),transportFactory:()=>require('./shared-profile-transport').createSharedTransportSafe({base:activityShare.base})
   })
  }
- function refreshPeerQuota(force=false){try{if(controlAvailable())quotaPeerServiceFor()?.tick(force);else quotaPeerService?.disconnect()}catch{}finally{try{onQuotaDeviceChanged()}catch{}}}
+ function refreshPeerQuota(force=false){try{if(controlAvailable())quotaPeerServiceFor()?.tick(force);else quotaPeerService?.disconnect()}catch{}finally{try{onQuotaDeviceChanged()}catch{}queueDeviceTick29()}}
  const commandRefresh=()=>{if(commandJournal&&!lightSession())commandShare?.publish(commandJournal);notificationJournal?.publish();refreshPeerQuota()}
  const commandTimer=setInterval(commandRefresh,60000);commandTimer.unref?.()
  app.on('before-quit',()=>{clearInterval(commandTimer);commandJournal?.disconnect();commandShare?.optOut();notificationJournal?.disconnect();quotaPeerService?.disconnect()})
@@ -382,6 +542,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  function notificationLightUsage(value){try{if(!notificationJournal||!lightSession()||!value)return;const finite=x=>Number.isFinite(x)&&x>=0,daily=finite(value.daily)&&value.daily>0&&finite(value.today),monthly=finite(value.monthly)&&value.monthly>0&&finite(value.period);if(daily&&value.today>=value.daily||monthly&&value.period>=value.monthly)notificationJournal.quota({provider:'light',key:'account',blocked:true});else if(daily&&monthly&&value.enabled===true)notificationJournal.quota({provider:'light',key:'account',blocked:false})}catch{}}
  function notificationProxy(data){try{if(!notificationJournal||!isAuthorized()||lightSession())return false;if(data?.kind==='proxy:observation')return notificationJournal.proxyObservation(data);return notificationJournal.proxyEvent(data)}catch{return false}}
  function commandEvent(data){
+  if(['planner:change','workflow:change','recovery:change','scheduled:change','goal:change','goals:change','task:change'].includes(data.kind))queueDeviceTick29()
   if(data.kind==='alarm:change')try{notificationJournal?.alarm(data.alarm)}catch{}
   commandReceiver?.event(data)
   if(!db||!commandJournal||!isAuthorized()&&!lightSession())return
@@ -575,8 +736,8 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   ...voiceModule.TOOLS
  ]
  const liveAssistant=require('./assistant-live').createLiveAssistant({proxy,allowed:assistantAvailable,emit:data=>{if(data.kind==='ended'){liveCapturing=false;liveArmedUntil=0;voiceAuto.revoke('ended');orchestrator.clear();voiceDispatcher.clear();inform({kind:'assistant:clear-proposals'})}inform(data)},
-  arm:()=>{if(voiceCtl.busy()||dictationUntil>Date.now())throw Error('Сначала завершите голосовой ввод');require('./voice-permission').arm(win()?.webContents)},
-  revoke:()=>require('./voice-permission').revoke(),loadSettings,saveSettings,encrypt,decrypt,tools:assistantTools,localSpeech,snapshotScope:voiceSnapshot,
+  arm:(source='pc')=>{if(voiceCtl.busy()||dictationUntil>Date.now())throw Error('Сначала завершите голосовой ввод');if(source!=='m5')require('./voice-permission').arm(win()?.webContents)},
+  revoke:()=>require('./voice-permission').revoke(),loadSettings,saveSettings,encrypt,decrypt,tools:assistantTools,localSpeech,snapshotScope:voiceSnapshot,m5InputScope,
   invokeTool:async(name,args,scope)=>{
    if(voiceDispatcher.has(name))return voiceDispatcher.invoke(name,args,scope)
    if(!liveAssistant.scopeAllowed(scope))throw Error('Voice session changed')
@@ -687,7 +848,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     }}
    })
   },emit:value=>{const scope=quotaScope();overviewQuotaCache=scope?{scope,reading:structuredClone(value)}:null;inform({kind:'codex:quota-snapshot',...value})}})
- const resetQuota=()=>{quotaEpoch++;overviewQuotaCache=null;verifiedOverviewQuotaCache=null;quotaRefresh.clear();quotaPeerService?.disconnect();setImmediate(()=>{try{onQuotaDeviceChanged()}catch{}})}
+ const resetQuota=()=>{closeDeviceOwner29('owner-scope-reset');quotaEpoch++;overviewQuotaCache=null;verifiedOverviewQuotaCache=null;quotaRefresh.clear();quotaPeerService?.disconnect();setImmediate(()=>{try{onQuotaDeviceChanged()}catch{}})}
  // The private provider digest is never sent through overview or device IPC.
  function quotaOwnerProof(){
   const stamp=ownerQuotaStamp(quotaScope()),v=verifiedOverviewQuotaCache
@@ -1170,6 +1331,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if(internal||!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length)throw Error('Invalid overview request')
    return orchestratorOverview()
   }
+  if(typeof op==='string'&&op.startsWith('devices:')){if(internal)throw Error('Invalid device request');return deviceAction29(op.slice(8),a)}
   if(op==='orchestrator:planner-preview'){
    if(internal)throw Error('Invalid planner preview request')
    return orchestratorPlannerPreview(a)
@@ -1917,7 +2079,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      if(fromPicker)next=pm.activate(db,canonical).root
      const hadStudio=Object.hasOwn(db.studio,next)
      if(next===here)return state()
-     voiceCtl.stop();dictationUntil=0;orchestrator.clear();liveAssistant.stopTTS();stopEgo();artifactView=null;revokeVoiceScope('scope-changed');worktrees?.clear();controlProposals.clear();mediaPreview.revoke();lab.reset()
+     voiceCtl.stop();dictationUntil=0;orchestrator.clear();liveAssistant.stopTTS();stopEgo();artifactView=null;liveAssistant.revalidateM5Input();if(deviceOwner29)queueDeviceTick29(true);revokeVoiceScope('scope-changed');worktrees?.clear();controlProposals.clear();mediaPreview.revoke();lab.reset()
      try{db.root=next;settings();save();return state()}catch(err){db.root=here;db.projects=priorProjects;db.projectRegistry=priorRegistry;if(!hadStudio)delete db.studio[next];throw err}
     }finally{if(projectSwitch===switchId)projectSwitch=null}
    }
@@ -1961,11 +2123,11 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     case 'artifact:view':{
      const prior=artifactView;artifactView=null
      if(prior&&(prior.db!==db||prior.root!==a.root||prior.chatId!==a.chatId||prior.renderer!==e.sender)){liveAssistant.stopTTS();revokeVoiceScope('scope-changed')}
-     if(session||db.room?.enabled||!isAuthorized()||a.root!==db.root){liveAssistant.stopTTS();ego.sync();return false}
+     if(session||db.room?.enabled||!isAuthorized()||a.root!==db.root){liveAssistant.stopTTS();liveAssistant.revalidateM5Input();if(deviceOwner29)queueDeviceTick29(true);ego.sync();return false}
      const chat=db.chats.find(c=>c.id===a.chatId&&c.root===db.root)
-     if(!chat||typeof a.epoch!=='string'||!(/^[a-f0-9-]{36}$/.test(a.epoch))){liveAssistant.stopTTS();ego.sync();return false}
+     if(!chat||typeof a.epoch!=='string'||!(/^[a-f0-9-]{36}$/.test(a.epoch))){liveAssistant.stopTTS();liveAssistant.revalidateM5Input();if(deviceOwner29)queueDeviceTick29(true);ego.sync();return false}
      artifactView={epoch:a.epoch,db,root:db.root,chatId:chat.id,projectId:chat.projectId,renderer:e.sender}
-     ego.sync();voiceAuto.state();voiceContextRefresh();return true
+     liveAssistant.revalidateM5Input();if(deviceOwner29)queueDeviceTick29(true);ego.sync();voiceAuto.state();voiceContextRefresh();return true
     }
     case 'result:resolve':{
       const v=artifactView
