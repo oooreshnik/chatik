@@ -25,8 +25,10 @@ function createDeviceOwner29({adapter,owner,authorized,confirm,settings,saveSett
  function status(){
   const o=checkOwner();if(!o)return {available:false,stage:'unavailable',reason:'owner-required',module:'unknown',pairing:'unpaired'}
   const c=consent(o),p=live?.pipe?.snapshot(),fresh=(now()-lastChecked)<=120000&&lastChecked>0,installed=module==='installed'
-  const connected=!!(p?.state==='listening'&&p.control&&p.voice&&installed&&pairing==='paired')
-  return {available:adapterReady(),stage:busy?stage:connected?'connected':live?'connecting':stage,module:fresh||live?module:'unknown',pairing,profileId:o.profileId,observedAt:connected?now():fresh?lastChecked:null,connected,voiceReady:!!(p?.state==='listening'&&p.voice&&installed&&pairing==='paired'),controlReady:!!(p?.control&&installed&&pairing==='paired'),model:connected?'m5stickc-plus2':null,...c,canInstall:adapterReady()&&!busy&&!live&&module!=='installed',canPair:adapterReady()&&!busy&&!live&&installed&&pairing!=='paired',canConnect:adapterReady()&&!busy&&!live&&installed&&pairing==='paired',canDisconnect:!!live}
+  const valid=!!(p?.state==='listening'&&installed&&pairing==='paired'),connected=valid&&!!(p.control||p.voice)
+  if(connected&&live)live.lastAuthAt=now()
+  const inHandoff=valid&&live?.lastAuthAt>0&&now()>=live.lastAuthAt&&now()-live.lastAuthAt<=4000
+  return {available:adapterReady(),stage:busy?stage:connected?'connected':live?'connecting':stage,module:fresh||live?module:'unknown',pairing,profileId:o.profileId,observedAt:connected?now():fresh?lastChecked:null,connected,voiceReady:connected||!!inHandoff,voiceChannel:valid&&p.voice===true,controlReady:!!(p?.control&&installed&&pairing==='paired'),model:connected?'m5stickc-plus2':null,...c,canInstall:adapterReady()&&!busy&&!live&&module!=='installed',canPair:adapterReady()&&!busy&&!live&&installed&&pairing!=='paired',canConnect:adapterReady()&&!busy&&!live&&installed&&pairing==='paired',canDisconnect:!!live}
  }
  async function refresh(o){
   if(!adapterReady()){module='unknown';pairing='unpaired';return false}
@@ -73,8 +75,8 @@ function createDeviceOwner29({adapter,owner,authorized,confirm,settings,saveSett
    const scoped=Object.freeze({profileId:o.profileId,projectId:'dashboard',chatId:'dashboard',deviceSession:randomUUID(),consumerSession:'dashboard',routeEpoch:o.routeEpoch})
    const child=await adapter.openRun({owner:o,scopeBinding:digest(o),current:()=>same(o)})
    if(!same(o)||!child||![child.writeLine,child.onData,child.onExit,child.stop].every(f=>typeof f==='function')){try{child?.stop()}catch{};throw Error('Invalid verified module process')}
-   const token={child,scope:scoped,pipe:null};live=token
-   token.pipe=createDevicePipe29({scope:scoped,currentScope:()=>live===token&&same(o)?scoped:null,authorized:()=>live===token&&same(o),writeLine:l=>child.writeLine(l),captureVoiceScope:()=>captureVoiceScope(scoped,o),voiceAuthorized:v=>live===token&&same(o)&&voiceAuthorized(v,scoped,o),onPCM:(pcm,_scope,v)=>onPCM(pcm,scoped,v,o),onStatus:e=>{if(e.kind==='listening')syncNoticeConsent();onStatus(e,scoped)},onClosed:reason=>{if(live===token)close(reason)}})
+   const token={child,scope:scoped,pipe:null,lastAuthAt:0,auth:{voice:false,control:false}};live=token
+   token.pipe=createDevicePipe29({scope:scoped,currentScope:()=>live===token&&same(o)?scoped:null,authorized:()=>live===token&&same(o),writeLine:l=>child.writeLine(l),captureVoiceScope:()=>captureVoiceScope(scoped,o),voiceAuthorized:v=>live===token&&same(o)&&voiceAuthorized(v,scoped,o),onPCM:(pcm,_scope,v)=>onPCM(pcm,scoped,v,o),onStatus:e=>{if(e.kind==='channel'&&Object.hasOwn(token.auth,e.role)){const connected=e.state==='connected';if(connected||token.auth[e.role])token.lastAuthAt=now();token.auth[e.role]=connected;}if(e.kind==='listening')syncNoticeConsent();onStatus(e,scoped)},onClosed:reason=>{if(live===token)close(reason)}})
    child.onData(chunk=>{if(live===token)token.pipe.read(chunk)})
    child.onExit(()=>{if(live===token)close('child-exited')})
    lastChecked=now();return finish()

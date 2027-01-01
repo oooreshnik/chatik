@@ -63,14 +63,14 @@ function ownerControls(doc,control,run){
  panel.append(buttons)
  if(control.available!==true){panel.append(el(doc,'p','chatik-device-note','Проверенный DEV-модуль пока недоступен. Старый Dot Bridge продолжает работать отдельно.'));return panel}
  if(control.canPair===true&&control.pairing==='configured'){
-  panel.append(el(doc,'p','chatik-device-note','USB уже подтверждён. Оставь M5 в режиме Chatik (APP) для проверки сети.'),button('Проверить TLS-подключение','pair',true,()=>({host:'',ssid:'',password:'',port:''})))
+  panel.append(el(doc,'p','chatik-device-note','USB уже подтверждён. Оставь M5 в режиме Chatik (APP); при проверке сети коротко нажми A для подтверждения голосового канала.'),button('Проверить TLS-подключение','pair',true,()=>({host:'',ssid:'',password:'',port:''})))
  }else if(control.canPair===true){
   const form=el(doc,'div','chatik-device-fields'),field=(label,type,placeholder)=>{const box=el(doc,'label','chatik-device-field',label),i=el(doc,'input');i.type=type;i.placeholder=placeholder;i.autocomplete='off';box.append(i);form.append(box);return i}
   const host=field('IPv4 компьютера','text','192.168.1.10'),ssid=field('Имя Wi-Fi','text','SSID'),pwd=field('Пароль Wi-Fi','password',''),port=field('USB-порт M5','text','COM5')
   if(typeof control.suggestedHost==='string'&&/^[0-9.]+$/.test(control.suggestedHost))host.value=control.suggestedHost
   if(typeof control.suggestedPort==='string'&&/^COM[1-9][0-9]{0,2}$/.test(control.suggestedPort))port.value=control.suggestedPort
   const pair=button('Выполнить USB-сопряжение','pair',true,()=>{const v={host:host.value,ssid:ssid.value,password:pwd.value,port:port.value.toUpperCase()};pwd.value='';return v})
-  panel.append(el(doc,'p','chatik-device-note','На M5 выбери Chatik (APP), затем открой USB pairing удержанием B. Не держи A. Пароль не сохраняется в приложении.'),form,pair)
+  panel.append(el(doc,'p','chatik-device-note','На M5 выбери Chatik (APP), затем открой USB pairing удержанием B. Отпусти A во время USB-записи. После появления APP Wi-Fi коротко нажми A для проверки голосового канала; пароль не сохраняется в приложении.'),form,pair)
  }
  const settings=el(doc,'div','chatik-device-fields'),check=(label,flag)=>{const line=el(doc,'label','chatik-device-toggle'),i=el(doc,'input');i.type='checkbox';i.checked=flag===true;line.append(i,el(doc,'span','',label));settings.append(line);return i}
  const quota=check('Показывать разрешённые лимиты Codex на M5',control.localQuotaEnabled),notice=check('Уведомлять о подтверждённом восстановлении лимитов',control.notifyQuotaRestored),tasks=check('Показывать состояние моих задач на M5',control.shareTasksEnabled)

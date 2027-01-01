@@ -14,11 +14,11 @@ function fixture(){
   child.stdin.write=(b,cb)=>{
    const msg=JSON.parse(String(b));calls.push(msg.kind||msg.op);cb?.()
    setImmediate(()=>{
-    assert.equal(ended,false,'stdin must remain open throughout operation')
+    if(msg.kind!=='stop')assert.equal(ended,false,'stdin must remain open throughout operation')
     if(msg.version===2){op=msg.op;if(op==='status'){emit(state==='unpaired'?{kind:'runtime-state',state}:status(state));finish()}if(op==='provision'){state='pending';emit(status(state));finish()}if(op==='run')emit({kind:'listening'})}
     else if(msg.kind==='usb-configure'){assert.equal(op,'pairing');assert.deepEqual(msg.selection,{port:'COM5'});state='configured';emit(status(state))}
     else if(msg.kind==='verify'){assert.equal(op,'pairing');emit({kind:'runtime-state',state:'verifying'});emit({kind:'pairing-role',role:'control',state:'verified'});emit({kind:'pairing-role',role:'voice',state:'verified'});state='paired';emit(status(state));finish()}
-    else if(msg.kind==='stop'){} // caller may close after stop
+    else if(msg.kind==='stop')finish() // normal stop flushes then parent may close
    })
    return true
   }
@@ -34,6 +34,6 @@ test('real parent adapter keeps writer through provision and pair result; launch
  assert.equal((await a.configure({...c,port:'COM5',ssid:'fixture',password:'synthetic'})).pairing,'configured')
  assert.equal((await a.verify(c)).pairing,'paired');assert.equal((await a.inspect(c)).pairing,'paired')
  const r=await a.openRun(c);const first=await new Promise(resolve=>r.onData(resolve));assert.deepEqual(first,packet({kind:'listening'}));assert.equal(f.children.at(-1).opts.shell,false);assert.equal(f.children.at(-1).opts.windowsHide,true);assert.deepEqual(f.children.at(-1).args,['--dev-session'])
- f.revoke();await assert.rejects(a.inspect(c));assert.equal(r.writeLine('{"kind":"stop"}\n'),false)
+ f.revoke();await assert.rejects(a.inspect(c));assert.equal(r.writeLine('{"kind":"stop"}\n'),false);r.stop();await new Promise(resolve=>setImmediate(resolve))
 })
 test('null catalog prevents any operation',async()=>{const a=createDevBridgeAdapter29({});assert.equal(a.available,false);assert.deepEqual(await a.inspect({}),{module:'unknown',pairing:'unpaired'});await assert.rejects(a.openRun({}))})
