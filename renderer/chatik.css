@@ -1,6 +1,6 @@
 body[data-theme],body[data-theme] :is(button,input,textarea,select,h1,.brand){font-family:'Nunito Variable',sans-serif!important}
-body[data-theme=light], body[data-theme=light] .layout,body[data-theme=light] .layout #rail{--base:#fff9ef!important;--side:#ffefdf!important;--line:#ead9c7!important;--soft:#ffe6ce!important;--card:#fffdfa!important;--accent:#007664!important;--tint:#adf5e5!important;--ink:#17202e!important;--muted:#66594f!important;--go:#ff672b}
-body[data-theme=dark], body[data-theme=dark] .layout,body[data-theme=dark] .layout #rail{--base:#001923!important;--side:#00131e!important;--line:#214553!important;--soft:#123745!important;--card:#0c2935!important;--ink:#f4fffe!important;--muted:#abc7ce!important;--accent:#58f3cd!important;--tint:#11433f!important;--go:#55f4c8}
+body[data-theme=light], body[data-theme=light] .layout,body[data-theme=light] .layout #rail{--base:#faf9f7!important;--side:#f1efeb!important;--line:#dad7d3!important;--soft:#e9e6e2!important;--card:#ffffff!important;--accent:#006e5b!important;--tint:#d7efe6!important;--ink:#242528!important;--muted:#615f5c!important;--go:#006e5b}
+body[data-theme=dark], body[data-theme=dark] .layout,body[data-theme=dark] .layout #rail{--base:#1b1c1f!important;--side:#151619!important;--line:#393b41!important;--soft:#303136!important;--card:#25262a!important;--ink:#f3f3f5!important;--muted:#b1b3bc!important;--accent:#81dec3!important;--tint:#233e39!important;--go:#81dec3}
 body #rail{background:var(--side)!important}
 body #rail .brand{font-size:24px;font-weight:950}
 body #welcome .horizon{width:min(100%,66vh)!important;aspect-ratio:800/260;height:auto!important;background:radial-gradient(ellipse,#ffb45c52,transparent 71%)}

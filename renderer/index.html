@@ -2,7 +2,11 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="frame-src 'self' about: chatik-site:; media-src chatik-media: blob:; default-src 'self'; font-src 'self' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Чатик</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="work.css"><link rel="stylesheet" href="finish.css"><link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="chatik.css"><link rel="stylesheet" href="cloud-chat.css"><link rel="stylesheet" href="alarm-view.css"><link rel="stylesheet" href="polish-193.css"><link rel="stylesheet" href="workshops.css"></head>
+<title>Чатик</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="work.css"><link rel="stylesheet" href="finish.css"><link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="chatik.css"><link rel="stylesheet" href="cloud-chat.css"><link rel="stylesheet" href="alarm-view.css"><link rel="stylesheet" href="polish-193.css"><link rel="stylesheet" href="workshops.css"><link rel="stylesheet" href="shell28.css">
+<link rel="stylesheet" href="dialogs28.css">
+<link rel="stylesheet" href="panels28.css">
+<link rel="stylesheet" href="profile28.css">
+</head>
 <body>
 <section id="startup" aria-label="Запуск Чатика">
  <div class="startupCard">
@@ -74,7 +78,7 @@
   <button id="toolsButton" title="Инструменты"><i data-i="LayoutGrid"></i>Инструменты<small id="noticeCount"></small><i data-i="ChevronRight"></i></button>
   <div id="toolsMenu" class="railMenu" popover role="dialog" aria-label="Инструменты">
    <button id="hub"><i data-i="Layers"></i> Центр проекта</button><button id="plannerOpen"><i data-i="Layers"></i> Ежедневник</button><button id="workflowOpen"><i data-i="Layers"></i> Цепочки агентов</button>
-   <button id="downloadCenterOpen" type="button"><i data-i="Download"></i> Центр загрузок</button>
+   <button id="downloadCenterOpen" type="button"><i data-i="Download"></i> Центр загрузок</button><small id="downloadTip" hidden>Вы сами выбираете, что установить.</small>
    <button id="modeDock" class="onlyDock"><i data-i="Braces"></i>Рабочий режим</button>
   </div>
   <button id="commandCenter" title="Командный центр и статистика" hidden><i data-i="Activity"></i>Командный центр<small id="commandCenterUnread" class="nc-badge" hidden></small></button>
@@ -87,9 +91,10 @@
 </aside>
 <section id="center">
 <header>
+ <button type="button" id="quickActions" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+P" title="Поиск команд · Ctrl Shift P"><i data-i="Search"></i>Команды<kbd>Ctrl ⇧ P</kbd></button>
  <button id="expand" data-i="PanelLeft" title="Показать проекты"></button>
- <button type="button" id="compactRail" title="Проекты и чаты" aria-label="Проекты и чаты" aria-controls="rail" aria-expanded="false" data-i="PanelLeft"></button><button type="button" id="compactWindow" aria-label="Компактное окно" title="Компактное окно" data-i="PanelRight" aria-pressed="false"></button><nav id="modes"><button title="Чат" data-page="code" class="active"><i data-i="MessageSquare"></i> Чат</button><button title="Редактор" data-page="design"><i data-i="PanelsTopLeft"></i> Редактор<span id="tabDot" hidden>●</span></button><button id="together" title="Чат и код рядом · Ctrl Alt E"><i data-i="Columns2"></i>Рядом</button><button type="button" id="splitWorkspaceOpen" title="Разделить рабочую область" aria-label="Разделить рабочую область" aria-expanded="false" disabled><i data-i="Columns2"></i><span>Разделить</span></button><button title="Браузер" data-page="browser"><i data-i="Globe"></i> Браузер</button></nav>
- <div class="grow"></div><button id="alarmOpen" type="button" title="Будильник" hidden><i data-i="AlarmClock"></i><span>Будильник</span></button><button id="githubOpen" title="Открыть с GitHub"><i data-i="GitBranch"></i><span id="githubLabel">GitHub</span></button><button id="network" title="Проверить IP"><span class="dot"></span><span id="country"></span></button>
+ <button type="button" id="compactRail" title="Проекты и чаты" aria-label="Проекты и чаты" aria-controls="rail" aria-expanded="false" data-i="PanelLeft"></button><button type="button" id="compactWindow" aria-label="Компактное окно" title="Компактное окно" data-i="PanelRight" aria-pressed="false"></button><nav id="modes"><button title="Чат" data-page="code" class="active"><i data-i="MessageSquare"></i> Чат</button><button title="Редактор" data-page="design"><i data-i="PanelsTopLeft"></i> Редактор<span id="tabDot" hidden>●</span></button><button id="together" title="Чат и код рядом · Ctrl Alt E"><i data-i="Columns2"></i>Рядом</button><button type="button" id="splitWorkspaceOpen" title="Разделить рабочую область" aria-label="Разделить рабочую область" aria-expanded="false" disabled><i data-i="PanelsTopLeft"></i><span>Разделить</span></button><button title="Браузер" data-page="browser"><i data-i="Globe"></i> Браузер</button></nav>
+ <div class="grow"></div><button id="alarmOpen" type="button" title="Будильник" hidden><i data-i="AlarmClock"></i><span>Будильник</span></button><button id="githubOpen" title="Открыть с GitHub"><i data-i="GitBranch"></i><span id="githubLabel">GitHub</span></button><button id="network" title="Проверить IP"><span class="dot"></span><span id="country"></span><span id="routeLabel">Без проверки</span></button>
  <details id="codexCompact" hidden class="codex-compact">
   <summary id="codexCompactSummary" title="Управление аккаунтом Codex"><span class="dot"></span><span id="codexCompactLabel">Codex подключён</span><i data-i="ChevronDown"></i></summary>
   <div class="codex-compact-menu"><strong>Codex · локальный режим</strong><small>Штатный прокси · без WSL-изоляции</small>
@@ -158,8 +163,8 @@
    </section>
   <div id="signIn" hidden><span id="authHint"></span><button type="button" id="quickLogin">Войти в Claude</button></div><div id="codexConnect" hidden><span>Codex CLI</span><button id="codexManage">Настроить вход</button></div><button type="button" id="quotaAlert" hidden></button><div id="pending" hidden></div><div id="activity" hidden></div>
   <form id="composer"><div id="context" hidden></div>
-  <textarea id="prompt" placeholder="Напишите задачу для Claude…" rows="2" maxlength="100000"></textarea>
-  <div id="voiceNotice" hidden role="status"><span id="voiceStatus"></span><progress id="voiceProgress" max="100" value="0" hidden></progress><button type="button" id="voiceCancel" hidden>Отменить</button></div><div class="line"><button type="button" id="attach" title="Прикрепить файлы · до 8; Ctrl+V — снимок экрана" data-i="Paperclip"></button>
+  <textarea id="prompt" aria-label="Задача или уточнение" placeholder="Напишите задачу для Claude…" rows="2" maxlength="100000"></textarea>
+  <div id="voiceNotice" hidden role="status"><span id="voiceStatus"></span><progress id="voiceProgress" max="100" value="0" hidden></progress><button type="button" id="voiceCancel" hidden>Отменить</button></div><div class="line"><button type="button" id="attach" aria-label="Прикрепить файлы" title="Прикрепить файлы · до 8; Ctrl+V — снимок экрана" data-i="Paperclip"></button>
   <button type="button" id="quickSkill" title="Библиотека скиллов" aria-label="Открыть библиотеку скиллов"><i data-i="Layers"></i></button><button type="button" id="voiceButton" hidden title="Голосовой ввод · локально" aria-label="Голосовой ввод" data-i="Mic"></button>
   <span class="grow"></span>
   <div class="agentSelect"><i data-i="Bot"></i><select id="agent" aria-label="Агент"></select></div>
@@ -178,7 +183,7 @@
    <button id="composerProfile" type="button" class="bottom-profile" title="Профиль и аккаунт"><i data-i="UserRound"></i><span id="composerProfileLabel">Основной</span></button>
    <button type="button" id="folder" title="Сменить проект"><i data-i="Folder"></i><span id="shortPath"></span></button>
    <span class="grow"></span><span id="egoChatBadgeHost"></span>
-   <span class="bottom-access"><select id="access" hidden aria-label="Доступ Codex"><option value="write" selected>Правки в проекте</option><option value="read">Чтение</option></select><small id="accessHint" title="Разрешения по запросу">Разрешения по запросу</small></span>
+   <span class="bottom-access"><select id="access" aria-describedby="accessHint" hidden aria-label="Доступ Codex"><option value="write" selected>Правки в проекте</option><option value="read">Чтение</option></select><small id="accessHint" title="Разрешения по запросу">Разрешения по запросу</small></span>
    <button id="reviewLast" type="button"><i data-i="GitCompare"></i>Правки</button><button id="crew" type="button" aria-haspopup="dialog"><i data-i="UserRound"></i><span id="crewLabel">Один агент</span><i data-i="ChevronDown"></i></button><span id="subagentsHost" hidden aria-label="Субагенты"></span>
    <button id="ecoBadge" type="button" title="Экономный режим включён" hidden><i data-i="Leaf"></i>Эко</button><button id="ctx" type="button" title="Контекст и память">Контекст</button>
   </div>
@@ -232,12 +237,12 @@
 <aside id="treePanel"><header><strong>Файлы</strong><div class="grow"></div><button title="Поиск по проекту · Ctrl P" data-i="Search" id="treeSearch"></button><button title="Обновить" id="refresh"  data-i="RefreshCw"></button><button title="Скрыть" id="hideTree" data-i="X"></button></header>
  <div id="treeFilter"><i data-i="Search"></i><input id="filterFiles" type="search" placeholder="Фильтр по имени" aria-label="Фильтр по открытым папкам"></div><button id="rootName"></button><div id="tree"></div><div id="treeFoot">Поиск в раскрытых папках</div></aside>
 </div>
-<dialog id="attachmentImageDialog"><div class="line"><strong id="attachmentImageName">Изображение</strong><span class="grow"></span><button type="button" id="attachmentImageClose" data-i="X" aria-label="Закрыть"></button></div><img id="attachmentImageFull" alt="Предпросмотр вложения"><small id="attachmentImageSize"></small></dialog><dialog id="limits"><div class="line"><h2>Лимиты</h2><span class="grow"></span><button id="closeLimits" data-i="X"></button></div><small id="devices"></small>
-<div id="spending"><div class="line"><strong>Расход в Чатик</strong><span class="grow"></span><select id="period" aria-label="Период статистики"><option value="1">Сегодня</option><option selected value="7">7 дней</option><option value="30">30 дней</option></select></div>
+<dialog id="attachmentImageDialog" aria-labelledby="attachmentImageName"><div class="line"><strong id="attachmentImageName">Изображение</strong><span class="grow"></span><button type="button" id="attachmentImageClose" data-i="X" aria-label="Закрыть"></button></div><img id="attachmentImageFull" alt="Предпросмотр вложения"><small id="attachmentImageSize"></small></dialog><dialog id="limits" aria-labelledby="limitsTitle"><div class="line"><h2 id="limitsTitle">Лимиты и расход</h2><span class="grow"></span><button id="closeLimits" data-i="X" aria-label="Закрыть лимиты"></button></div><small id="devices"></small>
+<div id="quotaNotice" hidden></div><small id="limitScope"></small><h3 id="limitHeading">Claude Code · использовано</h3><div id="bars"></div><small id="meterTime" role="status"></small><details id="codexLimitHistory" hidden><summary>История замеров за сеанс</summary><div id="codexLimitCharts"></div></details><details id="report"><summary>Отчёт Claude Code</summary><pre id="usageText"></pre></details><button id="loginLimits">Войти в Claude</button><button class="primary" id="loadUsage">Обновить через /usage</button><div id="spending"><div class="line"><strong>Расход на этом ПК</strong><span class="grow"></span><select id="period" aria-label="Период статистики"><option value="1">Сегодня</option><option selected value="7">7 дней</option><option value="30">30 дней</option></select></div>
 <div id="providerRows"></div><small>Токены из отчётов CLI, включая кеш. Только задачи и ревью на этом ПК. Границы дня по UTC. Пропущенные отчёты не входят в сумму.</small></div>
 <label id="ecoSwitch"><i data-i="Leaf"></i><span><b>Экономный режим</b><small>Короткие ответы, меньше переписки при смене агента и низкая глубина рассуждений Codex. Модель не меняется.</small></span><input type="checkbox" id="eco"></label>
-<div id="quotaNotice" hidden></div><h3 id="limitHeading">Claude Code · использовано</h3><div id="bars"></div><small id="meterTime"></small><details id="codexLimitHistory" hidden><summary>История замеров за сеанс</summary><div id="codexLimitCharts"></div></details><details id="report"><summary>Отчёт Claude Code</summary><pre id="usageText"></pre></details><button id="loginLimits">Войти в Claude</button><button class="primary" id="loadUsage">Обновить через /usage</button></dialog>
-<dialog id="downloadCenterPanel" class="planner-shell" aria-label="Центр загрузок"><div class="dc-modal-head"><strong>Инструменты</strong><button id="downloadCenterClose" type="button" aria-label="Закрыть центр загрузок">Закрыть ×</button></div><main id="downloadCenterHost"></main></dialog><dialog id="plannerPanel" class="planner-shell"><main id="plannerPage"></main></dialog><dialog id="workflowPanel" class="planner-shell"><main id="workflowPage"></main></dialog><dialog id="settings"><div class="line settings-heading"><h2>Настройки</h2><span class="grow"></span><button id="closeSettings" data-i="X" aria-label="Закрыть настройки"></button></div>
+</dialog>
+<dialog id="downloadCenterPanel" class="planner-shell" aria-label="Центр загрузок"><div class="dc-modal-head"><strong>Инструменты</strong><button id="downloadCenterClose" type="button" aria-label="Закрыть центр загрузок">Закрыть ×</button></div><main id="downloadCenterHost"></main></dialog><dialog aria-label="Ежедневник" id="plannerPanel" class="planner-shell"><main id="plannerPage"></main></dialog><dialog aria-label="Цепочки агентов" id="workflowPanel" class="planner-shell"><main id="workflowPage"></main></dialog><dialog id="settings" aria-labelledby="settingsTitle"><div class="line settings-heading"><h2 id="settingsTitle">Настройки</h2><span class="grow"></span><button id="closeSettings" data-i="X" aria-label="Закрыть настройки"></button></div>
 <div class="settings-grid"><nav class="settings-tabs" role="tablist" aria-label="Разделы настроек">
 <button type="button" role="tab" data-settings-tab="appearance" aria-controls="settingsAppearance" aria-selected="false">Внешний вид</button>
 <button type="button" role="tab" data-settings-tab="models" aria-controls="settingsModelsPane" aria-selected="false">Модели и лимиты</button>
@@ -250,10 +255,10 @@
 <section id="settingsModelsPane" data-settings-page="models" role="tabpanel" hidden><h3>Модели и лимиты</h3><div class="settings-option"><div><strong>Модель и рассуждение</strong><small id="settingsModelValue">—</small></div><button id="settingsModels" type="button">Выбрать в чате</button></div><div class="settings-option"><div><strong>Остаток квоты Codex</strong><small>5 часов и 7 дней · обновление раз в 5 минут, когда Codex свободен.</small></div><button id="settingsLimits" type="button">Лимиты и график</button></div></section>
 <section id="settingsVoicePane" data-settings-page="voice" role="tabpanel" hidden><h3>Голос и компоненты</h3><div class="settings-option"><div><strong>TinyASR · локальная диктовка</strong><small id="settingsVoiceValue">Проверить состояние компонента можно в локальный режим.</small><small>Русский язык. Установка по первому нажатию микрофона; запись не отправляется провайдеру.</small></div><button id="settingsVoiceAction" type="button">К микрофону</button></div><div class="settings-option"><div><strong>Звуковой сигнал</strong><small>После успешного завершения задачи агента.</small></div><label><input id="settingsCompletionSound" type="checkbox"> Включить</label></div><div class="settings-option"><div><strong>Голосовой ассистент</strong><small>Gemini Live и облачная озвучка. Ключ, поиск, память и длительность разговора.</small></div><button id="settingsAssistant" type="button">Настроить</button></div></section>
 <section id="settingsFilesPane" data-settings-page="files" role="tabpanel" hidden><h3>Файлы и превью</h3><div class="settings-option"><div><strong>Рабочий проект</strong><small id="settingsProjectValue">—</small></div><button id="settingsMemory" type="button">Память</button><button id="settingsProject" type="button">Выбрать папку</button></div><div class="settings-option"><div><strong>Локальный редактор</strong><small>HTML, Markdown, текст и MP4. Превью работает без внешней сети; JavaScript требует подтверждения.</small></div><button id="settingsFiles" type="button">Открыть файл</button></div></section>
-<section id="settingsAccount" data-settings-page="account" role="tabpanel"><div id="workProfilesOption" class="settings-option" hidden><div><strong>Рабочие профили Pro</strong><small id="workProfileLabel"></small></div><button id="manageWorkProfiles" type="button">Профили</button></div><h3>Аккаунт, сеть и безопасность</h3>
+<section id="settingsAccount" data-settings-page="account" role="tabpanel"><h3>Аккаунт и сеть</h3><div id="workProfilesOption" class="settings-option" hidden><div><strong>Рабочие профили Pro</strong><small id="workProfileLabel"></small></div><button id="manageWorkProfiles" type="button">Профили</button></div>
 <p id="details"></p><div id="hwidLabel"></div><p id="authStatus"></p>
-<div class="row"><button id="login" class="primary">Войти в Claude Code</button><button id="authCheck">Проверить вход</button></div>
-<p>Подтвердите вход в выбранном браузере. Если вкладка не появилась, скопируйте ссылку из терминала в этот профиль. Используйте только доверенные папки.</p>
+<details id="otherAccount"><summary>Claude Code</summary><div class="row"><button id="login" class="primary">Войти в Claude Code</button><button id="authCheck">Проверить вход</button></div>
+<p>Подтвердите вход в выбранном браузере. Если вкладка не появилась, скопируйте ссылку из терминала в этот профиль. Используйте только доверенные папки.</p></details>
 <section id="codexCard">
 <div class="line"><strong>Codex CLI</strong><span class="grow"></span><button id="codexCheck" title="Проверить установку и вход" data-i="RefreshCw"></button></div>
 <div id="codexStatus" role="status">Проверить установку и вход</div>
@@ -267,7 +272,7 @@
 <button id="codexCopy" hidden>Скопировать ссылку</button>
 <button id="codexCancel" hidden>Отменить</button>
 </div>
-<small>У Чатика отдельный сеанс Codex на этом ПК. локальный режим использует штатный прокси, но не гарантирует WSL-изоляцию.</small>
+<small>У Чатика отдельный сеанс Codex на этом ПК.</small>
 </section>
 <div class="row"><button id="proxySettings">Браузер и прокси</button><button id="reset">Сменить подписку</button></div>
 <details class="settings-advanced"><summary>Дополнительно</summary><button id="ssh">Создать SSH-ключ</button><p id="sshText"></p></details>
@@ -275,9 +280,16 @@
 <section id="settingsAbout" data-settings-page="about" role="tabpanel" hidden><h3>О Чатике</h3><div class="settings-option"><div><strong>Чатик <span id="appVersion">—</span></strong><small>Локальная история и отдельный профиль Codex хранятся на этом ПК.</small></div></div><div class="settings-note"><strong>Возможности Чатика</strong><ul><li>Локальный потоковый просмотр MP4.</li><li>Голосовой ввод через локальный компонент.</li><li>Настройки разделены по категориям.</li></ul></div><div class="row"><button id="localGuide">Как работать</button><button id="guide">Сайт ↗</button></div></section>
 </div></div></dialog>
 <dialog id="localHelp" aria-labelledby="localHelpTitle"><div class="line"><h2 id="localHelpTitle">Как работать в Чатик</h2><span class="grow"></span><button id="closeLocalHelp" data-i="X" aria-label="Закрыть справку"></button></div><ol><li><strong>Центр проекта.</strong> Здесь находятся журнал, память, агенты, команды, расписание и личный бот. Для ревью выберите Codex в режиме чтения. Режим правок разрешает агенту менять файлы проекта и выполнять команды.</li><li><strong>Во время работы.</strong> Enter добавляет сообщение в очередь. «Уточнить» передаёт текст в текущий ход Codex. Для Claude эта кнопка прерывает шаг и запускает следующий запрос. «Параллельно» создаёт отдельную рабочую копию от HEAD.</li><li><strong>Правки.</strong> После задачи сравните изменения на диске и верните отдельные файлы. Сохраняются последние 12 точек для текстовых файлов с ограничением размера.</li><li><strong>Проект и рабочий режим.</strong> Откройте доверенную папку и выберите режим Code, Game Dev или Presentations. Ctrl P ищет файлы по проекту, «Рядом» показывает чат и редактор. Черновики файлов сохраняются до закрытия окна. Шаблон задачи заполняет поле запроса, но не отправляет его автоматически.</li><li><strong>Скиллы.</strong> Откройте библиотеку (Ctrl+Shift+K), выберите готовую инструкцию или импортируйте SKILL.md или JSON. Сначала прочитайте инструкцию, затем включите её для проекта. Скилл добавляет текстовый контекст к следующему запросу и сам не запускает код. Не помещайте секреты в импортируемые скиллы.</li><li><strong>Файлы и терминал.</strong> Откройте файл в проводнике, сравните изменения или прикрепите путь к чату. Терминал по умолчанию использует командную строку Windows; PowerShell можно выбрать вручную.</li><li><strong>Авторизация и разрешения.</strong> Войдите в собственную учётную запись Claude Code через настройки. Проверяйте запросы разрешений и выдавайте их только для нужного действия. Лимиты показываются отдельно для выбранного агента, если CLI возвращает эти данные. Скрепка прикрепляет пути внутри проекта. Для Codex изображения PNG, JPG и WebP также отправляются как изображения.</li><li><strong>Обновления.</strong> Это неподписанная бета. Используйте установщик с проверенной SHA-256 и сохраняйте предыдущую копию. NestDesk не меняет системные настройки сети.</li></ol><p>Ctrl+N — новый чат; Ctrl+K — поиск; Ctrl+Shift+K — скиллы; Ctrl+` — терминал.</p></dialog>
-<dialog id="permission"><h2>Разрешить действие?</h2><b id="toolName"></b><pre id="toolInput"></pre>
-<div class="row"><button id="deny">Отклонить</button><button class="primary" id="allow">Разрешить один раз</button></div></dialog>
-<dialog id="crewPanel" class="modal90">
+<dialog id="permission" aria-labelledby="permissionTitle" aria-describedby="permissionRisk permissionScope">
+<div class="line"><i data-i="ShieldCheck"></i><h2 id="permissionTitle">Разрешить действие?</h2></div>
+<div class="permission-body">
+<b id="toolName"></b><p id="permissionRisk"></p>
+<dl id="permissionFacts"></dl>
+<details id="permissionDetails"><summary>Все параметры запроса</summary><pre id="toolInput" tabindex="0" aria-label="Параметры запроса"></pre></details>
+<small id="permissionScope">Разрешение действует только для этого запроса.</small>
+</div>
+<div class="row"><button id="deny" autofocus>Отклонить</button><button class="primary" id="allow">Разрешить один раз</button></div></dialog>
+<dialog id="crewPanel" aria-label="Работа с агентами" class="modal90">
 <div class="line"><strong>Работа с агентами</strong><span class="grow"></span><button id="closeCrew" title="Закрыть" data-i="X"></button></div>
 <div class="solo"><i data-i="UserRound"></i><div><b>Один агент по умолчанию</b><p>Обычная отправка запускает только выбранного агента. Дополнительные задачи запускаете вы.</p></div></div>
 <label class="toggleRow"><span><b>Предлагать второе мнение</b><small>После изменения файлов. Подсказка работает локально.</small></span><input type="checkbox" id="suggestReview"></label>
@@ -285,7 +297,7 @@
 <button id="parallel" class="crewOption"><i data-i="GitBranch"></i><span><b>Запустить параллельно</b><small>Отправить черновик в отдельную рабочую копию Git</small></span><i data-i="ChevronRight"></i></button>
 <p class="crewHelp">Оба действия расходуют дополнительные токены после подтверждения. Список задач доступен в центре проекта.</p>
 </dialog>
-<dialog id="opinion" class="modal90">
+<dialog id="opinion" aria-label="Второе мнение" class="modal90">
 <div class="line"><strong>Второе мнение</strong><span class="grow"></span><button id="opClose" title="Закрыть" data-i="X"></button></div>
 <div id="opDraft">
 <p>Выберите правки для проверки. История чата и память проекта в запрос не попадут.</p>
@@ -297,10 +309,12 @@
 </div>
 <div id="opResult" hidden><div id="opState" role="status"></div><article class="prose" id="opAnswer"></article><small>Чтобы сохранить ответ, скопируйте его до закрытия окна.</small><div class="line"><button id="opStop">Остановить</button><button id="opCopy" hidden>Скопировать ответ</button><span class="grow"></span><button id="opAgain" hidden>К выбору файлов</button></div></div>
 </dialog>
-<dialog id="renameTask"><form><label for="taskName">Название задачи</label><input id="taskName" required maxlength="80" autocomplete="off"><div class="line"><span class="grow"></span><button type="button" id="cancelName">Отмена</button><button class="primary">Сохранить</button></div></form></dialog>
-<dialog id="pickFile"><div class="line"><i data-i="Search"></i><input id="pickQuery" placeholder="Имя файла или путь…" autocomplete="off"><button data-i="X" id="pickClose" title="Закрыть"></button></div><section id="pickList"></section><small id="pickInfo"></small></dialog>
-<dialog id="finder"><input type="search" id="query" placeholder="Поиск по чатам проекта…"><div id="results"></div></dialog>
-<dialog id="studio"><div class="line"><strong id="hubTitle">Центр проекта</strong><span class="grow"></span><button data-i="X" id="hubClose" title="Закрыть"></button></div><nav id="hubTabs"></nav><section id="hubBody"></section></dialog>
+<dialog id="renameTask" aria-label="Переименовать задачу"><form><label for="taskName">Название задачи</label><input id="taskName" required maxlength="80" autocomplete="off"><div class="line"><span class="grow"></span><button type="button" id="cancelName">Отмена</button><button class="primary">Сохранить</button></div></form></dialog>
+<dialog id="pickFile" aria-label="Открыть файл"><div class="line"><i data-i="Search"></i><input id="pickQuery" aria-label="Имя файла или путь" placeholder="Имя файла или путь…" autocomplete="off"><button data-i="X" id="pickClose" title="Закрыть"></button></div><section id="pickList"></section><small id="pickInfo"></small></dialog>
+<dialog id="finder" aria-label="Поиск по чатам проекта">
+<div class="line"><i data-i="Search"></i><input autofocus type="search" id="query" aria-label="Поиск по чатам проекта" placeholder="Поиск по чатам проекта…"><button id="closeFinder" data-i="X" aria-label="Закрыть поиск"></button></div>
+<div id="results"></div><footer><small id="foundCount" role="status"></small><small>↑ ↓ выбор　Enter открыть</small></footer></dialog>
+<dialog id="studio" aria-labelledby="hubTitle"><div class="line"><strong id="hubTitle">Центр проекта</strong><span class="grow"></span><button data-i="X" id="hubClose" title="Закрыть"></button></div><nav id="hubTabs"></nav><section id="hubBody"></section></dialog>
 <dialog id="room" aria-label="Среда проекта">
  <div class="rTop">
   <b><i data-i="ShieldCheck"></i> NestDesk Core</b>
@@ -398,7 +412,7 @@
  <form id="githubForm">
   <header><span><i data-i="GitBranch"></i></span><div><h2 id="githubTitle">Открыть с GitHub</h2><small>Локальный проект · Codex MCP</small></div></header>
   <label for="githubUrl">Ссылка или владелец/проект</label>
-  <input id="githubUrl" placeholder="https://github.com/owner/project" autocomplete="off" spellcheck="false" maxlength="180" required>
+  <input id="githubUrl" aria-describedby="githubHelp" placeholder="https://github.com/owner/project" autocomplete="off" spellcheck="false" maxlength="180" required>
   <button id="githubOffice" type="button"><i data-i="Gamepad2"></i><span>Нейроофис<small>Мультфильмы · Motion Studio</small></span><i data-i="ChevronRight"></i></button>
   <label id="githubPrep" hidden><input type="checkbox" id="githubSetup">Подготовить окружение Python и Node.js</label>
   <p id="githubHelp">Копия сохранится в «Документы / Chatik GitHub». Для закрытых репозиториев нужен вход в Git Credential Manager. Существующие файлы останутся на месте.</p>

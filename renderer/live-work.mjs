@@ -111,7 +111,7 @@ export function mountLiveWork({host,call,context,ready=()=>true,allowed=()=>true
  if(!host)return null
  const panel=make('details','lw-panel'),summary=make('summary','lw-summary'),title=make('strong','','Живая работа агента'),badge=make('span','lw-badge'),body=make('div','lw-body'),desc=make('p','lw-note','Подтверждённые события · команды, файлы и инструменты. Не раскрывает внутренние рассуждения, команды целиком и содержимое журналов.')
  summary.append(make('i','lw-indicator'),title,badge);body.append(desc);panel.append(summary,body);host.replaceChildren(panel);host.hidden=true
- const modal=make('dialog','lw-image-dialog'),head=make('header','lw-image-head'),modalTitle=make('strong','','Просмотр изображения'),close=btn('Закрыть',()=>modal.close()),large=make('img','lw-image');large.alt='Подтверждённое изображение из текущей задачи';head.append(modalTitle,close);modal.append(head,large);document.body.append(modal);imageInspector(modal,large)
+ const modal=make('dialog','lw-image-dialog'),head=make('header','lw-image-head'),modalTitle=make('strong','','Просмотр изображения'),close=btn('Закрыть',()=>modal.close()),large=make('img','lw-image');large.alt='Подтверждённое изображение из текущей задачи';modal.setAttribute('aria-label','Просмотр изображения');head.append(modalTitle,close);modal.append(head,large);document.body.append(modal);imageInspector(modal,large)
  modal.addEventListener('close',()=>large.removeAttribute('src'))
  let current=null,currentKey='',profileKey='',epoch=0,items=[],stores=new Map(),imageCache=new Map(),inflight=new Map(),expandedCommands=new Set(),detailTurn=null,renderedOpen=false
  const liveScope=()=>allowed()&&current&&scopeKey(context())===currentKey

@@ -5,7 +5,7 @@ export function projectMemoryUI({call,element,notify,error,confirm,getDB,getChat
  const input=(value='',multiline=false)=>{let e=el(multiline?'textarea':'input');e.value=value;e.maxLength=multiline?2000:80;return e}
  const label=(title,field)=>{let l=el('label','pm-field',title);l.append(field);return l}
  let dialog
- function open(title){dialog?.remove();const d=dialog=el('dialog','pm-dialog');const head=el('div','pm-head');head.append(el('h2','',title),button('×',()=>d.close()));d.append(head);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null},{once:true});d.showModal();return d}
+ function open(title){dialog?.remove();const d=dialog=el('dialog','pm-dialog');const head=el('div','pm-head');head.append(el('h2','',title),button('×',()=>d.close()));d.setAttribute('aria-label',title);head.lastChild.setAttribute('aria-label','Закрыть');d.append(head);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null},{once:true});d.showModal();return d}
  const section=(d,title)=>{let s=el('section','pm-section');if(title)s.append(el('h3','',title));d.append(s);return s}
  const refresh=async()=>{const state=await call('state'),current=getDB();if(state?.root===current?.root&&state?.workProfile?.id===current?.workProfile?.id)onState(state);return state}
  async function projectMenu(root){

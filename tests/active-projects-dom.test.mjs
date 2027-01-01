@@ -37,7 +37,7 @@ test('unknown, empty and conflicting snapshot never invent count',()=>{
  assert.equal(normalizeActiveProjects({known:true,rows:[row(''),row('p2','c2','t2')]}).known,false);
  assert.equal(groupActiveProjects(normalizeActiveProjects({known:true,rows:[row('p1','c1','t1'),row('p1','c1','t1')]})).length,1);
  const f=fixture();f.mod.update({known:false,rows:state.rows});assert.equal(f.trigger.textContent,'· Статус неизвестен');f.trigger.onclick();assert(f.host.textContent.includes('не подтверждён'));
- f.mod.update({known:true,rows:[]});assert.equal(f.trigger.textContent,'· Нет активных проектов');assert(f.host.textContent.includes('Нет подтверждённых'));
+ f.mod.update({known:true,rows:[]});assert.equal(f.trigger.textContent,'· Нет задач');assert(f.host.textContent.includes('Нет подтверждённых'));
 });
 test('scope clear invalidates pending result, hides old metadata, preserves other control',async()=>{
  let resolve;const f=fixture(()=>new Promise(r=>resolve=r));f.mod.update(state);f.trigger.onclick();const pending=f.find('project-active-chat')[0].onclick();

@@ -7,10 +7,10 @@ const archive=process.env.QA26_ASAR
 // Electron's patched fs treats ASAR paths as virtual directories; use physical fs.
 assert(typeof archive==='string'&&path.isAbsolute(archive)&&path.basename(archive)==='app.asar'&&require('original-fs').statSync(archive).isFile(),'Specify exact build ASAR')
 const packed=JSON.parse(fs.readFileSync(path.join(archive,'package.json'),'utf8'))
-assert.equal(packed.version,'2.7.0-preview.3');assert.equal(packed.productName,'Чатик Preview 2.5')
+assert.equal(packed.version,'2.8.0-preview.1');assert.equal(packed.productName,'Чатик Preview 2.5')
 const moduleAt=name=>require(path.join(archive,'main',name))
 const wp=moduleAt('working-profiles.js'),release=moduleAt('release-contract.js'),runtime=moduleAt('codex-runtime.js'),dl=moduleAt('download-center.js')
-const version=packed.version,old='2.7.0-preview.2',delay=ms=>new Promise(r=>setTimeout(r,ms))
+const version=packed.version,old='2.7.0-preview.3',delay=ms=>new Promise(r=>setTimeout(r,ms))
 const put=(p,value)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,value);return p}
 const digest=p=>createHash('sha256').update(fs.readFileSync(p)).digest('hex')
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE localhost')
@@ -27,14 +27,28 @@ if(process.argv.includes('--qa26-worker')){
  }).catch(e=>{console.error(e.message);app.exit(1)})
 }else{
  const fixture=safeFixtureRoot(fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik26-packed-profiles-'))),root=path.join(fixture,'Чатик Preview 2.5'),controller=path.join(fixture,'controller')
- fs.mkdirSync(root);fs.mkdirSync(controller);fs.mkdirSync(path.join(controller,'session'));app.setPath('userData',controller);app.setPath('sessionData',path.join(controller,'session'))
- const r=wp.registry(root),id=randomUUID(),primaryPin={id:randomUUID(),country:'DE'},secondPin={id:randomUUID(),country:'NL',candidateId:randomUUID(),region_policy:'flexible'}
- const second=r.handle('create',{id,name:'Fixture bound secondary',desiredProvider:'codex',routeBinding:secondPin},'primary',()=>true),secondary=r.profileDir(second.id)
- const saved=[path.join(root,'working-profiles-v1.json')]
- for(const [p,pin,tag] of [[root,primaryPin,'primary'],[secondary,secondPin,'secondary']]){
-  saved.push(put(path.join(p,'settings.json'),JSON.stringify({routeRequired:true,assignedRoute:pin,routeEnc:'synthetic-'+tag})),put(path.join(p,'workspace-v1.bin'),'synthetic history '+tag),put(path.join(p,'codex-home','auth.json'),'synthetic auth '+tag))
+ // QA_PREVIOUS_ASAR optionally builds the synthetic seed with the verified Windows Preview 3 archive.
+ const previous=process.env.QA_PREVIOUS_ASAR,seed=path.join(fixture,'seed',packed.productName)
+ fs.mkdirSync(seed,{recursive:true});fs.mkdirSync(controller);fs.mkdirSync(path.join(controller,'session'));app.setPath('userData',controller);app.setPath('sessionData',path.join(controller,'session'))
+ let seedProfiles=wp,seedRelease=release
+ if(previous){
+  assert(path.isAbsolute(previous)&&path.basename(previous)==='app.asar')
+  assert.equal(createHash('sha256').update(require('original-fs').readFileSync(previous)).digest('hex'),'d8acc5bc108407a9ef01bc14ce0db152db39137ddc96f461a281b82793c1990a')
+  assert.equal(require(path.join(previous,'package.json')).version,old)
+  seedProfiles=require(path.join(previous,'main','working-profiles.js'))
+  seedRelease=require(path.join(previous,'main','release-contract.js'))
  }
- assert.equal(release.recordUpgrade(root,old).status,'recorded');const before=saved.map(digest),children=[]
+ const initial=seedProfiles.registry(seed),id=randomUUID(),primaryPin={id:randomUUID(),country:'DE'},secondPin={id:randomUUID(),country:'NL',candidateId:randomUUID(),region_policy:'flexible'}
+ const second=initial.handle('create',{id,name:'Fixture bound secondary',desiredProvider:'codex',routeBinding:secondPin},'primary',()=>true)
+ const original=[path.join(seed,'working-profiles-v1.json')]
+ for(const [p,pin,tag] of [[seed,primaryPin,'primary'],[initial.profileDir(second.id),secondPin,'secondary']]){
+  original.push(put(path.join(p,'settings.json'),JSON.stringify({routeRequired:true,assignedRoute:pin,routeEnc:'synthetic-'+tag})),put(path.join(p,'workspace-v1.bin'),'synthetic history '+tag),put(path.join(p,'codex-home','auth.json'),'synthetic auth '+tag))
+ }
+ assert.equal(seedRelease.recordUpgrade(seed,old).status,'recorded')
+ const before=original.map(digest),saved=original.map(file=>path.join(root,path.relative(seed,file))),children=[]
+ fs.cpSync(seed,root,{recursive:true,force:false,errorOnExist:true})
+ const r=wp.registry(root),secondary=r.profileDir(second.id)
+ assert.deepEqual(saved.map(digest),before)
  const count=p=>{try{return fs.readFileSync(path.join(p,'fixture-task.log'),'utf8').trim().split('\n').filter(Boolean).length}catch{return 0}}
  const until=async(fn,label,max=18000)=>{const end=Date.now()+max;while(Date.now()<end){if(fn())return;await delay(100)}throw Error(label)}
  const start=id=>{const c=spawn(process.execPath,[__filename,'--qa26-worker','--chatik-profile='+id],{env:{...wp.launchEnv(process.env),QA26_ASAR:archive,QA26_PROFILE_FIXTURE:fixture},stdio:'ignore',windowsHide:true});children.push(c);c.on('error',()=>{});return c}
@@ -56,7 +70,9 @@ if(process.argv.includes('--qa26-worker')){
   try{for(const base of [root,secondary]){const catalog=dl.inventory({base,root,platform:'win32',arch:'x64',env:{Path:''},home:fixture,dirs:()=>[]});assert.equal(catalog.find(x=>x.id==='codex').status,'detected')}}finally{if(oldAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=oldAppData}
   const n=count(root);await stop(s,secondary);await until(()=>count(root)>n+1,'primary continued after second exit');await stop(p,root)
   assert.deepEqual(saved.map(digest),before);assert.equal(r.list('primary').length,2);assert.equal(r.list('primary').filter(x=>x.running).length,0)
-  console.log('PASS exact packed modules: two bound 2.6 profiles -> 2.7 native Electron process locks and receipt, no pin/history/auth mutation or duplicate, trusted-name CLI discovery, damaged reject, independent stop')
+  assert.deepEqual(original.map(digest),before)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(seed,seedRelease.RECEIPT),'utf8')).currentVersion,old)
+  console.log('PASS',old,'->',version,previous?'(verified previous ASAR)':'(synthetic receipt)','two copied profiles, native process locks and receipt, no pin/history/auth mutation or duplicate, trusted-name CLI discovery, damaged reject, independent stop')
   app.exit(0)
  }).catch(e=>{console.error(e.stack);for(const c of children)if(c.exitCode===null)c.kill();app.exit(1)})
 }

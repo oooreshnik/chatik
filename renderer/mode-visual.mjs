@@ -87,6 +87,8 @@ export function renderProxyFlag(button,country,status){
  const labels={unknown:'Не проверено',checking:'Проверяем',verified:'Прокси проверен',failed:'Не удалось проверить прокси',unavailable:'Проверка недоступна',online:'Прокси проверен',offline:'Не удалось проверить прокси',
   'region-mismatch':'Регион не совпадает','region-unconfirmed':'Регион не подтверждён'}
  const label=labels[status]||labels.unknown
+ const short=button.querySelector('#routeLabel')
+ if(short)short.textContent=({checking:'Проверяем…',online:'Проверен',verified:'Проверен',failed:'Сбой проверки',offline:'Сбой проверки',unavailable:'Нет проверки','region-mismatch':'Другой регион','region-unconfirmed':'Регион неясен'})[status]||'Не проверено'
  host.replaceChildren()
  if(code){const flag=document.createElement('span');flag.className='mode-proxy-flag';flag.setAttribute('aria-hidden','true');flag.innerHTML='<svg viewBox="0 0 30 21" xmlns="http://www.w3.org/2000/svg">'+flags[code]+'</svg>';host.append(flag)}
  else if(country){const text=document.createElement('span');text.className='mode-proxy-fallback';text.textContent=name;host.append(text)}

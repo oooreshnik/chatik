@@ -1,0 +1,199 @@
+/* Shared 2.8 surfaces. Leave the app's font, palette and contrast controls intact. */
+:is(dialog.wind,dialog.mc-page,dialog.command-center-dialog,.recovery-cards){
+ --panel-hover:color-mix(in srgb,var(--ink) 6%,transparent);
+ --panel-danger:color-mix(in srgb,#ed5057 76%,var(--ink));
+ --panel-shadow:0 12px 40px #0001,0 2px 6px #0001;
+ font-family:'Inter Variable',Inter,'Segoe UI',sans-serif;
+}
+:is(.wind,.mc-page,.command-center-dialog,.recovery-cards) [hidden]{display:none!important}
+:is(.wind,.mc-page,.command-center-dialog,.recovery-cards) :is(button,input,select,textarea,summary):focus-visible{
+ outline:2px solid var(--accent);outline-offset:2px
+}
+/* Catalog. Each row keeps the mode, purpose and availability together. */
+#modeCatalogPage[open]{background:var(--base);--mc-width:1340px}
+#modeCatalogPage .mc-head{padding-block:16px}
+#modeCatalogPage .mc-heading h2,.command-center-dialog h2,.wind .wind-top strong{
+ font-size:19px;font-weight:630;letter-spacing:-.45px
+}
+#modeCatalogPage :is(.mc-kicker,.mc-smart){display:none}
+#modeCatalogPage .mc-back{background:transparent;border-color:transparent;padding-inline:5px;border-radius:8px}
+#modeCatalogPage .mc-toolbar{padding-bottom:12px}
+#modeCatalogPage .mc-search{border-radius:10px;min-height:38px}
+#modeCatalogPage .mc-search:focus-within{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+#modeCatalogPage .mc-filters{background:var(--panel-hover);gap:2px;padding:3px;border-radius:10px}
+#modeCatalogPage :is(.mc-filter,.mc-category),.command-center-dialog .ccd .ccd-filter{
+ min-height:32px;padding:6px 10px;border:none;border-radius:7px;background:transparent;color:var(--muted);font-weight:550
+}
+#modeCatalogPage .mc-filter[aria-pressed=true]{color:var(--ink);background:var(--card);box-shadow:0 1px 3px #0002}
+#modeCatalogPage .mc-categories{gap:4px;padding-bottom:12px}
+#modeCatalogPage .mc-category[aria-pressed=true],.command-center-dialog .ccd .ccd-filter[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+#modeCatalogPage :is(.mc-back,.mc-filter,.mc-category):hover{background:var(--panel-hover);color:var(--ink)}
+#modeCatalogPage .mc-group{gap:9px}
+#modeCatalogPage .mc-group-head .mc-symbol{width:32px;height:32px;background:transparent;border-radius:8px}
+#modeCatalogPage .mc-group-head h3{font-weight:620;font-size:15px}
+#modeCatalogPage .mc-group-count{padding:0;border:0;font-size:12px}
+#modeCatalogPage .mc-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,328px),1fr));gap:10px}
+#modeCatalogPage .mc-card{background:var(--card);border-radius:13px;border:1px solid transparent;box-shadow:none}
+#modeCatalogPage .mc-card:before{display:none}
+#modeCatalogPage .mc-card:is(:hover,:focus-within){border-color:var(--line);background:color-mix(in srgb,var(--card) 95%,var(--ink));transform:none}
+#modeCatalogPage .mc-card[data-selected=true]{border-color:color-mix(in srgb,var(--accent) 50%,transparent);background:var(--tint)}
+#modeCatalogPage .mc-card-select{
+ grid-template-columns:76px minmax(0,1fr);grid-template-rows:auto 1fr auto;justify-items:start;
+ text-align:left;padding:16px 13px!important;gap:6px 12px;min-height:142px;scroll-margin-block:12px
+}
+#modeCatalogPage .mc-card-top{grid-row:1/4;align-self:center}
+#modeCatalogPage .mc-card-icon.mc-hero-art{width:100%;border-radius:10px}
+#modeCatalogPage :is(.mc-card-name,.mc-card-purpose){max-width:none;text-align:left;font-weight:450}
+#modeCatalogPage .mc-card-name{font-size:15px;font-weight:620;padding-right:30px}
+#modeCatalogPage .mc-card-select>.mc-status{justify-self:start;text-align:left;font-size:11.5px;border:none;background:none;padding:0}
+#modeCatalogPage .mc-favorite{top:7px;right:6px;border-radius:8px}
+/* Team and slots */
+dialog.wind[open]{
+ --w-fg:var(--ink);--w-sub:var(--muted);--w-edge:var(--line);--w-a:var(--accent);
+ background:var(--base);color-scheme:inherit;font-weight:450
+}
+.wind .wind-sky::before,.wind .wind-sky::after{display:none}
+.wind .wind-top{background:var(--base);border-color:var(--line);padding-block:12px}
+.wind button,.wind :is(input,textarea,select),.wind .wind-drawer select{
+ border-radius:8px;background:var(--card);font-weight:510;padding:8px 12px;min-height:36px
+}
+.wind button:hover:enabled{background:var(--panel-hover);border-color:var(--line)}
+.wind button:is(.wind-send,.wind-primary),.recovery-cards button.goal-save{
+ background:var(--accent);color:var(--base);font-weight:600;border:0
+}
+.wind button:is(.wind-send,.wind-primary):hover:enabled,.recovery-cards button.goal-save:hover{
+ background:color-mix(in srgb,var(--accent) 90%,var(--ink))
+}
+.wind .wind-stop,.wind .wind-error,.wind .wind-actor:is([data-state=failed],[data-state=blocked],[data-state=unknown],[data-state=cancelled]) b{color:var(--panel-danger)}
+.wind .wind-exit,.wind .wind-mic,.wind .wind-drawer>div button{background:transparent;border-color:transparent;padding:6px}
+.wind .wind-sky{overflow:auto}
+.wind .wind-captain small{letter-spacing:0;font-size:12px;font-weight:550}
+.wind .wind-captain h2{font-weight:620;font-size:clamp(19px,2vw,26px)}
+.wind .wind-sky:has(.wind-grid:empty) .wind-main-art .mc-card-icon{width:clamp(110px,21vh,185px)}
+.wind .wind-sky:has(.wind-grid:empty) .wind-captain{margin:auto 0 0;gap:12px}
+.wind .wind-sky:has(.wind-grid:empty) .wind-captain:has(+.wind-summary[hidden]){margin-bottom:auto}
+.wind-summary{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;padding:0 12px 12px;flex:none}
+.wind-sky:has(.wind-grid:empty) .wind-summary{margin:12px auto auto;flex-direction:column;gap:4px;overflow-wrap:anywhere;max-width:95%}
+.wind-summary progress,.goal-progress{accent-color:var(--accent);height:7px}
+.wind .wind-grid{gap:10px;align-content:start;min-height:140px;padding-top:5px}
+.wind button.wind-actor,.wind button.wind-actor:hover:enabled{
+ position:relative;max-width:none;background:var(--card);border-radius:12px;border:1px solid transparent;align-self:stretch;
+ padding:14px;align-items:start;gap:6px;flex-direction:row-reverse
+}
+.wind button.wind-actor:hover:enabled{border-color:var(--line);background:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.wind button.wind-actor .wind-info{background:none;border:0;box-shadow:none;padding:0;flex:1}
+.wind .wind-actor .mc-card-icon{width:46px;height:46px;background:none;border:0}
+.wind .wind-actor:is([data-state=queued],[data-state=succeeded]) .mc-card-icon{display:none}
+.wind-order{margin-right:8px;color:var(--muted);font-weight:450;font-variant-numeric:tabular-nums}
+.wind .wind-info b{font-weight:580}
+.wind .wind-compose{background:var(--card);border-radius:16px;border-color:var(--line);box-shadow:var(--panel-shadow)}
+.wind .wind-compose:focus-within{border-color:color-mix(in srgb,var(--accent) 52%,var(--line))}
+.wind .wind-compose textarea{background:none;outline:none!important;font-weight:430}
+.wind .wind-compose textarea::placeholder,.wind .wind-tip:not(:empty){color:var(--muted)}
+.wind .wind-drawer{width:min(100%,500px);background:var(--card);box-shadow:-12px 0 40px #0002}
+.wind-drawer h3{font-size:17px;font-weight:620}
+.wind .wind-drawer fieldset,.wind-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wind .wind-drawer fieldset{padding:12px 0 0;border:none;border-top:1px solid var(--line);border-radius:0}
+.wind-drawer legend{padding-right:10px;font-weight:630}
+.wind .wind-drawer :is(input:not([type=checkbox]),textarea,select){background:var(--base);width:100%;font-size:13px}
+.wind .wind-drawer fieldset small{grid-column:1/-1}
+.wind .wind-drawer[data-mode=settings] .wind-row button{flex:1;font-size:13px}
+.wind .wind-drawer[data-mode=settings] section>.wind-primary{position:sticky;bottom:0;box-shadow:0 0 0 9px var(--card);z-index:1}
+.wind .wind-drawer section{scroll-padding-bottom:62px}
+/* Keep handoff and goal review reachable in a tall chat. */
+.recovery-cards{
+ width:min(calc(100% - 24px),840px);max-height:38vh;overflow:auto;overscroll-behavior:contain;
+ margin:4px auto 10px;display:block;flex:none;min-width:0;font-size:13px;line-height:1.5
+}
+.recovery-cards .recovery-card{border:0;border-radius:12px;padding:13px 15px;overflow-wrap:anywhere;gap:8px}
+.recovery-cards .recovery-card+.recovery-card{margin-top:8px}
+.recovery-cards .goal-card:not([open]){background:none;padding:0 4px;color:var(--muted)}
+.recovery-cards summary{padding:5px 4px;font-weight:550;min-height:32px}
+.recovery-cards summary:hover{color:var(--accent)}
+.recovery-cards :is(button,input,textarea,select){border-radius:8px;white-space:normal;min-height:34px}
+.recovery-cards button{font-size:12px;padding:7px 10px;line-height:1.4;height:auto;justify-self:start}
+.recovery-cards .goal-input{background:var(--base);font-size:13px;line-height:1.4}
+.recovery-cards :is(.handoff-preview,textarea){white-space:pre-wrap}
+.recovery-cards .handoff-preview{font:12px/1.5 Consolas,monospace}
+.recovery-cards small{font-size:12px}
+.goal-card .goal-body{gap:10px}
+.goal-progress{width:100%}
+.goal-fields{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.goal-fields label{display:flex;flex-direction:column;gap:5px;font-weight:530;min-width:0}
+.recovery-cards .goal-criterion{cursor:pointer;align-items:center}
+.recovery-cards .goal-criterion input{min-height:0;accent-color:var(--accent);width:16px;height:16px;margin:0}
+.goal-criterion:has(:checked) span{color:var(--muted)}
+.recovery-cards .goal-decision{padding:0;border:0}
+.goal-card[data-pending=true] .goal-decision{padding:10px;background:var(--panel-hover);border-left:2px solid var(--accent)}
+.recovery-cards article[data-status]>strong{color:var(--accent)}
+/* Dispatcher and statistics */
+.command-center-dialog[open]{
+ --cc-padding:clamp(12px,2vw,24px);padding:0 var(--cc-padding) var(--cc-padding);border-radius:18px;
+ scroll-padding-top:82px;overscroll-behavior:contain
+}
+.command-center-dialog[open]>header{
+ top:0;display:grid;grid-template-columns:auto 1fr auto;gap:12px;height:auto;min-height:62px;
+ padding:10px 0;background:var(--base);align-items:center;z-index:5
+}
+.cc-jump{display:flex;gap:3px;justify-content:center;flex-wrap:wrap}
+.command-center-dialog .cc-jump button{font-size:12px;min-height:32px;padding:6px 9px;color:var(--muted);background:none;border:none}
+.command-center-dialog .cc-jump button:hover{color:var(--ink);background:var(--panel-hover)}
+.command-center-dialog :is(button,select,textarea,input){border-radius:8px}
+.command-center-dialog .ccd-intro{background:none;border:0;padding:4px 0;gap:12px}
+.command-center-dialog .ccd h3{font-size:17px;font-weight:615;letter-spacing:-.3px}
+.command-center-dialog .ccd h4{font-size:16px;font-weight:605}
+.command-center-dialog .ccd .ccd-intro button{background:var(--card);border-color:var(--line);font-size:12px;color:var(--ink);font-weight:550;white-space:normal}
+.command-center-dialog .ccd .ccd-intro button:hover{background:var(--panel-hover)}
+.command-center-dialog .ccd .ccd-filters{gap:2px}
+.command-center-dialog .ccd :is(.ccd-profile-card,.ccd-detail,.ccd-queue){
+ border-color:transparent;box-shadow:none;background:var(--card);border-radius:12px
+}
+.command-center-dialog .ccd .ccd-profile-card[data-selected=true]{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.command-center-dialog .ccd .ccd-state{padding:2px 0;border:none;background:none;box-shadow:none}
+.command-center-dialog .ccd :is(.ccd-pair,.ccd-help,.ccd-field,.ccd-fresh,.ccd-meter small){font-size:12px}
+.command-center-dialog .ccd .ccd-empty{border:none;padding:8px 0}
+.command-center-dialog .cc-filters,.command-center-dialog .cc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+.command-center-dialog .cc-filters select{width:100%;max-width:none;min-width:0;min-height:36px}
+.command-center-dialog .cc-filters label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.command-center-dialog .cc-cards{background:var(--card);border-radius:12px;gap:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.command-center-dialog .cc-cards section{border:0;background:none;min-width:0;overflow-wrap:anywhere}
+.command-center-dialog .cc-cards strong{font-weight:580;font-size:18px;font-variant-numeric:tabular-nums}
+.command-center-dialog .cc-share{height:auto;white-space:normal;line-height:1.4}
+.command-center-dialog :is(.cc-task,.cc-profile){background:none;border:none;border-bottom:1px solid var(--line);border-radius:0}
+.command-center-dialog .cc-chart{background:none;border:0}
+@media(max-width:850px){
+ .command-center-dialog[open]>header{grid-template-columns:1fr auto;gap:6px}
+ .command-center-dialog[open]{scroll-padding-top:130px}
+ .cc-jump{grid-row:2;grid-column:1/-1;justify-content:start}
+ .command-center-dialog .cc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ #modeCatalogPage .mc-head{padding-block:12px}
+ #modeCatalogPage .mc-heading h2{font-size:17px}
+ #modeCatalogPage .mc-card-select{grid-template-columns:60px minmax(0,1fr);padding:13px 10px!important;gap:5px 10px}
+ .wind .wind-top button,.wind .wind-tools button,.wind .wind-row button,.wind .wind-compose button{font-size:12px;padding:7px 8px}
+ .wind .wind-top strong{font-size:16px}
+ .wind .wind-tools{gap:5px}
+ .wind .wind-limits{font-size:11.5px}
+ .wind .wind-info{font-size:13px}
+ .wind .wind-actor .mc-card-icon{width:36px;height:36px}
+ .wind .wind-drawer fieldset,.wind .wind-fields{align-items:end;gap:8px}
+ .wind .wind-drawer :is(input:not([type=checkbox]),textarea,select){padding-inline:7px}
+ .wind .wind-drawer legend{font-size:14px}
+ .wind .wind-drawer label{font-size:12px}
+ .goal-fields{grid-template-columns:1fr}
+ .recovery-cards{width:calc(100% - 14px);max-height:32vh}
+ .command-center-dialog[open]{--cc-padding:10px}
+ .command-center-dialog .cc-jump{gap:0;justify-content:space-between}
+ .command-center-dialog .cc-jump button{font-size:11.5px;padding:5px 4px}
+ .command-center-dialog .ccd-intro{gap:8px}
+ .command-center-dialog .ccd .ccd-intro .ccd-inline{justify-content:start;gap:6px}
+ .command-center-dialog .ccd .ccd-intro button{padding:6px 8px}
+ .command-center-dialog .ccd .ccd-intro .ccd-fresh{flex-basis:100%}
+ .command-center-dialog .ccd .ccd-voice-status{text-align:left}
+ .command-center-dialog .ccd :is(.ccd-profile-card,.ccd-detail,.ccd-queue){padding:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .wind .wind-drawer:not([hidden]){animation:wind-drawer-in .18s ease-out}
+ @keyframes wind-drawer-in{from{transform:translateX(18px);opacity:.5}}
+}

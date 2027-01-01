@@ -8,7 +8,7 @@ const validVersion=value=>typeof value==='string'&&releasePattern.test(value)
 function regionAdvisory(version){
  // Only expressly approved development versions; real server policy and
  // dual-source public-IP proof still gate every advisory onboarding.
- return version==='2.5.0-preview.2'||version==='2.6.0-preview.1'||version==='2.7.0-preview.1'||version==='2.7.0-preview.2'||version==='2.7.0-preview.3'
+ return version==='2.5.0-preview.2'||version==='2.6.0-preview.1'||version==='2.7.0-preview.1'||version==='2.7.0-preview.2'||version==='2.7.0-preview.3'||version==='2.8.0-preview.1'
 }
 function versionParts(value){
  if(!validVersion(value))throw Error('Invalid release version')
@@ -54,10 +54,10 @@ function recordUpgrade(base,version,{now=Date.now}={}){
 }
 function verifyBuildIdentity(pkg,config){
  const b=pkg?.build
- if(pkg?.version!=='2.7.0-preview.3'||config?.displayVersion!==pkg.version||b?.appId!==APP_ID||
+ if(pkg?.version!=='2.8.0-preview.1'||config?.displayVersion!==pkg.version||b?.appId!==APP_ID||
     b.productName!==DATA_NAME||b.extraMetadata?.productName!==DATA_NAME||
-    b.buildVersion!=='2.7.0.3'||b.directories?.output!=='release-270-preview3'||
-    b.artifactName!=='Chatik-Preview-2.7.0-3.${ext}'||b.win?.artifactName!==b.artifactName||
+    b.buildVersion!=='2.8.0.1'||b.directories?.output!=='release-280-preview1'||
+    b.artifactName!=='Chatik-Preview-2.8.0-1.${ext}'||b.win?.artifactName!==b.artifactName||
     !b.files?.includes('main/release-contract.js'))throw Error('Release identity contract changed')
  return true
 }

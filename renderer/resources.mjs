@@ -1,7 +1,9 @@
-const number=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1})
-const memory=n=>n>=1073741824?number(n/1073741824)+' ГБ':Math.round(n/1048576)+' МБ'
-const cpu=n=>Number.isFinite(n)?number(n)+'%':'…'
-const time=n=>Math.floor(n/3600)+' ч '+Math.floor(n/60)%60+' мин '+n%60+' с'
+const formatter=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1})
+const number=n=>formatter.format(n)
+const valid=n=>Number.isFinite(n)&&n>=0
+export const memory=n=>!valid(n)?'—':n>=1073741824?number(n/1073741824)+' ГБ':Math.round(n/1048576)+' МБ'
+export const cpu=n=>valid(n)?number(n)+'%':'—'
+export const time=n=>!valid(n)?'—':Math.floor(n/3600)+' ч '+Math.floor(n/60)%60+' мин '+Math.floor(n%60)+' с'
 export function monitor(api){
  const id=n=>document.getElementById(n),box=id('resources'),button=id('resourcesToggle'),list=id('resourceAgents')
  let timer,busy=false,active=false

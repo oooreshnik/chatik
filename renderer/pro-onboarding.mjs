@@ -11,19 +11,21 @@ export function createProOnboarding(api,{requestRecovery}={}){
   if(dialog?.open)throw Error('Настройка профиля уже открыта.')
   dialog=document.createElement('dialog');dialog.className='pro-welcome';dialog.setAttribute('aria-labelledby','pro-welcome-title')
   dialog.innerHTML=`
-  <div class="pw-head"><div class="pw-mark" aria-hidden="true">◈</div><div><span class="pw-kicker">ЧАТИК PRO</span><h2 id="pro-welcome-title">Ваше рабочее пространство</h2><p>Первичная настройка профиля и защищённого соединения</p></div><button type="button" class="pw-close" aria-label="Закрыть настройку">×</button></div>
+  <div class="pw-body">
+  <div class="pw-head"><div class="pw-mark" aria-hidden="true">◈</div><div><span class="pw-kicker">ЧАТИК PRO</span><h2 id="pro-welcome-title">Создайте свой профиль</h2><p>Выберите, как будет выглядеть ваш Чатик.</p></div><button type="button" class="pw-close" aria-label="Закрыть настройку">×</button></div>
   <div class="pw-progress" aria-label="\u042d\u0442\u0430\u043f\u044b"><span data-pw-progress="1"><b>1</b> \u041f\u0440\u043e\u0444\u0438\u043b\u044c</span><span data-pw-progress="2"><b>2</b> \u0421\u0440\u0435\u0434\u0430</span><span data-pw-progress="3"><b>3</b> \u041f\u0440\u043e\u043a\u0441\u0438</span><span data-pw-progress="4"><b>4</b> \u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430</span></div>
-  <section class="pw-step" data-pw-step="1"><span class="pw-eyebrow">01 · Личное пространство</span><h3>Как назвать профиль?</h3><p>Это имя будет отображаться в Чатике и командном центре. Его можно изменить позже.</p><label class="pw-field">Название профиля<input id="pw-name" maxlength="60" autocomplete="off"></label></section>
+  <section class="pw-step" data-pw-step="1"><span class="pw-eyebrow">01 · Личное пространство</span><label class="pw-field">Название профиля<input id="pw-name" placeholder="Например, Студия" required maxlength="60" autocomplete="off"></label></section>
   <section class="pw-step" data-pw-step="2" hidden><span class="pw-eyebrow">02 \u00b7 \u041e\u041a\u0420\u0423\u0416\u0415\u041d\u0418\u0415</span><h3>\u0427\u0442\u043e \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0442\u044b?</h3><p>\u041f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u043c \u043d\u0430\u043b\u0438\u0447\u0438\u0435 \u0444\u0430\u0439\u043b\u043e\u0432. \u0412\u0445\u043e\u0434 \u0432 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 \u0438 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u044e\u0442\u0441\u044f.</p><div id="pw-environment"></div></section>
   <section class="pw-step" data-pw-step="3" hidden><span class="pw-eyebrow">03 · Подключение</span><h3>Прокси</h3><p>Регион назначает сервер подписок. Настроенный прокси ещё не означает, что связь подтверждена. Прямой выход заблокирован.</p><div id="pw-routes" class="pw-routes"></div><p id="pw-route-options" class="pw-route-options" hidden></p><button id="pw-retry" class="pw-secondary" type="button" hidden>Повторить проверку</button></section>
   <section class="pw-step" data-pw-step="4" hidden><span class="pw-eyebrow">04 · Подтверждение</span><h3>Проверим соединение</h3><p id="pw-summary"></p><div id="pw-route-facts" class="pw-route-facts" aria-label="Диагностика подключения"></div><div class="pw-check"><span id="pw-indicator" aria-hidden="true">◷</span><div><strong id="pw-check-title">Подключение ещё не проверено</strong><small id="pw-check-info">Запрос выполняется только через назначенный прокси.</small></div><button id="pw-verify" type="button">Проверить связь</button></div><p id="pw-support" class="pw-support" hidden>Если проверка повторно не пройдёт, обратитесь к администратору. Сообщите код ошибки; не передавайте пароль или ключ подписки.</p><label class="pw-confirm"><input id="pw-confirm" type="checkbox" disabled> <span>Подтверждаю создание профиля с указанным названием и назначенным сервером маршрутом.</span></label></section>
   <button id="pw-recover-existing" class="pw-secondary" type="button" hidden>Открыть существующие профили</button>
+  </div>
   <p class="pw-message" role="status" aria-live="polite"></p>
-  <div class="pw-footer"><button id="pw-cancel" type="button" class="pw-secondary">Отменить настройку</button><button id="pw-back" type="button" class="pw-secondary">Назад</button><button id="pw-next" type="button" class="pw-primary">Продолжить</button></div>`
+  <div class="pw-footer"><button id="pw-cancel" type="button" class="pw-secondary">Отмена</button><button id="pw-back" type="button" class="pw-secondary">Назад</button><button id="pw-next" type="button" class="pw-primary">Продолжить</button></div>`
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s),name=q('#pw-name'),routes=q('#pw-routes'),confirm=q('#pw-confirm'),next=q('#pw-next'),back=q('#pw-back'),verify=q('#pw-verify'),msg=q('.pw-message'),info=q('#pw-check-info'),title=q('#pw-check-title'),indicator=q('#pw-indicator')
   name.value=status.creation?'':status.name||'Основной'
-  if(status.creation){q('.pw-head h2').textContent='Создать рабочий профиль';q('.pw-head p').textContent='Настройка нового профиля. Текущий профиль останется без изменений.';q('[data-pw-step="3"] p').textContent='Для второго профиля нужен отдельный прокси Pro. Проверим назначенный сервером регион и разные внешние IP профилей.';q('#pw-route-options').hidden=false;q('#pw-route-options').textContent='Сейчас сервер предоставляет назначенный доступный маршрут. Выбор другого региона возможен только при подтверждённых сервером вариантах; существующий профиль не меняется.';q('.pw-confirm span').textContent='Подтверждаю создание отдельного рабочего профиля с этим именем, образом и проверенным маршрутом.'}
+  if(status.creation){q('.pw-head h2').textContent='Новый рабочий профиль';q('.pw-head p').textContent='Текущий профиль останется без изменений.';q('[data-pw-step="3"] p').textContent='Для второго профиля нужен отдельный прокси Pro. Проверим назначенный сервером регион и разные внешние IP профилей.';q('#pw-route-options').hidden=false;q('#pw-route-options').textContent='Сейчас сервер предоставляет назначенный доступный маршрут. Выбор другого региона возможен только при подтверждённых сервером вариантах; существующий профиль не меняется.';q('.pw-confirm span').textContent='Подтверждаю создание отдельного рабочего профиля с этим именем, образом и проверенным маршрутом.'}
   if(status.regionAdvisory){
    q('[data-pw-step="3"] p').textContent=(status.creation?'Для профиля нужен отдельный прокси с другим внешним IP. ':'')+'На следующем шаге связь проверится автоматически. Разница стран не мешает входу.'
    q('.pw-check').setAttribute('role','status')
@@ -53,17 +55,32 @@ export function createProOnboarding(api,{requestRecovery}={}){
   function paintFacts(){const a=selectedRoute(),h=routeHealth?.status&&routeHealth.status!=='unknown'?routeHealth:a?.providerHealth;paintRouteFacts(q('#pw-route-facts'),{health:h,assigned:a,observation})}
   function paintCheck(result){observation=result||{status:'unknown'};paintConnection(checkNodes,observation);paintFacts()}
 
+  const intro=q('.pw-head p').textContent
+  let lastStep=0
   function update(){
+   dialog.dataset.step=step
+   dialog.dataset.busy=String(busy)
+   dialog.querySelector('.pw-body').setAttribute('aria-busy',String(busy))
    appearance.setActive(step===1&&!closed)
    for(const node of dialog.querySelectorAll('[data-pw-step]'))node.hidden=Number(node.dataset.pwStep)!==step
    for(const node of dialog.querySelectorAll('[data-pw-progress]')){const n=Number(node.dataset.pwProgress);node.classList.toggle('current',n===step);node.classList.toggle('done',n<step);node.setAttribute('aria-current',n===step?'step':'false')}
+   if(lastStep!==step){
+    lastStep=step
+    q('.pw-head p').textContent=[null,intro,'Проверьте, что уже установлено на компьютере.','Настройте подключение для этого профиля.','Проверьте параметры и подтвердите создание.'][step]
+    q('.pw-body').scrollTop=0
+    const heading=step===1?name:q('[data-pw-step="'+step+'"] h3')
+    if(step!==1)heading.tabIndex=-1
+    if(dialog.open)heading.focus({preventScroll:true})
+   }
    back.hidden=step===1;back.disabled=busy;q('.pw-close').disabled=committing;q('#pw-cancel').disabled=committing
-   next.textContent=step===4?'Создать профиль':step===3&&manual?'Проверить связь':'Продолжить'
+   next.textContent=committing?'Сохраняем…':busy?'Проверяем…':step===4?'Создать профиль':step===3&&manual?'Проверить связь':'Продолжить'
    for(const input of routes.querySelectorAll('input'))input.disabled=busy
    retry.disabled=busy
    q('#pw-recover-existing').hidden=!(status.creation&&typeof requestRecovery==='function'&&recoveryNeeded&&step>=3)
    q('#pw-recover-existing').disabled=busy||committing
    next.disabled=busy||(step===1&&(!validName()||!providers.value()))||(step===3&&!(manual&&!recovering?choice:selected))||(step===4&&(!proofReady()||!confirm.checked))
+   next.title=step===1&&!validName()?'Введите название профиля':step===1&&!providers.value()?'Выберите агента':''
+   q('.po-provider-title').textContent=providers.value()?'Агент':'Выберите агента'
    verify.disabled=busy||!selected
    verify.textContent=observation.status==='unknown'?'Проверить связь':'Повторить проверку'
    q('#pw-support').hidden=!['unavailable','region-mismatch','expired','connected-region-unconfirmed'].includes(observation.status)
@@ -180,8 +197,8 @@ export function createProOnboarding(api,{requestRecovery}={}){
    committing=true;busy=true;update();tell()
    try{const r=await api('complete',{slotId:selected,proofId:proof.proofId,name:name.value.trim(),identity:appearance.value(),provider:providers.value(),confirmed:true,acceptRegionWarning:(selectedRoute()?.regionPolicy==='flexible'||proof?.regionWarning===true)&&confirm.checked});if(closed)return;if(r?.ok!==true||r.required!==false)throw Error('Настройка не завершена. Повторите попытку.');finish(true)}
    catch(e){committing=false;if(!closed){
-    proof=null;confirm.checked=false;paintCheck({ok:false,status:'unavailable',message:'Профиль не создан. Повторите проверку, отмените настройку или обратитесь к администратору.'})
-    tell('Профиль не создан. Требуется новая проверка маршрута.')
+    proof=null;confirm.checked=false;paintCheck({ok:false,status:'unavailable',message:'Не удалось подтвердить сохранение. Проверьте список профилей перед повторной попыткой.'})
+    tell('Сохранение не подтверждено. Для продолжения проверьте маршрут ещё раз.')
     try{const fresh=await api('status',{});if(!closed&&fresh?.required===true){routeHealth=fresh.routeHealth;recoveryNeeded=fresh.recoveryRequired==='occupied-secondary'
      if(manual){
       selected='';choice='';assigned=[];candidates=[];recovering=fresh.recovering===true
@@ -193,7 +210,7 @@ export function createProOnboarding(api,{requestRecovery}={}){
    finally{if(!closed){busy=false;update()}}
   }
   const timer=setInterval(()=>{if(!closed&&step===4)update()},1000)
-  paintCheck(proof||status.connection||{status:'unknown'});update();dialog.showModal();name.focus();return done
+  paintCheck(proof||status.connection||{status:'unknown'});update();dialog.showModal();(providers.value()?name:q('.po-provider-choice')).focus({preventScroll:true});return done
  }
  return {run}
 }

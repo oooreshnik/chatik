@@ -1264,7 +1264,8 @@ function ask(){
  if(live&&!live.stopping){const pending=asks.some(a=>a.turnId===live.id||!a.turnId&&!a.folder);live.actor?.show(pending?'ask':'think');$('taskState').textContent=pending?'Нужно разрешение':'В работе'}
  if(!asks.length)return
  const a=asks[0]
- $('toolName').textContent=(a.chatId?(db?.chats.find(c=>c.id===a.chatId)?.title||'Чат')+' · ':a.folder?basename(a.folder)+' · ':'')+a.name
+ const source=a.chatId?db?.chats.find(c=>c.id===a.chatId&&(!a.root||c.root===a.root)):null
+ describePermission(a,source)
  $('toolInput').textContent=JSON.stringify(a.input,null,2)
  $('permission').showModal();$('deny').focus()
 }
@@ -1682,6 +1683,7 @@ function lightMode(){return state?.license.plan==='light'}
 function lightMeters(){
  const q=state.lightUsage,known={flash:'Чатик Искра',pro:'Чатик Про',helium:'Чатик Гелий'}
  $('limitHeading').textContent='Лимиты Chatik Light'
+ $('limitScope').textContent=''
  $('bars').replaceChildren();$('compact').replaceChildren()
  $('loadUsage').textContent='Обновить лимиты';$('loadUsage').hidden=false
  const actual=Array.isArray(q?.models)?q.models.filter(m=>Object.hasOwn(known,m?.id)):q?.cost?Object.keys(known).filter(id=>Number.isFinite(q.cost[id])).map(id=>({id,label:known[id],cost:q.cost[id]})):[]
@@ -1797,6 +1799,12 @@ function showSettingsPage(page='account'){
  if($('workProfilesOption')){const pro=state?.license?.plan==='pro'&&Date.now()<Date.parse(state.license.expires_at);$('workProfilesOption').hidden=!pro;$('workProfileLabel').textContent=db?.workProfile?.name||'Основной'}
  const target=document.querySelector('[data-settings-page="'+page+'"]');if(!target)return
  settingsPage=page
+ const secondary=$('otherAccount')
+ secondary.hidden=!!state?.localTest||lightMode()
+ secondary.open=!!state?.protectedNetwork||!isCodex()
+ secondary.querySelector('summary').textContent=state?.protectedNetwork?'Режим работы':'Claude Code'
+ if(isCodex())$('codexCard').after(secondary)
+ else $('codexCard').before(secondary)
  if(page==='models'&&!lightMode())void integrationsPanel.refresh()
  for(const tab of document.querySelectorAll('[data-settings-tab]'))tab.setAttribute('aria-selected',String(tab.dataset.settingsTab===page))
  for(const pane of document.querySelectorAll('[data-settings-page]'))pane.hidden=pane!==target
@@ -1869,7 +1877,15 @@ $('plannerOpen').onclick=async()=>{
 let downloadCenterUI=null
 function offerDownloads(){
  if(!state?.localTest||lightMode()||db?.workProfile?.secondary)return
- try{const key='chatik-download-center-intro-192';if(localStorage.getItem(key))return;localStorage.setItem(key,'1');notify('Центр загрузок доступен в меню «Инструменты». Установка только по вашему выбору.')}catch{}
+ const key='chatik-download-center-intro-192',tip=$('downloadTip')
+ try{if(localStorage.getItem(key)||!tip.hidden)return}catch{return}
+ tip.hidden=false
+ $('toolsMenu').addEventListener('toggle',function seen(e){
+  if(e.newState!=='closed')return
+  tip.hidden=true
+  $('toolsMenu').removeEventListener('toggle',seen)
+  try{localStorage.setItem(key,'1')}catch{}
+ })
 }
 $('downloadCenterOpen').onclick=()=>{
  $('toolsMenu').hidePopover?.()
@@ -1975,7 +1991,7 @@ window.addEventListener('keydown',e=>{
  if(layout.hidden||document.querySelector('dialog[open]')||!e.ctrlKey)return
  if(lightMode()&&(e.code==='Backquote'||(e.shiftKey&&['KeyL','KeyK'].includes(e.code)))){e.preventDefault();return}
  if(e.shiftKey&&e.code==='KeyL'){e.preventDefault();$('labOpen').click();return}
- if(e.code==='KeyP'){e.preventDefault();desk.picker();return}
+ if(e.code==='KeyP'){e.preventDefault();if(e.shiftKey)$('quickActions').click();else desk.picker();return}
  if(e.altKey&&e.code==='KeyE'){e.preventDefault();$('together').click();return}
  if(!$('design').hidden&&e.code==='KeyW'){e.preventDefault();desk.close();return}
  if(!$('design').hidden&&e.code==='Tab'){e.preventDefault();desk.next(e.shiftKey?-1:1);return}
@@ -1986,7 +2002,7 @@ window.addEventListener('keydown',e=>{
 })
 gate(async session=>{
  liveWorkLocked=false;state=session;dolphinPanel();db=await call('state');syncActiveProjects(db.activeProjects);$('cloudChat').hidden=false;localAlarm?.sync();setupStudio();desk.project();localTTS.loadPreference();geminiTTS.refresh();commandCenter?.sync();setTimeout(offerDownloads,1500)
- const info=await api.appInfo().catch(()=>({}));if(info.version)$('appVersion').textContent=info.version;const version=typeof info.version==='string'&&info.version.trim()?info.version.trim():null;releaseVersion=version;$('releaseHistoryOpen').textContent=version?'Чатик '+version:'Версия недоступна';$('releaseHistoryOpen').title='История версий Чатика';$('releaseHistoryOpen').setAttribute('aria-label','История версий Чатика'+(version?' '+version:''));
+ const info=await api.appInfo().catch(()=>({}));if(info.version)$('appVersion').textContent=info.version;const version=typeof info.version==='string'&&info.version.trim()?info.version.trim():null;releaseVersion=version;$('releaseHistoryOpen').dataset.compact=version?'v'+version:'Версии';$('releaseHistoryOpen').textContent=version?'Чатик '+version:'Версия недоступна';$('releaseHistoryOpen').title='История версий Чатика'+(version?' · '+version:'');$('releaseHistoryOpen').setAttribute('aria-label','История версий Чатика'+(version?' '+version:''));
  neuroOfficeEnabled=info.internalNeuroOffice===true&&!lightMode()
  if(neuroOfficeEnabled&&!neuroOfficeUI)neuroOfficeUI=mountNeuroOffice({$,api,call,root:()=>db.root,openArtifact:rel=>openFromChat(rel),showRight:()=>{together=true;view('code')},hideRight:()=>{together=false;view('code')},notify,enabled:true})
  skillPanel=mountSkillsPanel({call,getRoot:()=>db?.root,getMode:()=>current?.workMode,getDisplayMode:()=>selectedWorkMode(current),internalNeuroOffice:neuroOfficeEnabled,isBusy:()=>working||$('loadUsage').disabled,notify,libraryEnabled:db.skillsEnabled===true,onChooseMode:async next=>{
@@ -2195,6 +2211,7 @@ function drawCodexMeters(){
  const signed=!!state?.localTest&&!!codexInfo?.signed,view=limitTracker.view(Date.now())
  $('compact').replaceChildren();$('bars').replaceChildren()
  $('limitHeading').textContent='Codex · осталось'
+ $('limitScope').textContent='Профиль · '+(db?.workProfile?.name||'Основной')
  $('loginLimits').textContent='Войти в Codex';$('loginLimits').hidden=signed
  $('loadUsage').hidden=!signed;$('loadUsage').textContent=codexLimitFlight?'Обновляю лимиты…':'Обновить лимиты Codex'
  $('report').hidden=true;$('codexLimitHistory').hidden=!signed
@@ -2208,7 +2225,9 @@ function drawCodexMeters(){
   if(item){
    known.push(item.remaining)
    const reset=item.until?new Date(item.until).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'неизвестно'
-   card.append(el('small','',(row.stale?'Данные устарели · ':'')+'Сброс: '+reset+(item.observedAt?' · Измерено '+new Date(item.observedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'')))
+   const stamp=el('small','',(row.stale?'Данные устарели · ':'')+'Сброс: '+reset+(item.observedAt?' · Измерено '+new Date(item.observedAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):''))
+   if(item.until)stamp.dataset.resetAt=item.until
+   card.append(stamp)
   }else card.append(el('small','','Нет данных'))
   $('compact').append(card.cloneNode(true))
   if(item)card.append(el('small','',Math.round(item.used*10)/10+'% использовано'))
@@ -2369,6 +2388,7 @@ function drawMeters(){
   if(high)$(id).textContent=(codex?'Codex':'Claude Code')+' · '+high.label+' · использовано '+Math.round(high.percent)+'%'+(id==='quotaAlert'?'   ↗':'')
  }
  $('limitHeading').textContent=(codex?'Codex':'Claude Code')+' · использовано'
+ $('limitScope').textContent=''
  $('loginLimits').textContent=codex?'Войти в Codex':'Войти в Claude'
  $('loginLimits').hidden=signed
  $('loadUsage').hidden=!signed
@@ -2878,7 +2898,7 @@ async function codexAction(install,device=false){
  if(codexBusy)return
  if(install&&(!codexInfo||codexInfo.installed||codexInfo.canInstall===false))return checkCodex()
  if(install)codexSetupOffered=true
- if(install&&!await decide('Установить Codex CLI?','Скачать официальный Codex CLI 0.180.0 с registry.npmjs.org в общую папку программ Чатика? Понадобится около 700 МБ свободного места. Вход останется отдельным для каждого профиля. Системный PATH не изменится.','Скачать и установить','download'))return
+ if(install&&!await decide('Установить Codex CLI?','Скачать официальный Codex CLI 0.180.0 с registry.npmjs.org в общую папку программ Чатика? Размер загрузки около 165 МБ. Для установки через Центр загрузок оставьте 2 ГиБ свободного места. Вход останется отдельным для каждого профиля. Системный PATH не изменится.','Скачать и установить','download'))return
  if(!install&&codexInfo?.signed&&!await decide('Сменить аккаунт Codex?','Заменить текущий вход Codex в NestDesk после подтверждения в браузере?','Сменить','replace'))return
  if(codexBusy||!state?.localTest)return
  codexBusy=true;const seq=++codexRead;clearCodexLimits();codexModels=[];resetCodexModels()
@@ -3087,3 +3107,8 @@ resizer($('console'),'Высота терминала','top',155,500)
 
 const rooms=mountRoom({allowed:()=>!!state&&!lightMode()&&!db?.workProfile?.secondary,$,call,api,el,icon,notify,decide,resumeLocal,busy:()=>anyWorking()||opBusy||inFlight||queue.length||connected||desk.dirty()})
 const lab=mountLab({$,call,el,icon,notify,decide,review,root:()=>db.root,busy:()=>anyWorking()||opBusy||inFlight||queue.length||$('loadUsage').disabled,dirty:()=>desk.dirty(),updated:async()=>{await desk.reload();refresh()}})
+
+import {initDialogs28,describePermission} from './renderer/dialogs28.mjs'
+queueMicrotask(initDialogs28)
+import {installActions} from './renderer/actions28.mjs'
+installActions(icon)
