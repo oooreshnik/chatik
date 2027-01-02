@@ -54,10 +54,10 @@ function recordUpgrade(base,version,{now=Date.now}={}){
 }
 function verifyBuildIdentity(pkg,config){
  const b=pkg?.build
- if(pkg?.version!=='3.0.0-preview.2'||config?.displayVersion!==pkg.version||b?.appId!==APP_ID||
+ if(pkg?.version!=='3.1.0-preview.1'||config?.displayVersion!==pkg.version||b?.appId!==APP_ID||
     b.productName!==DATA_NAME||b.extraMetadata?.productName!==DATA_NAME||
-    b.buildVersion!=='3.0.0.2'||b.directories?.output!=='release-300-preview2'||
-    b.artifactName!=='Chatik-Preview-3.0.0-2.${ext}'||b.win?.artifactName!==b.artifactName||
+    b.buildVersion!=='3.1.0.1'||b.directories?.output!=='release-310-preview1'||
+    b.artifactName!=='Chatik-Preview-3.1.0-1.${ext}'||b.win?.artifactName!==b.artifactName||
     !b.files?.includes('main/release-contract.js'))throw Error('Release identity contract changed')
  return true
 }

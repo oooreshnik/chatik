@@ -1,0 +1,64 @@
+#assistantLiveDialog :is(.vd,.vd-drawer,.vd-pending,.vd-history,.vd-state,.vd-mic,.vd-abort,meter)[hidden]{display:none!important}
+#assistantLiveDialog .vd{flex:none;padding:7px 10px;border-top:1px solid #47758155}
+#assistantLiveDialog .vd form,#assistantLiveDialog .vd-drawer header,.vd-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+#assistantLiveDialog .vd input{flex:1;min-width:0;width:90px;background:transparent;color:inherit;border:0;padding:7px 3px}
+#assistantLiveDialog :is(.vd,.vd-drawer) :is(select,button),#assistantLiveDialog button.vd-history{font-family:inherit;font-weight:600;line-height:1.3;font-size:12px;min-height:31px;border:1px solid #6697a459;background:#64c8bc13;border-radius:11px;color:inherit;padding:5px 8px;cursor:pointer;max-width:100%}
+#assistantLiveDialog .vd-drawer select{width:100%}
+#assistantLiveDialog :is(.vd,.vd-drawer) option{color:#152f37;background:white}
+#assistantLiveDialog :is(.vd,.vd-drawer) button:hover{background:#60cfc337}
+#assistantLiveDialog .vd :is(.vd-accept,[type=submit]){background:#65edd2;color:#092e34;font-size:14px;min-width:34px}
+#assistantLiveDialog .vd-state{font-size:11px;line-height:1.2;color:inherit}
+#assistantLiveDialog meter{display:block;width:60px;height:7px;flex:none;margin:0 auto}
+#assistantLiveDialog .vd-drawer{position:absolute;inset:0;z-index:10;padding:18px;overflow:auto;background:#0b2732;color:#e0f7fa;font-size:13px;line-height:1.45}
+body[data-theme=light] #assistantLiveDialog .vd-drawer{background:#f7fcfc;color:#15393f}
+#assistantLiveDialog .vd-drawer header{justify-content:space-between;margin-bottom:12px}
+#assistantLiveDialog .vd-actions{gap:4px;flex-wrap:wrap;margin:8px 0}
+#assistantLiveDialog .vd-drawer summary{cursor:pointer;padding:12px 0}
+#assistantLiveDialog :is(.vd,.vd-drawer) pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:130px;overflow:auto;margin:6px 0}
+#assistantLiveDialog .vd-pending{font-size:13px;padding:8px;border-left:3px solid #e8ba6e;margin-bottom:8px;max-height:27vh;overflow:auto}
+#assistantLiveDialog .vd-result>span{border-left:2px solid #34ad9b;white-space:pre-wrap;overflow-wrap:anywhere}
+#assistantLiveDialog .al-subhead .vd-history{margin-left:4px;padding:3px 6px}
+#assistantLiveDialog .al-subhead{min-width:0}
+#assistantLiveDialog[data-mini] .vd-state{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:550px){#assistantLiveDialog .vd{padding:5px}#assistantLiveDialog .vd form{gap:3px}#assistantLiveDialog .al-subhead:has(.vd-history:not([hidden])) h3{display:none}#assistantLiveDialog .vd-state{font-size:10px}}
+
+#assistantLiveDialog .vd form>select{flex:0 0 70px;width:70px;min-width:0;padding:5px 3px}
+#assistantLiveDialog .vd form>input:not([type=checkbox]){width:0;min-width:0;flex:1 1 0;padding:6px 7px;font-size:13px;border-radius:10px}
+#assistantLiveDialog .vd form>input::placeholder{color:var(--sub);opacity:1}
+#assistantLiveDialog .vd form>button{flex:none}
+#assistantLiveDialog .vd :focus-visible,#assistantLiveDialog .vd-drawer :focus-visible{outline:2px solid var(--a);outline-offset:1px}
+#assistantLiveDialog .vd-result>span{display:inline-block}
+#assistantLiveDialog .vd-pending button+button{margin-left:5px}
+#assistantLiveDialog .al-input-source{margin:0 0 8px;min-width:0}
+#assistantLiveDialog .al-input-source select{font-size:13px;text-overflow:ellipsis}
+@media(max-width:550px){
+ #assistantLiveDialog .vd form>select{width:61px;flex-basis:61px}
+ #assistantLiveDialog .vd form>input:not([type=checkbox]){font-size:12px}
+ #assistantLiveDialog .vd form>button.vd-mic{padding-inline:6px}
+ #assistantLiveDialog .al-input-source select{font-size:12px;padding:8px 4px}
+}
+
+/* The optional sound-source selector is a third grid child. On a
+   narrow full dialog reserve its own row and keep the call controls
+   across both columns instead of auto-placing the button under the mascot. */
+@media(max-width:710px){
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden])){
+  grid-template-columns:38% minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto auto
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-stage{
+  grid-area:1/1/3/2
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-status{
+  grid-area:1/2/2/3;min-height:0;max-height:100%;overflow:auto
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-input-source{
+  grid-area:2/2/3/3
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.assistant-live-controls{
+  grid-area:3/1/4/3;min-width:0;justify-content:center
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.assistant-live-controls .al-action{
+  min-width:0;max-width:100%;white-space:normal
+ }
+}

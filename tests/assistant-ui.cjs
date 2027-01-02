@@ -7,6 +7,7 @@ app.whenReady().then(async()=>{
  const w=new BrowserWindow({show:false,width:1280,height:800,useContentSize:true,webPreferences:{contextIsolation:true,nodeIntegration:false,offscreen:true,backgroundThrottling:false}})
  w.webContents.on('paint',()=>{})
  w.webContents.on('console-message',(_e,level,msg)=>{if(level>=2)console.warn(msg)})
+ fs.copyFileSync(path.join(__dirname,'../renderer/voice31-worklet.js'),path.join(root,'voice31-worklet.js'))
  const html=fs.readFileSync(path.join(__dirname,'assistant-ui.html'),'utf8')
  const script=html.split('<script type="module">')[1].split('</script>')[0]
  const output=require('esbuild').buildSync({stdin:{resolveDir:__dirname,contents:"import '../chatik-assets/node_modules/@fontsource-variable/nunito/wght.css';import '../renderer/assistant-live.css';import '../renderer/orchestrator.css';"+script},write:false,bundle:true,loader:{'.woff2':'dataurl'},outfile:'view.js'})
@@ -71,6 +72,26 @@ app.whenReady().then(async()=>{
  await click('.al-save')
  assert.equal(await js("document.querySelector('#alKey').value"),'')
  await click('.al-start');await waitFor("document.querySelector('#assistantLiveDialog').dataset.phase==='ready'")
+ // Time actual Web Audio scheduling and disconnection. No physical input,
+ // remote STT, speaker latency or provider round-trip is simulated as real.
+ const latency=await js(`(()=>{
+  const summary=a=>{a.sort((x,y)=>x-y);return {p50:a[19],p95:a[37]}}
+  const audio=[],cut=[],data=btoa(String.fromCharCode(0).repeat(1920))
+  const proto=AudioBufferSourceNode.prototype,start=proto.start,disconnect=proto.disconnect
+  let t
+  proto.start=function(when){audio.push(performance.now()-t+Math.max(0,when-this.context.currentTime)*1000);return start.call(this,when)}
+  proto.disconnect=function(){const r=disconnect.call(this);cut.push(performance.now()-t);return r}
+  try{
+   for(let i=0;i<40;i++){
+    t=performance.now();inject({kind:'audio',data})
+    t=performance.now();document.querySelector('.al-interrupt').click()
+    inject({kind:'audio',data});inject({kind:'turn-complete'})
+   }
+   return {count:audio.length,cuts:cut.length,firstScheduledMs:summary(audio),interruptToDisconnectMs:summary(cut)}
+  }finally{proto.start=start;proto.disconnect=disconnect}
+ })()`)
+ assert.equal(latency.count,40);assert.equal(latency.cuts,40)
+ console.log('Synthetic Web Audio',JSON.stringify(latency))
  const playChunk=()=>js("inject({kind:'audio',data:btoa(String.fromCharCode(0).repeat(192000))})")
  await playChunk()
  assert.equal(await js("document.querySelector('#assistantLiveDialog').dataset.pose"),'speak')

@@ -56,7 +56,7 @@ function describeView(value){
   const chats=[]
   for(const c of (Array.isArray(p.chats)?p.chats:[]).slice(0,30)){
    if(!id(c?.chatId)||chats.some(x=>x.chatId===c.chatId))continue
-   chats.push({chatId:c.chatId,title:display(c.title),access:['read','write'].includes(c.access)?c.access:'unknown',...(id(c.turnId)?{turnId:c.turnId}:{}),canStart:c.canStart===true&&!id(c.turnId)&&['read','write'].includes(c.access),canSteer:c.canSteer===true&&id(c.turnId)&&c.access==='read',canStop:c.canStop===true&&id(c.turnId),...(unavailableReasons.has(c.unavailableReason)?{unavailableReason:c.unavailableReason}:{}),status:c.status==='running'?'working':['idle','working','preparing','thinking','reading','editing','checking','approval','responding','completed','cancelled','error','unknown'].includes(c.status)?c.status:'unknown'})
+   chats.push({chatId:c.chatId,title:display(c.title),access:['read','write'].includes(c.access)?c.access:'unknown',...(id(c.turnId)?{turnId:c.turnId}:{}),canStart:c.canStart===true&&!id(c.turnId)&&['read','write'].includes(c.access),canSteer:c.canSteer===true&&id(c.turnId)&&c.access==='read',canStop:c.canStop===true&&id(c.turnId),...(unavailableReasons.has(c.unavailableReason)?{unavailableReason:c.unavailableReason}:{}),status:c.status==='running'?'working':['idle','working','preparing','thinking','reading','editing','checking','approval','responding','stopping','completed','cancelled','error','unknown'].includes(c.status)?c.status:'unknown'})
   }
   const createAccess=['read','write'].filter(a=>Array.isArray(p.createAccess)&&p.createAccess.includes(a))
   projects.push({projectId:p.projectId,name:display(p.name),canCreate:p.canCreate===true&&createAccess.length>0,createAccess,chats})

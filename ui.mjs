@@ -72,6 +72,7 @@ import './renderer/compact-codex-reset.css'
 import {Leaf,Clock3,AlarmClock,Cloud,Bell,Activity,Monitor,Tablet,Smartphone,Maximize2,Minimize2,GitCompare,Bot,UserRound,GitBranch,ScanEye,Pin,Columns2,Gauge,ArrowDown,Layers,Gamepad2,Presentation,Braces,LibraryBig} from 'lucide'
 import {gate} from './gate.mjs'
 import {mountAmbience} from './renderer/ambience.mjs'
+import {mountQuestions} from './renderer/codex-questions.mjs'
 import {mountActivityStatus} from './renderer/activity-status.mjs'
 import {mountIntegrationsPanel} from './renderer/integrations-panel.mjs'
 import {mountEgoChatBadge} from './renderer/ego-chat-badge.mjs'
@@ -130,7 +131,22 @@ window.onunhandledrejection=e=>notify(error(e.reason))
 let assistantPanel
 const voicePanel=mountVoice({$,call,api,notify,decide,icon,allowed:()=>!!state?.localTest&&!assistantPanel?.active()&&(!working||!!live&&live.provider==='codex'&&live.chatId===current?.id&&live.root===db?.root&&!live.stopping),context:()=>({root:db?.root||'',chat:current?.id||''})})
 const assistantContext=()=>({root:db?.root||'',chat:current?.id||''})
-assistantPanel=mountAssistant({call,api,notify,beforeStart:async()=>{geminiTTS?.stop();if(localTTS?.active())await localTTS.stop()},allowed:()=>!!state&&(lightMode()||!!state.localTest)&&!voicePanel.active(),lite:()=>lightMode(),context:assistantContext,profileId:()=>db?.workProfile?.id||'primary',prepareScope:prepareVoiceScope,openMemory:()=>pmUI.memory('account')})
+assistantPanel=mountAssistant({call,api,notify,navigate:async target=>{
+ const owner=db?.workProfile?.id,prior=current?.id,here=db?.root
+ if(!owner||!state?.localTest||lightMode()||!db.projectRegistry?.some(p=>p.id===target.projectId&&p.root===target.root&&p.status==='active'))return false
+ assistantPanel.minimize()
+ if(target.root!==here&&!await discard())return false
+ if(db?.workProfile?.id!==owner||db.root!==here||current?.id!==prior)return false
+ // Preserve the draft (including attachments) in the existing per-chat view.
+ captureChatView()
+ if(target.root!==here&&!await project(target.root,true))return false
+ if(db?.workProfile?.id!==owner||db.root!==target.root)return false
+ if(!target.chatId)return true
+ const chat=db.chats.find(x=>x.id===target.chatId&&x.projectId===target.projectId&&x.root===target.root)
+ if(!chat)return false
+ showChat(chat)
+ return await artifactReady===true&&current?.id===target.chatId&&db.root===target.root
+},beforeStart:async()=>{geminiTTS?.stop();if(localTTS?.active())await localTTS.stop()},allowed:()=>!!state&&(lightMode()||!!state.localTest)&&!voicePanel.active(),lite:()=>lightMode(),context:assistantContext,profileId:()=>db?.workProfile?.id||'primary',prepareScope:prepareVoiceScope,openMemory:()=>pmUI.memory('account')})
 const localTTS=mountLocalTTS({container:$('settingsVoicePane'),call,api,notify,decide,available:()=>!!state?.localTest&&!lightMode()&&!assistantPanel?.active()})
 const geminiSpeechScope=()=>({profileId:db?.workProfile?.id||'primary',projectId:current?.projectId||db?.projectRegistry?.find(p=>p.root===db.root)?.id||'',root:db?.root||'',chatId:current?.id||'',epoch:artifactScope?.epoch||''})
 const geminiTTS=mountGeminiMessageTTS({container:$('settingsVoicePane'),call,notify,decide,available:()=>!!state?.localTest&&!lightMode()&&!db?.room?.enabled&&!assistantPanel?.active()&&!voicePanel.active(),scope:geminiSpeechScope,beforeSpeak:()=>localTTS.active()?localTTS.stop():undefined,requestArgs:(m,v)=>{
@@ -979,7 +995,7 @@ function updateChatControls(){
  refreshComposerAction()
  $('activity').hidden=!working
  if(t){const st=chatViews.status(t.chatId);$('activity').textContent=activityText[st?.status]||'Подготовка';$('taskState').textContent=t.stopping?'Останавливаю':activityText[st?.status]||'Подготовка'}
- activityStatus.sync(t,chatViews.status(t?.chatId)?.status)
+ inputQuestions.sync();activityStatus.sync(t,chatViews.status(t?.chatId)?.status)
  busyUI();drawQueue();taskHead()
  if(t)$('taskState').textContent=t.stopping?'Останавливаю':activityText[chatViews.status(t.chatId)?.status]||'Подготовка'
 }
@@ -1265,6 +1281,11 @@ for(const type of ['dragover','drop'])window.addEventListener(type,e=>{
 },true)
 window.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('composer').classList.remove('dropping')})
 window.addEventListener('dragend',()=>$('composer').classList.remove('dropping'))
+const inputQuestions=mountQuestions({call,composer:$('composer'),scope:()=>({profileId:db?.workProfile?.id||'primary',root:db?.root,chatId:current?.id,turnId:live?.stopping?null:live?.id}),changed:pending=>{
+ const area=$('inputArea')
+ if(pending)area.dataset.question='true';else delete area.dataset.question
+ activityStatus.refresh()
+}})
 function ask(){
  if($('permission').open)$('permission').close()
  if(live&&!live.stopping){const pending=asks.some(a=>a.turnId===live.id||!a.turnId&&!a.folder);live.actor?.show(pending?'ask':'think');$('taskState').textContent=pending?'Нужно разрешение':'В работе'}
@@ -1305,6 +1326,10 @@ api.event(e=>{
  if(e.kind==='live-work'){if(db?.chats?.some(c=>c.id===e.chatId&&c.root===e.root))liveWork?.event(e,db?.workProfile?.id||'primary');return}
  if(e.kind==='ego:chat-state'){void refreshEgoView();splitWorkspace?.sync();splitWorkspace?.refreshEgo();return}
  if(e.kind==='download-center:change'){downloadCenterUI?.event(e);return}
+ if(e.kind==='command-center:show-queue'){
+  if(state?.localTest&&!lightMode()&&db?.workProfile?.id===e.profileId)commandCenter?.showQueue()
+  return
+ }
  if(e.kind==='notifications:changed'){commandCenter?.notificationEvent();return}
  if(e.kind==='devices:status'){void refreshDevices('peek');return}
  if(e.kind==='alarm:change'){localAlarm?.event(e.alarm);return}
@@ -1315,6 +1340,7 @@ api.event(e=>{
  plannerListener?.(e);workflowListener?.(e)
  if(e.kind==='agent-work'){
   commandCenter?.refresh();if(e.phase==='start'||e.phase==='end')void subagents.refresh()
+  if(e.phase==='end')inputQuestions.event(e)
   if(chatViews.event(e)){if(e.phase==='end'||e.phase==='start')liveWork?.render();sidebar();if(current?.id===e.chatId&&db?.root===e.root&&live?.id===e.turnId&&e.phase!=='end'){$('activity').textContent=activityText[e.status]||'В работе';$('taskState').textContent=activityText[e.status]||'В работе';activityStatus.sync(live,e.status)}else if(current?.id===e.chatId&&db?.root===e.root&&live?.id===e.turnId&&e.phase==='end')activityStatus.sync(live,e.status)}
   return
  }
@@ -1362,7 +1388,7 @@ api.event(e=>{
   asks=asks.filter(x=>x.folder!==e.folder);ask();if($('studio').open&&hubPage==='Задачи'&&$('hubTabs').childNodes.length)hub('Задачи');return}
  if(e.kind==='locked'){
   office.clear()
-  liveWorkLocked=true;wind.close();workshop.reset();splitWorkspace?.clear();voiceDraftFeedback.clear();liveWork?.clear();subagents.clear();activeProjectsUI?.clear();modeCatalogUI?.clear();modeRouter?.clear();geminiTTS.clear();clearApprovals();autoApplied.clear()
+  inputQuestions.clear();liveWorkLocked=true;wind.close();workshop.reset();splitWorkspace?.clear();voiceDraftFeedback.clear();liveWork?.clear();subagents.clear();activeProjectsUI?.clear();modeCatalogUI?.clear();modeRouter?.clear();geminiTTS.clear();clearApprovals();autoApplied.clear()
   routeStatus.reset();clearInterval(regionTimer)
   commandCenter?.clear();cloudChat?.clear();localAlarm?.clear();$('alarmOpen').hidden=true;$('cloudChat').hidden=true;$('commandCenter').hidden=true;plannerPanel?.dispose();plannerPanel=null;plannerListener=null;if($('plannerPanel').open)$('plannerPanel').close();workflowPanel?.dispose();workflowPanel=null;workflowListener=null;if($('workflowPanel').open)$('workflowPanel').close();recoveryPanel?.clear();clearTimeout(recoveryViewTimer)
   rooms.lock();lab.lock()
@@ -1373,6 +1399,7 @@ api.event(e=>{
   notify('Подписка истекла. Скопируйте несохранённые правки и выполните повторный вход.');return
  }
  if(e.kind==='pty'||e.kind==='exit')return terminalEvent(e)
+ if(e.kind==='question'||e.kind==='question-end'){inputQuestions.event(e);return}
  if(e.kind==='ask'){if(!asks.some(a=>a.id===e.id&&a.folder===e.folder&&a.turnId===e.turnId))asks.push(e);if(asks.length===1)ask();return}
  if(e.kind==='cancel'){asks=asks.filter(a=>a.id!==e.id||a.folder!==e.folder||a.turnId!==e.turnId);ask();return}
  if(e.kind==='rate'){rate(e.info);return}
@@ -1494,7 +1521,7 @@ $('composer').onsubmit=async e=>{
   clearTimeout(turn.paint);turn.actor?.dispose()
   const selected=current?.id===turn.chatId&&db.root===turn.root
   chatViews.forget(turn);liveWork?.render()
-  asks=asks.filter(x=>x.turnId!==turn.id);ask()
+  inputQuestions.event({kind:'agent-work',phase:'end',turnId:turn.id,chatId:turn.chatId,root:turn.root});asks=asks.filter(x=>x.turnId!==turn.id);ask()
   if(updated){
    if(isLight){if(updated.lightUsage){state.lightUsage=updated.lightUsage;state.lightUsageStale=false}else refreshLight();delete updated.lightUsage;lightMeters()}
    saveChat(updated);const reply=updated.messages.at(-1);completionSound(reply);if(selected&&!reply.error&&!reply.cancelled&&reply.text&&localTTS.autoRead()&&geminiTTS.allowLocalAutoRead())localTTS.speak(reply.text).catch(()=>{})

@@ -3,7 +3,23 @@
 // Synthetic broker/connector only: no real profile, API, microphone, or network.
 const {app,dialog}=require('electron'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path'),{EventEmitter}=require('events')
 const root=path.resolve(__dirname,'..'),manifest=require('../package.json')
-const base=process.env.CHECK_ASAR==='1'?path.join(root,manifest.build.directories.output,'win-unpacked','resources','app.asar','main'):path.join(root,'main')
+// QA-only selection of a direct project release directory. Never inspect an
+// installed app or follow a reparse point outside the verified build.
+function releaseOutput(root,manifest,disk){
+ const name=process.env.QA_RELEASE_DIR??manifest.build.directories.output
+ assert(typeof name==='string'&&/^release-310-preview1(?:-[A-Za-z0-9][A-Za-z0-9._-]{0,80})?$/.test(name),'QA_RELEASE_DIR must be a direct 3.1 release directory name')
+ const realRoot=disk.realpathSync.native(root),out=path.join(realRoot,name)
+ assert.equal(path.dirname(out),realRoot)
+ for(const dir of [out,path.join(out,'win-unpacked'),path.join(out,'win-unpacked','resources')]){
+  const st=disk.lstatSync(dir)
+  assert(st.isDirectory()&&!st.isSymbolicLink(),'Invalid release directory: '+dir)
+  assert.equal(disk.realpathSync.native(dir),dir,'Release path redirects through a link')
+ }
+ const archive=path.join(out,'win-unpacked','resources','app.asar'),st=disk.lstatSync(archive)
+ assert(st.isFile()&&!st.isSymbolicLink()&&disk.realpathSync.native(archive)===archive,'Expected physical release ASAR')
+ return out
+}
+const base=process.env.CHECK_ASAR==='1'?path.join(releaseOutput(root,manifest,require('original-fs')),'win-unpacked','resources','app.asar','main'):path.join(root,'main')
 const home=fs.mkdtempSync(path.join(os.tmpdir(),'chatik-voice-workspace-'));app.setPath('userData',home);app.setPath('documents',home)
 const wait=()=>new Promise(setImmediate)
 let ws,sent=[],events=[],handlers={},submitted=[],identity='a'.repeat(64),epoch='current-epoch',dialogResponse=0,dialogHold=null
@@ -31,9 +47,9 @@ app.whenReady().then(async()=>{
   assert.equal(response?.id,id);return response.response.result
  }
  await call('assistant:arm',{dispatcher:false});let a=await call('assistant:start',{...context,dispatcher:false});ws.emit('open');ws.emit('message',{setupComplete:{}})
- assert.ok(!JSON.stringify(sent.at(-1)).includes('list_profiles'));assert.equal((await ask('list_profiles',{},'denied')).ok,false);assert.equal(submitted.length,0);await call('assistant:stop')
+ assert.ok(!JSON.stringify(sent.findLast(m=>m.setup)).includes('list_profiles'));assert.equal((await ask('list_profiles',{},'denied')).ok,false);assert.equal(submitted.length,0);await call('assistant:stop')
  await call('assistant:arm',{dispatcher:true});a=await call('assistant:start',{...context,dispatcher:true});ws.emit('open');ws.emit('message',{setupComplete:{}})
- assert.match(JSON.stringify(sent.at(-1)),/list_profiles/)
+ assert.match(JSON.stringify(sent.findLast(m=>m.setup)),/list_profiles/)
  let profiles=await ask('list_profiles',{},'list');assert.equal(profiles.profiles[0].name,'Fixture target');assert.ok(!JSON.stringify(profiles).includes(identity));assert.ok(!JSON.stringify(profiles).includes(epoch))
  const prompt={profileId:'fixture-target',projectId:'target-project',chatId:'target-chat',access:'read',prompt:'Synthetic prompt'}
  let p=await ask('propose_task',prompt,'proposal1')

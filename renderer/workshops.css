@@ -58,7 +58,7 @@ body .ws-actions .ws-apply,.mode-router-hint button:first-of-type{background:var
 @container(max-width:620px){.ws-row{display:block}.ws-intro{padding:12px 16px}.ws-intro ol{display:none}.ws-panel .mc-detail-icon.mc-hero-art{height:120px}.ws-panel summary{flex-wrap:wrap}.ws-tools{padding:13px}}
 body #workbench #inputArea #quotaAlert:not([hidden]){padding:11px 15px;min-height:43px;line-height:1.5;border-radius:15px;margin:0 0 9px;font-size:13px;font-weight:700;white-space:normal}
 body #workbench #inputArea .nd-activity-strip:not([hidden]){padding:11px 14px;border-radius:16px;margin:4px 0 9px;position:relative;isolation:isolate}
-body #workbench .nd-activity-strip:not([hidden]):not([data-status=error]):not([data-status=waiting])::before{content:'';position:absolute;inset:auto 12px 0;height:3px;border-radius:4px;background:linear-gradient(90deg,transparent 12%,var(--accent) 48%,transparent 86%) 110% 0/160% 100%;animation:ws-flow 2.6s ease-in-out infinite alternate;pointer-events:none}
+
 @keyframes ws-flow{to{background-position:-25% 0}}
 @keyframes ws-enter{from{opacity:0;transform:translateY(4px)}}
 @media(prefers-reduced-motion:no-preference){.ws-panel[open] .ws-row{animation:ws-enter .18s ease-out}}
@@ -133,8 +133,8 @@ body:is(.compact22,.narrow22) #workbench #inputArea #quotaAlert:not([hidden]){wh
 #workbench .mode-router-hint button{min-height:36px;font-size:12px}
 body #workbench #inputArea #quotaAlert:not([hidden]),body #workbench #inputArea .nd-activity-strip:not([hidden]){box-sizing:border-box;width:100%;min-height:45px;padding:12px 15px;border-radius:17px;margin:0 0 9px;white-space:normal;overflow-wrap:anywhere}
 body #workbench #inputArea .nd-activity-strip:not([hidden]){min-height:52px}
-body #workbench .nd-activity-strip[data-status]:not([hidden])::before{display:none!important}
-body #workbench .nd-activity-strip:is([data-status=working],[data-status=thinking],[data-status=reading],[data-status=editing],[data-status=checking],[data-status=tool],[data-status=responding],[data-status=preparing],[data-status=running]):not([hidden])::before{display:block!important;position:absolute;inset:auto 12px 0;height:4px;background:linear-gradient(90deg,transparent 4%,color-mix(in srgb,var(--accent) 48%,transparent) 28%,var(--accent) 50%,transparent 86%) 110% 0/180% 100%;box-shadow:0 0 8px color-mix(in srgb,var(--accent) 38%,transparent);pointer-events:none}
+
+
 .inspect-stage{overscroll-behavior:contain}
 .inspect-stage[data-zoomed=false]{cursor:zoom-in}
 .inspect-stage[data-zoomed=true]{cursor:grab}

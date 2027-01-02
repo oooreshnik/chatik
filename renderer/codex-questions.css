@@ -1,0 +1,18 @@
+#inputArea .nd-questions{margin:0 0 6px;padding:10px 14px;min-width:0;max-width:100%;border:1px solid color-mix(in srgb,#d9a24f 55%,var(--line,#526574));border-radius:var(--nd-input-radius,20px);background:var(--card,#132932);color:var(--ink,inherit);overflow-wrap:anywhere;box-sizing:border-box;font-size:13px;line-height:1.35}
+.nd-questions header,.nd-questions footer{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-weight:650}
+.nd-questions small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.nd-q-body{overflow:auto;max-height:min(34vh,300px);overscroll-behavior:contain}
+.nd-questions fieldset{margin:6px 0;padding:0;border:0;min-width:0}
+.nd-questions legend{font-weight:650;padding:0;max-width:100%}
+.nd-questions p{white-space:pre-wrap;margin:2px 0 5px}
+.nd-questions label{display:flex;align-items:center;gap:8px;cursor:pointer;border-radius:10px;padding:5px 8px;min-height:28px;white-space:normal}
+.nd-questions label:has(input:checked),.nd-questions label:hover{background:color-mix(in srgb,#38bfa9 15%,transparent)}
+#inputArea .nd-questions input[type=radio]{flex:none;width:16px;height:16px;accent-color:#209a89}
+#inputArea .nd-questions input:not([type=radio]){width:100%;min-width:0;border:1px solid var(--line,#687e89);padding:7px 10px;background:transparent;color:inherit;border-radius:10px;box-sizing:border-box}
+#inputArea .nd-questions button{font:inherit;white-space:normal;min-height:32px;padding:5px 12px;border-radius:16px;background:#127568;color:white;margin-left:auto}
+#inputArea .nd-questions button:disabled{opacity:.6}
+#inputArea .nd-questions :focus-visible{outline:2px solid #3aa699;outline-offset:1px}
+#inputArea .nd-questions .nd-q-cancel{margin-left:0;background:transparent;color:inherit;border:1px solid var(--line,#687e89)}
+.nd-questions footer{row-gap:4px}
+.nd-questions footer .nd-q-error:empty{display:none}
+.nd-questions footer .nd-q-error:not(:empty){width:100%}

@@ -9,6 +9,8 @@ export function chatActivity(){
  function event(e){
   if(e.kind!=='agent-work'||!e.turnId||!e.chatId)return false
   const old=status.get(e.chatId)
+  if(old?.turnId===e.turnId&&['completed','cancelled','error'].includes(old.status))return false
+  if(old?.turnId===e.turnId&&old.status==='stopping'&&e.phase!=='end')return false
   if(e.phase==='end'&&old&&old.turnId!==e.turnId)return false
   if(e.phase==='status'&&(!old||old.turnId!==e.turnId))return false
   status.set(e.chatId,{turnId:e.turnId,status:e.status,active:e.phase!=='end',provider:e.provider,label:e.label})
@@ -17,4 +19,4 @@ export function chatActivity(){
  const forChat=id=>turns.get(byChat.get(id))||null
  return {register,forget,forChat,byTurn:id=>turns.get(id)||null,remember,restore,event,status:id=>status.get(id),count:()=>turns.size,any:()=>turns.size>0,all:()=>[...turns.values()],clear(){turns.clear();byChat.clear();drafts.clear();status.clear()}}
 }
-export const activityText={queued:'В очереди · ждёт свободную папку или слот',preparing:'Подготовка',thinking:'Думает',reading:'Читает файлы',editing:'Редактирует',checking:'Проверяет',tool:'Инструмент',approval:'Ждёт подтверждения',responding:'Отвечает',completed:'Завершено',cancelled:'Остановлено',error:'Ошибка'}
+export const activityText={stopping:'Останавливаю',queued:'В очереди · ждёт свободную папку или слот',preparing:'Подготовка',thinking:'Думает',reading:'Читает файлы',editing:'Редактирует',checking:'Проверяет',tool:'Инструмент',approval:'Ждёт подтверждения',responding:'Отвечает',completed:'Завершено',cancelled:'Остановлено',error:'Ошибка'}

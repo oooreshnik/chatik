@@ -21,7 +21,7 @@
 #workbench #inputArea .nd-task-limits button.nd-task-quota{padding:4px 8px;min-height:26px;font-size:11px}
 #workbench #inputArea .nd-task-limits button.low{background:color-mix(in srgb,#eca24b 12%,var(--card));border-color:#d9994d9e;color:#ffd096}
 body[data-theme=light] #workbench #inputArea .nd-task-limits button.low{color:#884110}
-body #workbench #inputArea:has(.nd-activity-strip:not([hidden]) .nd-task-quota.low) #quotaAlert:not([hidden]){display:none}
+
 .nd-task-quota-note{display:block;color:var(--muted);font-size:10px;padding-top:4px;line-height:1.3}
 #workbench #inputArea #quotaAlert:not([hidden]){display:block;box-sizing:border-box;width:100%;margin:0 0 4px;min-height:25px;padding:4px 8px;color:#955012;background:color-mix(in srgb,#eca24b 12%,var(--card));border:1px solid color-mix(in srgb,#d9994d 35%,var(--line));border-radius:9px;font-size:11px;line-height:1.35;text-align:left;overflow-wrap:anywhere;white-space:normal}
 body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd096}
@@ -89,7 +89,7 @@ body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd
 @container(max-width:510px){#workbench #inputArea .nd-task-actions{margin-inline-start:auto}#workbench #inputArea .nd-task-limits{max-width:100%}.nd-task-detail-row .nd-task-details{margin-inline-start:0}}
 /* The legacy shell/workshops rules load later; explicit compact scope wins without overriding other alerts. */
 body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]),body:is(.compact22,.narrow22) #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]),body .layout #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]){min-height:0;padding:4px 7px;border-radius:8px;margin:2px 0 5px}
-body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden])::before{display:none!important}
+
 body .layout #workbench #inputArea .nd-activity-strip[data-status] #activity{padding:0}
 body .layout #workbench #inputArea .nd-activity-strip[data-status] .nd-activity-main{display:flex;gap:4px 7px;min-height:28px;align-items:center}
 body .layout #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-details,body #workbench #inputArea .nd-activity-strip[data-status] button.nd-task-quota{min-height:28px}
@@ -112,3 +112,49 @@ html body[data-theme=dark] #workbench #composer .line>#assistantLiveButton:not([
 html body #workbench #composer .line>#assistantLiveButton[data-active=true]{color:#c7ffee!important;background:#086f64!important}
 html body #workbench #composer .line>#assistantLiveButton svg{stroke:currentColor!important}
 html body #workbench #composer .line>#scheduledButton:not([hidden]){width:34px;min-width:34px;flex:0 0 34px;padding:4px;box-sizing:border-box}
+
+/* The selected task owns both surfaces. No animation survives removal of data-live-phase. */
+#inputArea{--nd-input-radius:21px;--nd-live-color:var(--accent)}
+#inputArea:is([data-live-phase=preparing],[data-live-phase=thinking]){--nd-live-color:#7899df}
+#inputArea[data-live-phase=reading]{--nd-live-color:#54b9db}
+#inputArea[data-live-phase=tool]{--nd-live-color:#37bc9f}
+#inputArea[data-live-phase=editing]{--nd-live-color:#a293dd}
+#inputArea[data-live-phase=approval]{--nd-live-color:#dba64e}
+#inputArea[data-live-phase=stopping]{--nd-live-color:#ce836b}
+html body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]),
+html body #workbench #inputArea #composer{border-radius:var(--nd-input-radius)!important;transition:border-color .26s,box-shadow .26s}
+html body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]){
+ --nd-live-color:inherit;position:relative;isolation:isolate;padding:4px 10px;margin:0 0 5px;
+ border-color:color-mix(in srgb,var(--nd-live-color) 45%,var(--line));background-color:color-mix(in srgb,var(--nd-live-color) 6%,var(--card))
+}
+html body #workbench #inputArea[data-live-phase] .nd-activity-strip:not([hidden])::before{
+ content:"";display:block;position:absolute;inset:auto auto 0 4%;width:46%;height:2px;border-radius:4px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,var(--nd-live-color),transparent);opacity:.9;transform:translateX(50%)
+}
+@keyframes nd-running{from{transform:translateX(0)}to{transform:translateX(100%)}}
+@media(prefers-reduced-motion:no-preference){
+ html body:not(.economy):not([data-motion=off]) #workbench #inputArea[data-live-phase]:not([data-live-phase=stopping]):not(:has(#eco:checked)) .nd-activity-strip:not([hidden])::before{animation:nd-running 3.2s ease-in-out infinite alternate}
+}
+html body .layout #workbench #code #inputArea[data-live-phase] #composer:not(:focus-within),
+html body #workbench #inputArea[data-live-phase] #composer:not(:focus-within){
+ border-color:color-mix(in srgb,var(--nd-live-color) 42%,var(--line))!important;
+ box-shadow:0 1px 9px color-mix(in srgb,var(--nd-live-color) 11%,transparent)!important
+}
+html body #workbench #inputArea #composer:focus-within{outline:2px solid color-mix(in srgb,var(--nd-live-color) 65%,var(--ink));outline-offset:1px}
+html body #workbench #inputArea .nd-activity-strip[data-status] .nd-activity-main{flex-wrap:nowrap;align-items:center;gap:6px;min-width:0}
+html body #workbench #inputArea .nd-activity-strip[data-status] :is(#activity,.nd-task-clock,.nd-task-operation){
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:12px;line-height:1.55
+}
+html body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-operation:not(:empty){display:block;flex:1 1 1px;color:var(--ink)}
+.nd-activity-strip .nd-task-actions{flex:none;flex-wrap:nowrap}
+.nd-activity-strip .nd-task-clock{flex:none}
+.nd-activity-strip .nd-task-clock::before,.nd-activity-strip .nd-task-operation:not(:empty)::before{content:"· ";color:var(--muted)}
+@media(max-width:600px){#inputArea{--nd-input-radius:17px}}
+@container(max-width:540px){
+ html body #workbench #inputArea .nd-activity-strip[data-status] .nd-activity-main{gap:4px}
+ html body #workbench #inputArea .nd-activity-strip[data-status] :is(#activity,.nd-task-clock,.nd-task-operation){font-size:11px}
+ html body #workbench #inputArea .nd-activity-strip[data-status] #activity{max-width:27%}
+ html body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button{padding:3px 6px;white-space:nowrap}
+ html body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions .nd-task-stop{font-size:0;width:28px}
+ html body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions .nd-task-stop:before{content:"■";font-size:12px}
+}

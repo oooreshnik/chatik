@@ -106,7 +106,7 @@ function createScheduler({read,write,profile,eligible,snapshot,createSnapshot,de
   if(v.requestId!==undefined&&!requestId(v.requestId))throw Error('Некорректный ID запроса.')
   return {root,projectId,chatId,agent,model,effort,access:v.access,prompt,trigger:v.trigger,dueAt:v.trigger==='timer'?Math.floor(dueAt):v.trigger==='queue'?now():0,offsetMinutes,missedPolicy,strictReceipt:v.strictReceipt===true,...(v.receiptRequired===true?{receiptRequired:true}:{}),economy:v.economy===true,skipWorkspaceContext:v.skipWorkspaceContext===true}
  }
- async function create(v,replaceId){
+ async function create(v,replaceId,validate=()=>{}){
   const receiptId=requestId(v?.requestId)?v.requestId:null,prior=receiptId?rows().find(x=>x.profile===profile&&x.requestReceipts?.some(y=>y.id===receiptId)):null
   const draft=validDraft(v,{replay:!!prior}),generation=epoch
   const hash=crypto.createHash('sha256').update(JSON.stringify({...draft,dueAt:draft.trigger==='queue'?0:draft.dueAt})).digest('hex')
@@ -116,6 +116,7 @@ function createScheduler({read,write,profile,eligible,snapshot,createSnapshot,de
   if(rows().filter(x=>x.profile===profile).length>=MAX&&!replaceId)throw Error('До 100 сохранённых сообщений. Удалите завершённые.')
   const context=eligible(draft,true);if(context?.ok!==true)throw Error(context?.message||'Контекст задачи недоступен.')
   const s=await checkedSnapshot(draft)
+  validate()
   if(epoch!==generation)throw Error('Рабочий режим изменился. Повторите подтверждение.')
   if(draft.trigger==='timer'&&draft.dueAt<=now())throw Error('Время запуска уже прошло. Выберите новое время.')
   const again=eligible(draft,true);if(again?.ok!==true||again.stamp!==context.stamp)throw Error(again?.message||'Контекст задачи изменился.')
@@ -127,12 +128,12 @@ function createScheduler({read,write,profile,eligible,snapshot,createSnapshot,de
   const row={...draft,scopeStamp:clean(context.stamp,128),id:replaceId||id(),profile,identity:s.identity,resetAt:draft.trigger==='quota'?five.until:0,requiredWindows:draft.trigger==='quota'?[...new Set(s.rows.map(windowKey).filter(Boolean))]:[],revision:id(),createdAt:before?.createdAt??now(),updatedAt:now(),status:'planned',requestReceipts:receipts,message:draft.trigger==='quota'?'Ожидает подтверждённого восстановления 5-часовой квоты и выбранного смещения.':draft.trigger==='queue'?'В очереди: ожидает свободного исходного контекста и свежей квоты.':'Ожидает времени запуска.'}
   persist([...rows().filter(x=>x.profile!==profile||x.id!==replaceId),row]);return visible(row)
  }
- async function handle(op,v={}){
+ async function handle(op,v={},validate){
   if(op==='scheduled:list')return list()
-  if(op==='scheduled:create')return create(v)
+  if(op==='scheduled:create')return create(v,null,validate)
   const row=rows().find(x=>x.id===v.id&&x.profile===profile)
   if(!row)throw Error('Сообщение не найдено.')
-  if(op==='scheduled:edit'){if(row.strictReceipt===true&&v.strictReceipt!==true)throw Error('Изменяйте это расписание в Командном центре.');return create({...v,receiptRequired:row.receiptRequired===true||v.receiptRequired===true},row.id)}
+  if(op==='scheduled:edit'){if(row.strictReceipt===true&&v.strictReceipt!==true)throw Error('Изменяйте это расписание в Командном центре.');return create({...v,receiptRequired:row.receiptRequired===true||v.receiptRequired===true},row.id,validate)}
   if(op==='scheduled:cancel'){if(!ACTIVE.has(row.status)||v.revision!==undefined&&v.revision!==row.revision)throw Error('Запуск уже состоялся или расписание изменилось.');return visible(update(row,{status:'cancelled',message:'Отменено пользователем.'}))}
   if(op==='scheduled:delete'){if(row.strictReceipt===true)throw Error('История подтверждённого расписания сохранена.');if(row.status==='starting')throw Error('Сообщение запускается.');persist(rows().filter(x=>x.profile!==profile||x.id!==row.id));return {ok:true}}
   throw Error('Неизвестная команда расписания.')

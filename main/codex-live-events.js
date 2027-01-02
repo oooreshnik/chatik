@@ -47,7 +47,7 @@ function patchCounts(changes){
  return {fileCount:int(changes.length,1000000),added,removed,changed,diffAdded,diffRemoved,...(truncated?{truncated:true}:{})}
 }
 function createCodexLiveEvents({emit,now=Date.now}){
- const seen=new Map()
+ const seen=new Map(),notices=new Map()
  let updates=0,extra=0
  function publish(id,type,phase,label,fields={},state=null){
   if(!id)return
@@ -168,8 +168,12 @@ function createCodexLiveEvents({emit,now=Date.now}){
    publish('notice:model-'+(++extra),'model','completed','Модель изменена',{...(from?{modelFrom:from}:{}),...(to?{modelTo:to}:{})});return
   }
   if(threadWarning||method==='warning'||method==='configWarning'||method==='guardianWarning'||method==='deprecationNotice'){
-   if(extra>=32)return
-   publish('notice:warning-'+(++extra),'warning','completed','Предупреждение Codex',{warningCode:method});return
+   const code=method==='warning'&&['quota','rate-limit','approval','blocked','security'].includes(p.code)?p.code:method
+   const correlation=require('node:crypto').createHash('sha256').update(JSON.stringify([threadId,turnId,code])).digest('hex').slice(0,20)
+   const id='notice:'+correlation,count=(notices.get(id)||0)+1
+   if(count>1000||!notices.has(id)&&notices.size>=32)return
+   notices.set(id,count)
+   publish(id,'warning','notice','Codex',{warningCode:code,count});return
   }
   if(method==='hook/started'||method==='hook/completed'){
    const run=p.run,id=ident(run?.id),completed=method==='hook/completed';if(!id)return

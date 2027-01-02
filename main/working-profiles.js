@@ -84,19 +84,19 @@ function registry(base,{now=Date.now,alive=pid=>{try{process.kill(pid,0);return 
  }
  function list(current){return load().map(p=>({...publicProfile(p),current:p.id===current,running:running(p.id)}))}
  function save(profiles){realDir(root);write(metadata,{version:1,profiles})}
- function start(id,current){
+ function start(id,current,showQueue=false){
   const p=get(id)
   required(p.status==='active','Сначала восстановите профиль')
   if(id===current)return {profile:publicProfile(p),alreadyCurrent:true}
   profileDir(id,{create:true})
-  const child=launch(id)
+  const child=launch(id,showQueue)
   if(Number.isInteger(child?.pid)&&child.pid>0)pending.set(id,child.pid)
   return {profile:publicProfile(p),launched:true}
  }
  function handle(op,a={},current=PRIMARY,entitled=()=>false){
   required(entitled()===true,'Нужна активная подписка Чатик Pro')
   if(op==='list')return {profiles:list(current),current,limit:LIMIT,manage:current===PRIMARY}
-  if(op==='open')return start(a.id,current)
+  if(op==='open')return start(a.id,current,a.showQueue===true)
   required(current===PRIMARY,'Управляйте профилями из основного окна')
   const profiles=load()
   if(op==='create'){

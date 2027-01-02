@@ -19,8 +19,9 @@ const profilesModule=require('./working-profiles')
 const releaseContract=require('./release-contract'),currentRelease=require('../package.json').version
 const defaultUserData=app.getPath('userData')
 let workProfileId,workProfile
-const workProfiles=profilesModule.registry(defaultUserData,{launch:id=>{
+const workProfiles=profilesModule.registry(defaultUserData,{launch:(id,showQueue)=>{
  const args=profilesModule.launchArgs(id,{packaged:app.isPackaged,root:path.join(__dirname,'..')})
+ if(showQueue)args.push('--chatik-show-queue')
  const child=spawn(process.execPath,args,{cwd:app.isPackaged?path.dirname(process.execPath):path.join(__dirname,'..'),detached:true,stdio:'ignore',env:profilesModule.launchEnv(process.env),windowsHide:false})
  child.once('error',()=>{})
  if(!child.pid)throw Error('Не удалось открыть окно профиля')
@@ -167,10 +168,15 @@ function run(cmd, args, opts = {}) {
 
 let mainWin = null;
 let workspaceCtl;
-app.on('second-instance',()=>{
+app.on('second-instance',(_event,argv)=>{
   if(!mainWin||mainWin.isDestroyed())return;
   if(mainWin.isMinimized())mainWin.restore();
   mainWin.show();mainWin.focus();
+  // Only an already authenticated target window can show its own queue.
+  // This navigation hint carries no credentials, task content or authority.
+  if(argv?.includes('--chatik-show-queue')&&argv.includes('--chatik-profile='+workProfileId)&&workspaceCtl&&isAuthorized()&&isPro()&&localTest()&&!lightSession()){
+   mainWin.webContents.send('work:event',{kind:'command-center:show-queue',profileId:workProfileId})
+  }
 });
 function isMainFrame(e){return !!(mainWin&&!mainWin.isDestroyed()&&e?.sender===mainWin.webContents&&e.senderFrame===mainWin.webContents.mainFrame)}
 function handle(channel,fn){ipcMain.handle(channel,(e,...args)=>{if(!isMainFrame(e))throw Error('Недоступно');return fn(e,...args)})}
@@ -361,7 +367,12 @@ async function prepareLogin(){
   return nestBrowser.open(url,signal)
  }
 }
-workspaceCtl=require('./workspace').workspace({guard,lightSession,backend:CONFIG.backendUrl,win:()=>mainWin,proxyUrl,proxy,isAuthorized,neuroOfficeEnabled:()=>internalNeuroOffice&&isAuthorized()&&!lightSession(),prepareLogin,setLocalTest,localTest,loadSettings,saveSettings,encrypt:enc,decrypt:dec,mediaPreview,workProfile:workProfileView,activityShare:{base:workProfiles.root,profiles:()=>workProfiles.list(workProfileId),authorized:isPro}})
+workspaceCtl=require('./workspace').workspace({guard,lightSession,backend:CONFIG.backendUrl,win:()=>mainWin,proxyUrl,proxy,isAuthorized,neuroOfficeEnabled:()=>internalNeuroOffice&&isAuthorized()&&!lightSession(),prepareLogin,setLocalTest,localTest,loadSettings,saveSettings,encrypt:enc,decrypt:dec,mediaPreview,workProfile:workProfileView,openWorkingProfile:(id,showQueue)=>{
+ const r=workProfiles.handle('open',{id,showQueue},workProfileId,isPro)
+ syncProfileIdentity()
+ if(showQueue&&r.alreadyCurrent)mainWin.webContents.send('work:event',{kind:'command-center:show-queue',profileId:id})
+ return r
+},activityShare:{base:workProfiles.root,profiles:()=>workProfiles.list(workProfileId),authorized:isPro}})
 
 guard('ssh:generate', async () => {
   const dir = path.join(app.getPath('userData'), 'ssh');

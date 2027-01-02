@@ -64,7 +64,7 @@ html body .layout #workbench #welcome h1{font-size:clamp(23px,3vw,31px)!importan
 html body .layout #workbench #welcome>p{font-size:15px;font-weight:400;color:var(--muted);margin:7px 0 21px}
 body .layout #code #inputArea #quotaAlert{border:none!important;background:transparent!important;min-height:26px;height:auto;font-weight:500;padding:4px 8px;box-shadow:none;text-align:left;font-size:13px;margin:0 0 4px}
 body .layout #code #inputArea #quotaAlert:hover{background:var(--hover28)!important}
-html body .layout #code #inputArea #composer{border:1px solid color-mix(in srgb,var(--ink) 19%,var(--card))!important;box-shadow:0 4px 15px #0000000c,0 1px 2px #0001!important;border-radius:21px!important;background:var(--card)!important;padding:13px 14px}
+html body .layout #code #inputArea #composer{border:1px solid color-mix(in srgb,var(--ink) 19%,var(--card))!important;box-shadow:0 4px 15px #0000000c,0 1px 2px #0001!important;border-radius:var(--nd-input-radius,21px)!important;background:var(--card)!important;padding:13px 14px}
 html body .layout #code #inputArea #composer:focus-within{border-color:color-mix(in srgb,var(--ink) 43%,var(--card))!important;box-shadow:0 4px 17px #0001!important}
 body .layout #code #composer #prompt{background:transparent;font-size:16px!important;line-height:1.55;min-height:52px!important;padding:3px 4px;font-weight:400;outline:none!important}
 body .layout #code #composer #prompt::placeholder{color:var(--muted);opacity:1}

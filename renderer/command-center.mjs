@@ -190,7 +190,7 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
  }
  button.onclick=()=>open('all');if(notificationButton)notificationButton.onclick=()=>open('local')
  dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);if(scrollFrame)cancelAnimationFrame(scrollFrame);scrollFrame=0;seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();closeQuotaPanel();overviewHost.replaceChildren();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
- return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();overviewHost.replaceChildren();snapshot=null},sync(){button.hidden=!allowed();setDispatchVisibility();notifications?.sync()},notificationEvent(){notifications?.event()},
+ return {refresh,showQueue(){if(!allowed()||!canDispatch())return false;open();jumpTo(queueJump);return true},clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();overviewHost.replaceChildren();snapshot=null},sync(){button.hidden=!allowed();setDispatchVisibility();notifications?.sync()},notificationEvent(){notifications?.event()},
   voiceProposal(p,{openPanel=true}={}){if(!allowed()||!canDispatch()||!dispatcher.voiceProposal(p))return false;if(openPanel){open();jumpTo(queueJump)}return true},
   resolveVoice(id,accept){return dispatcher.resolveVoice(id,accept)},
   voiceClear(ids){dispatcher.voiceClear(ids)}}
