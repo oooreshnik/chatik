@@ -1,14 +1,14 @@
 'use strict'
 // QA25=preview electron tests/workshops-22-maya-electron.cjs
-// Generate two five-second local fixtures in qa/preview25 with ffmpeg:
-// ffmpeg -f lavfi -i testsrc2=s=480x270:r=20:d=5 -f lavfi -i anullsrc=r=44100:cl=stereo -shortest -c:v libx264 -movflags +faststart -c:a aac test.mp4
-// ffmpeg -i test.mp4 -vf hue=h=90 -c:v libvpx -speed 8 -c:a libopus test.webm
+// Generate the two five-second local fixtures with node tests/preview-25-media.cjs --generate
 const fs=require('node:fs'),path=require('node:path')
 module.exports=async({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask})=>{
  const out=path.join(repo,'qa','preview25'),before=!!process.env.PREVIEW24_ASAR
  const shot=async label=>{await wait(300);win.webContents.invalidate();const pic=await win.webContents.capturePage();ok(!pic.isEmpty(),'capture '+label);fs.writeFileSync(path.join(out,(before?'before-':packed?'asar-':'after-')+label+'.png'),pic.toPNG())}
  for(const ext of ['mp4','webm'])fs.copyFileSync(path.join(out,'test.'+ext),path.join(project,'Клип 1.'+ext))
  fs.writeFileSync(path.join(project,'player.mjs'),'export const title="Медиатека"')
+ fs.writeFileSync(path.join(project,'dynamic.html'),`<!doctype html><meta charset="utf-8"><body>
+ <script>const v=document.createElement("video");v.src="Клип 1.webm";v.controls=true;document.body.append(v)</script>`)
  fs.writeFileSync(path.join(project,'index.html'),`<!doctype html><meta charset="utf-8"><style>
  *{box-sizing:border-box}body{margin:0;padding:5%;background:#102332;color:white;font:16px/1.5 system-ui}
  h1{font-size:clamp(24px,4vw,36px);margin:0 0 1em}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:20px}
@@ -33,6 +33,7 @@ module.exports=async({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,f
  const run=expr=>frame.executeJavaScript(expr,true)
  const state=()=>run("({heading:document.querySelector('h1')?.textContent,video:[...document.querySelectorAll('video')].map(v=>({width:v.videoWidth,error:v.error?.code}))})")
  console.log(await state())
+ if(!before)await until("document.querySelector('#toast').hidden",'chat completion toast closed')
  await shot('wide')
  if(before){ok((await state()).video.length<2,'2.4 stripped static video');return}
  for(let i=0;i<100;i++){
@@ -46,7 +47,6 @@ module.exports=async({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,f
  ok(await run("typeof require==='undefined'&&typeof process==='undefined'&&typeof window.nest==='undefined'&&globalThis.origin==='null'"),'no Node, bridge or shared origin')
  ok(await run("(()=>{try{void parent.document;return false}catch{return true}})()"),'parent DOM is inaccessible')
  ok(await run("fetch('settings.json').then(r=>!r.ok).catch(()=>true)"),'private types not served')
- ok(await run("fetch('https://invalid.test/blocked').then(()=>false,()=>true)"),'no network')
  ok(await run("fetch('Клип 1.webm',{headers:{Range:'bytes=10-29'}}).then(async r=>r.status===206&&(await r.arrayBuffer()).byteLength===20)"),'range fetch in sandbox')
  await run("Promise.all(Array.from(document.querySelectorAll('video'),v=>v.play())).then(()=>true)")
  await wait(500)
@@ -122,6 +122,7 @@ module.exports=async({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,f
  await shot('restored-paired')
  await click('#together')
  await until("!document.querySelector('.layout').classList.contains('paired')",'single preview restored')
+ ok(await run("fetch('https://invalid.test/blocked').then(()=>false,()=>true)"),'no network')
   await run("document.querySelector('video').play().then(()=>true)")
  await click('#previewClose')
  await until("document.querySelector('#previewBox').hidden",'closed')
@@ -144,6 +145,17 @@ module.exports=async({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,f
  await until("!!document.querySelector('dialog[open] #decisionOK')",'explicit re-consent')
  await click('#decisionOK')
  await until("document.querySelector('#preview').src.startsWith('chatik-site:')",'site active before switch')
+ await q("(()=>{const a=document.querySelector('#previewAddress');a.value='dynamic.html';a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()")
+ await until("!!document.querySelector('dialog[open] #decisionOK')",'script-only preview permission')
+ await click('#decisionOK')
+ await until("document.querySelector('#previewStatus').textContent.includes('Выберите «JS и медиа»')",'blocked dynamic player guidance')
+ ok(await q("!document.querySelector('#previewSite').hidden&&document.querySelector('#preview').src.endsWith('preview-shell.html')"),'dynamic player offers site mode without automatic grant')
+ await click('#previewSite')
+ await until("!!document.querySelector('dialog[open] #decisionOK')",'explicit site grant for generated player')
+ await click('#decisionOK')
+ await until("document.querySelector('#preview').src.startsWith('chatik-site:')&&document.querySelector('#previewStatus').textContent.includes('без сети')",'dynamic player site active')
+ const dynamic=win.webContents.mainFrame.frames.find(f=>f.url.startsWith('chatik-site:'))
+ ok(dynamic&&await dynamic.executeJavaScript("document.querySelector('video').play().then(()=>document.querySelector('video').videoWidth===480)",true),'JS-only page plays local media after explicit consent')
  await click('#project')
  await until("!document.querySelector('#preview').getAttribute('src')&&document.querySelector('#previewBox').hidden",'project changed')
  ok(!win.webContents.mainFrame.frames.some(f=>f.url.startsWith('chatik-site:')),'project switch destroys player frame')

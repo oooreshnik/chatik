@@ -17,8 +17,12 @@ if(restart){
 }
 let chooseFolder=other;dialog.showOpenDialog=async()=>({canceled:false,filePaths:[chooseFolder]});app.setPath('userData',home);app.setPath('documents',home);app.setPath('sessionData',path.join(home,'sessionData'));
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');
+if(process.env.QA25==='preview'){
+ app.commandLine.appendSwitch('force-prefers-reduced-motion')
+ app.commandLine.appendSwitch('force-device-scale-factor','1')
+}
 if(process.env.QA24){
- if(process.env.QA24.startsWith('wind')||process.env.QA24==='team')app.commandLine.appendSwitch('force-prefers-reduced-motion')
+ if(process.env.QA24.startsWith('wind')||process.env.QA24==='team'||process.env.QA25==='queue')app.commandLine.appendSwitch('force-prefers-reduced-motion')
  const {ipcMain}=require('electron'),handle=ipcMain.handle.bind(ipcMain)
  ipcMain.handle=(channel,fn)=>handle(channel,channel!=='work:call'?fn:async(e,op,...args)=>{
   if(process.env.QA24==='team'&&op.startsWith('voice:')){
@@ -217,12 +221,13 @@ async function run(){
   if(process.env.OFFICE_TEST_MARKER)fs.writeFileSync(path.join(home,'office-test-marker'),process.env.OFFICE_TEST_MARKER,{flag:'wx'})
   return
  }
+ if(process.env.QA25==='queue')return require('./parallel-25-ui.cjs')({win,q,click,until,wait,ok,repo,packed,sendPrompt,calls:()=>providerCalls,finishTask:()=>finishTask()})
  if(process.env.QA25==='preview')return require('./preview-25-electron.cjs')({win,q,click,until,wait,ok,repo,project,packed,sendPrompt,finishTask:()=>finishTask?.()})
  if(process.env.QA24)return require('./review-24.cjs')({win,q,click,until,wait,ok,repo,sendPrompt,finishTask:()=>finishTask()})
  const scenario=process.env.QA23==='office'?'./office-23.cjs':process.env.QA23?'./review-23.cjs':'./workshops-22-maya-scenario.cjs'
  await require(scenario)({win,q,click,until,wait,ok,repo,packed,home})
 }
-app.on('browser-window-created',(_,w)=>{if(win)return;win=w;win.webContents.on('console-message',(_,level,msg)=>{if(level>=2)console.log(msg.slice(0,170))});win.hide();win.webContents.setBackgroundThrottling(false);win.webContents.once('did-finish-load',()=>{run().then(()=>finish(0),e=>finish(1,e))})});
+app.on('browser-window-created',(_,w)=>{if(win)return;win=w;win.webContents.on('console-message',(_,level,msg)=>{if(level>=2)console.log(msg.replace(/chatik-(site|media):[^\s'"]+/gi,'chatik-$1:[redacted]').slice(0,170))});win.hide();win.webContents.setBackgroundThrottling(false);win.webContents.once('did-finish-load',()=>{run().then(()=>finish(0),e=>finish(1,e))})});
 app.whenReady().then(()=>session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}))).catch(e=>finish(1,e));
 setTimeout(()=>finish(2,Error('Full app fixture timeout')),245000).unref();require(path.join(base,'main.js'));
 

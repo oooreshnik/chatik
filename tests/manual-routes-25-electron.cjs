@@ -8,8 +8,14 @@ app.setPath('userData',temp)
 app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('disable-gpu')
 app.commandLine.appendSwitch('force-device-scale-factor','1')
-const registry=require('../main/working-profiles').registry(temp)
-const f=require('./manual-routes-25-fixture.cjs')({registry}),ctl=f.wizard()
+// CHECK_ASAR=1 tests the packaged registry, route transport and wizard logic.
+// The renderer remains the standalone bundle prepared above.
+const packed=process.env.CHECK_ASAR==='1',pkg=require('../package.json')
+const base=packed?path.resolve(__dirname,'..',pkg.build.directories.output,'win-unpacked/resources/app.asar'):path.resolve(__dirname,'..')
+assert.equal(require(path.join(base,'package.json')).version,pkg.version)
+const main=name=>require(path.join(base,'main',name))
+const registry=main('working-profiles').registry(temp)
+const f=require('./manual-routes-25-fixture.cjs')({registry,main}),ctl=f.wizard()
 const preload=path.join(temp,'preload.cjs')
 fs.writeFileSync(preload,"const {contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('testWizard',(op,args)=>ipcRenderer.invoke('test:onboard',op,args))")
 for(const name of ['wizard.js','wizard.css'])fs.copyFileSync(path.join(out,name),path.join(temp,name))
@@ -31,7 +37,7 @@ app.whenReady().then(async()=>{
    await wait(250)
    assert(await q('document.querySelector(".pro-welcome").scrollWidth<=document.querySelector(".pro-welcome").clientWidth+1'))
    const image=await w.webContents.capturePage()
-   assert(!image.isEmpty());fs.writeFileSync(path.join(out,label+'-'+width+'.png'),image.toPNG())
+   assert(!image.isEmpty());fs.writeFileSync(path.join(out,(packed?'asar-':'')+label+'-'+width+'.png'),image.toPNG())
   }
   w.setContentSize(1280,820)
  }

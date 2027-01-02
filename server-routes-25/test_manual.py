@@ -156,6 +156,47 @@ class Manual(unittest.TestCase):
         for marker in (route["offer_id"], route["id"], self.lic["key"], "private.", ".invalid"):
             self.assertNotIn(marker, logs)
 
+    def test_stale_flexible_validation_preserves_recovery(self):
+        route = self.req("offer", 1)["route"]
+        self.assertTrue(self.req("bind", route=route)["ok"])
+        with self.sql:
+            self.sql.execute("UPDATE proxy_geoip_current SET checked_at=checked_at-301000, started_at=started_at-301000 WHERE proxy_id=3")
+        for action in ("validate", "bind", "offer"):
+            result = self.req(action, 1) if action == "offer" else self.req(action, route=route)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["error"], "SECOND_UNVERIFIED")
+            self.assertNotIn("proxy", result)
+        self.assertIsNone(self.sql.execute("SELECT activated FROM pro_manual_offers").fetchone()[0])
+        self.record(3, "NL")
+        self.assertEqual(self.req("offer", 1)["route"]["id"], route["id"])
+        self.assertTrue(self.req("cancel", route=route)["ok"])
+        self.assertTrue(self.req("cancel", route=route)["ok"])
+        self.assertEqual(self.call(**self.base)["route"]["id"], self.pid)
+
+    def test_reenable_requires_a_new_probe_even_if_recent(self):
+        def toggle():
+            for action in ("disable", "enable"):
+                manual.configure(self.sql, 3, action=action)
+            self.assertNotIn(self.candidates[1], self.req("list")["candidates"])
+
+        def verified(*_):
+            now = manual.now_ms()
+            return dict(status="verified", source="ipinfo+ipwhois", observed_country="NL",
+                        checked_at=now, started_at=now-1, expires_at=now+600000, connection_verified=True)
+
+        def delayed(*args):
+            toggle()
+            return verified(*args)
+
+        toggle()
+        with self.assertRaises(api.geoip_admin.Unavailable):
+            api.geoip_admin.verify_one(self.path, 3, run_probe=delayed)
+        self.assertNotIn(self.candidates[1], self.req("list")["candidates"])
+        with patch.object(api.geoip_admin, "probe", side_effect=verified) as probe:
+            api.geoip_admin.verify_one(self.path, 3, run_probe=probe)
+            probe.assert_called_once()
+        self.assertIn(self.candidates[1], self.req("list")["candidates"])
+
     def test_expiry_revocation(self):
         route = self.req("offer", 1)["route"]
         with patch.object(manual, "now_ms", return_value=manual.now_ms()+301000):

@@ -23,6 +23,12 @@ def install(db):
         license_id INTEGER NOT NULL REFERENCES licenses(id)
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS candidate_owner ON pro_candidates(license_id)")
+    # A probe runs outside SQLite. Disable + enable must invalidate even an
+    # in-flight observation of an otherwise unchanged endpoint.
+    db.execute("""CREATE TABLE IF NOT EXISTS pro_probe_generation (
+        proxy_id INTEGER PRIMARY KEY REFERENCES proxies(id) ON DELETE CASCADE,
+        generation INTEGER NOT NULL
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS pro_manual_offers (
         license_id INTEGER PRIMARY KEY REFERENCES licenses(id),
         candidate_id TEXT NOT NULL UNIQUE REFERENCES pro_candidates(candidate_id),
@@ -116,8 +122,11 @@ def configure(db, pid, *, action, name=None, license_id=None):
         if action in ("disable", "enable"):
             if action == "disable":
                 db.execute("UPDATE proxies SET status='disabled' WHERE id=?", (pid,))
-            else:
-                db.execute("UPDATE proxies SET status='quarantined' WHERE id=? AND status='disabled'", (pid,))
+            elif row["status"] == "disabled":
+                db.execute("UPDATE proxies SET status='quarantined' WHERE id=?", (pid,))
+                db.execute("""INSERT INTO pro_probe_generation(proxy_id,generation) VALUES(?,1)
+                    ON CONFLICT(proxy_id) DO UPDATE SET generation=generation+1""", (pid,))
+                db.execute("DELETE FROM proxy_geoip_current WHERE proxy_id=?", (pid,))
         elif action == "publish":
             if (not isinstance(name, str) or not re.fullmatch(r"[a-zA-Zа-яА-ЯёЁ0-9 ()-]{1,40}", name.strip())
                     or row["type"] not in ("http", "https") or type(license_id) is not int
@@ -237,6 +246,11 @@ def handle(db, lic, hwid, first, second, *, action, profile_id, policy, route_id
         if tag != offer["endpoint_tag"] or row["country"] != offer["country"] or now_ms() >= offer["expires"]:
             return _error("OFFER_EXPIRED")
 
+    # A flexible pin with stale proof is rejected by the client. Never count
+    # that response as first activation or consume its rollback window.
+    metadata = legacy.secondary_metadata(db, row["id"], row["country"])
+    if policy == "flexible" and not metadata["connection_verified"]:
+        return _error("SECOND_UNVERIFIED")
     result = legacy._validate(db, lic["key"], hwid)
     if not result["ok"]:
         db.rollback()
@@ -256,7 +270,7 @@ def handle(db, lic, hwid, first, second, *, action, profile_id, policy, route_id
     result["route"] = dict(protocol=2, slot=2, id=offer["route_id"], candidate_id=candidate_id,
                            profile_id=profile_id, country=row["country"], region_policy=policy, bound=bound,
                            **legacy.route_health(db, row["id"], row["country"]),
-                           **legacy.secondary_metadata(db, row["id"], row["country"]))
+                           **metadata)
     if action != "validate":
         result["route"].update(offer_id=offer["offer_id"],
                                expires_at=datetime.fromtimestamp(offer["expires"] / 1000, timezone.utc).isoformat())

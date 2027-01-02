@@ -77,3 +77,27 @@ test('terminal registry routes output, resize and shutdown to the owning session
  await Promise.resolve();assert.deepEqual(release,['a']);assert.equal(reg.size,1)
  reg.closeAll();assert.equal(reg.size,0)
 })
+
+test('waiting turns are selectable past the execution cap and cannot leak a stale status after failed startup',async()=>{
+ const active=require('../main/active-projects'),log=[],running=[]
+ const gate=require('../main/turn-admission').admission({limit:1,active:()=>[...running],notify:(r,status,phase='status')=>log.push([r.turnId,status,phase])})
+ const request=i=>({profileId:'me',projectId:'p',chatId:'c'+i,turnId:'t'+i,provider:'codex',root:'r',executionRoot:'r',write:true})
+ const rows=Array.from({length:10},(_,i)=>request(i)),db={chats:rows.map(r=>({id:r.chatId,projectId:r.projectId,root:r.root})),projectRegistry:[{id:'p',root:'r',name:'P',status:'active'}]}
+ const first=await gate.reserve(rows[0]),pending=rows.slice(1).map(r=>gate.reserve(r))
+ assert.equal(gate.pending().length,9);assert.equal(gate.hasChat('c1'),true)
+ const last=active.snapshot(db,gate.pending()).rows.at(-1)
+ assert.equal(last.turnId,'t9');assert.equal(last.status,'queued');assert.equal(last.providerStarted,false)
+ assert.equal(active.openTarget(db,gate.pending(),null,last).chatId,'c9')
+ assert.equal(active.openTarget(db,[{...gate.pending().at(-1),projectId:'old'}],null,last),null)
+ first.release()
+ const second=await pending.shift()
+ assert.equal(gate.pending()[0].status,'preparing')
+ second.release()
+ assert.deepEqual(log.filter(x=>x[0]==='t1'),[['t1','queued','status'],['t1','preparing','status'],['t1','error','end']])
+ const third=await pending.shift()
+ running.push(rows[2]);third.release()
+ assert.equal(log.some(x=>x[0]==='t2'&&x[2]==='end'),false)
+ const cancelled=Promise.all(pending.map(p=>assert.rejects(p,/снята с очереди/)))
+ gate.clear();await cancelled
+ assert.deepEqual(gate.pending(),[]);assert.equal(gate.hasChat('c1'),false)
+})

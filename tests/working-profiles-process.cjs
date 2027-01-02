@@ -1,5 +1,10 @@
 'use strict'
-const {app}=require('electron'),fs=require('node:fs'),path=require('node:path'),wp=require('../main/working-profiles')
+const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+const pkg=require('../package.json')
+const archive=path.resolve(__dirname,'..',pkg.build.directories.output,'win-unpacked/resources/app.asar')
+const packed=process.env.CHECK_ASAR==='1'
+if(packed&&require(path.join(archive,'package.json')).version!==pkg.version)throw Error('wrong ASAR version')
+const wp=packed?require(path.join(archive,'main/working-profiles.js')):require('../main/working-profiles')
 // Synthetic Electron processes; no UI, license server or userData of installed application.
 const base=process.env.CHATIK_PROFILE_TEST_HOME
 if(!base)throw Error('test fixture only')

@@ -228,7 +228,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 // capability, approved route, two agreeing public IP proofs and explicit consent.
 // Development hotfix only: geography is advisory after a dual-source public-IP proof.
 // This does not change the route's signed/pinned country or server policy.
-const regionAdvisory=require('../package.json').version==='2.5.0-preview.2'
+const regionAdvisory=require('../package.json').version==='2.5.0-preview.3'
 const {guard,clear,login,proxy,isAuthorized,profileInfo,lightSession,setLocalTest,localTest,isPro}=require('./setup')({validate,saveSettings,loadSettings,fetchJson,run,authorize:isMainFrame,secondaryProfile,profileActive:()=>!secondaryProfile||workProfiles.secondaryActive(workProfileId),proOnboarding:{
   regionAdvisory,
   profileId:workProfileId,secondary:secondaryProfile,getName:()=>workProfiles.get(workProfileId).name,getIdentity:()=>workProfiles.get(workProfileId).identity??null,inspectEnvironment:()=>require('./onboarding-environment').inspectEnvironment({base:app.getPath('userData'),root:workProfiles.root}),
