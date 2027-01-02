@@ -31,9 +31,9 @@ app.whenReady().then(async()=>{
   assert.equal(response?.id,id);return response.response.result
  }
  await call('assistant:arm',{dispatcher:false});let a=await call('assistant:start',{...context,dispatcher:false});ws.emit('open');ws.emit('message',{setupComplete:{}})
- assert.ok(!JSON.stringify(sent.at(-1)).includes('list_profiles'));assert.equal((await ask('list_profiles',{},'denied')).ok,false);assert.equal(submitted.length,0);await call('assistant:stop')
+ assert.ok(!JSON.stringify(sent.findLast(m=>m.setup)).includes('list_profiles'));assert.equal((await ask('list_profiles',{},'denied')).ok,false);assert.equal(submitted.length,0);await call('assistant:stop')
  await call('assistant:arm',{dispatcher:true});a=await call('assistant:start',{...context,dispatcher:true});ws.emit('open');ws.emit('message',{setupComplete:{}})
- assert.match(JSON.stringify(sent.at(-1)),/list_profiles/)
+ assert.match(JSON.stringify(sent.findLast(m=>m.setup)),/list_profiles/)
  let profiles=await ask('list_profiles',{},'list');assert.equal(profiles.profiles[0].name,'Fixture target');assert.ok(!JSON.stringify(profiles).includes(identity));assert.ok(!JSON.stringify(profiles).includes(epoch))
  const prompt={profileId:'fixture-target',projectId:'target-project',chatId:'target-chat',access:'read',prompt:'Synthetic prompt'}
  let p=await ask('propose_task',prompt,'proposal1')
