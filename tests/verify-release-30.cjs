@@ -6,9 +6,25 @@ const asar=require('@electron/asar'),pkg=require('../package.json'),config=requi
 const root=path.resolve(__dirname,'..'),out=path.resolve(root,pkg.build.directories.output),resources=path.join(out,'win-unpacked','resources'),archive=path.join(resources,'app.asar')
 const installer=path.join(out,pkg.build.artifactName.replace('${ext}','exe')),sha=b=>crypto.createHash('sha256').update(b).digest('hex')
 const file=p=>{const stat=fs.lstatSync(p);assert(stat.isFile()&&!stat.isSymbolicLink(),'Not a regular artifact: '+p);return fs.readFileSync(p)}
-assert(contract.verifyBuildIdentity(pkg,config));assert.equal(pkg.version,'3.0.0-preview.2');assert.equal(pkg.build.npmRebuild,false)
+assert(contract.verifyBuildIdentity(pkg,config));assert.equal(pkg.version,'3.1.0-preview.1');assert.equal(pkg.build.npmRebuild,false)
 const packed=JSON.parse(asar.extractFile(archive,'package.json').toString('utf8'))
 assert.equal(packed.version,pkg.version);assert.equal(packed.productName,pkg.build.productName);assert.equal(packed.main,pkg.main)
+const payload=a=>asar.listPackage(a).map(p=>p.slice(1)).filter(p=>!asar.statFile(a,p).files)
+const files=payload(archive),deps=files.filter(p=>p.startsWith('node_modules'+path.sep)).sort()
+assert.deepEqual(files.filter(p=>!deps.includes(p)).sort(),pkg.build.files.map(p=>path.normalize(p)).sort(),'Unexpected ASAR payload')
+assert.deepEqual(files.filter(p=>asar.statFile(archive,p).unpacked),[path.normalize('main/voice-worker.js')])
+for(const p of deps){
+ const data=asar.extractFile(archive,p),source=file(path.join(root,p))
+ if(path.basename(p)==='package.json'){
+  const a=JSON.parse(data),b=JSON.parse(source);assert.equal(a.name,b.name);assert.equal(a.version,b.version)
+ }else assert.equal(sha(data),sha(source),p)
+}
+const previous=process.env.QA_PREVIOUS_ASAR
+if(previous){
+ assert.equal(sha(file(previous)),'f6aff463176a35e4d22992887b7e1377a11c4ef39c6fb2fa13374737199efa71')
+ assert.deepEqual(payload(previous).filter(p=>p.startsWith('node_modules'+path.sep)).sort(),deps)
+ for(const p of deps)assert.equal(sha(asar.extractFile(archive,p)),sha(asar.extractFile(previous,p)),p)
+}
 let exact=0
 for(const rel of pkg.build.files){
  // electron-builder rewrites package.json with extraMetadata and prunes fields.
@@ -21,4 +37,4 @@ assert.equal(fs.statSync(path.join(resources,'ChatikDeviceStageNative.exe')).siz
 for(const r of ['resource-tree.exe','github-mcp.cjs','subagent-mcp.cjs','pty/prebuilds/win32-x64/pty.node'])assert(fs.statSync(path.join(resources,r)).isFile(),'Missing resource '+r)
 const exe=file(installer);assert(exe.subarray(0,2).equals(Buffer.from('MZ')),'Invalid PE signature')
 const offset=exe.readUInt32LE(60);assert(offset>=64&&offset+24<=exe.length&&exe.subarray(offset,offset+4).equals(Buffer.from('50450000','hex')),'Invalid PE header')
-console.log(JSON.stringify({version:pkg.version,buildVersion:pkg.build.buildVersion,identity:contract.APP_ID,lineage:contract.LINEAGE,allowlistEntries:pkg.build.files.length,exactPayloadFiles:exact,asar:{path:archive,bytes:fs.statSync(archive).size,sha256:sha(file(archive))},installer:{path:installer,bytes:exe.length,sha256:sha(exe)},nativeHelperSha256:catalog.helperSha256,disclaimer:'Artifact and ASAR verification only; no install or live account/hardware tested'},null,2))
+console.log(JSON.stringify({version:pkg.version,buildVersion:pkg.build.buildVersion,identity:contract.APP_ID,lineage:contract.LINEAGE,totalFiles:files.length,dependencies:deps.length,comparedToPreview2:!!previous,allowlistEntries:pkg.build.files.length,exactPayloadFiles:exact,asar:{path:archive,bytes:fs.statSync(archive).size,sha256:sha(file(archive))},installer:{path:installer,bytes:exe.length,sha256:sha(exe)},nativeHelperSha256:catalog.helperSha256,disclaimer:'Artifact and ASAR verification only; no install or live account/hardware tested'},null,2))
