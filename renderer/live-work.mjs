@@ -4,8 +4,8 @@ import {imageInspector} from './image-inspector.mjs'
 import publicMeta from '../main/live-work-public.js'
 export const operationLabel=publicMeta.operationLabel
 const TYPES={command:'Команда',file:'Изменение файлов',mcp:'MCP-инструмент',plan:'План работы',context:'Контекст',model:'Модель',warning:'Предупреждение',hook:'Обработчик',web:'Поиск',agent:'Подагент', 'image-view':'Просмотр изображения','image-generation':'Генерация изображения'}
-const PHASES={started:'Начато',updated:'В процессе',completed:'Завершено',failed:'Ошибка'}
-const phaseLabel=e=>e.type==='image-view'&&e.phase==='completed'?'Просмотрено':({completed:'Завершено',success:'Завершено',succeeded:'Завершено',failed:'Ошибка',error:'Ошибка',stopped:'Остановлено',cancelled:'Отменено',interrupted:'Прервано',declined:'Отклонено',rejected:'Отклонено',unavailable:'Недоступно',blocked:'Заблокировано',skipped:'Пропущено'})[e.status]||PHASES[e.phase]
+const PHASES={notice:'Уведомление',started:'Начато',updated:'В процессе',completed:'Завершено',failed:'Ошибка'}
+const phaseLabel=e=>e.type==='warning'?'Codex · '+(e.count||1):e.type==='image-view'&&e.phase==='completed'?'Просмотрено':({completed:'Завершено',success:'Завершено',succeeded:'Завершено',failed:'Ошибка',error:'Ошибка',stopped:'Остановлено',cancelled:'Отменено',interrupted:'Прервано',declined:'Отклонено',rejected:'Отклонено',unavailable:'Недоступно',blocked:'Заблокировано',skipped:'Пропущено'})[e.status]||PHASES[e.phase]
 const NUMS=['durationMs','exitCode','outputBytes','progressCount','fileCount','added','removed','changed','diffAdded','diffRemoved','completedCount','totalCount','subagentCount','count']
 const MAX_ITEMS=100,MAX_TURNS=12,MAX_CHATS=10,MAX_IMAGES=6,MAX_DATA=350_000
 const ID=/^[A-Za-z0-9._:-]{1,120}$/,MODEL=/^(?:gpt-\d(?:\.\d+)?(?:-[a-z]{2,12}){0,3}|codex(?:-[a-z]{2,12}){0,3}|o[134](?:-[a-z]{2,12}){0,2}|astra[- ]?\d(?:\.\d+)?(?:-[a-z]{2,12}){0,2})$/i,TOKEN=/^[a-f0-9]{64}$/
@@ -101,7 +101,10 @@ function metrics(e){
  if(e.type==='agent'&&integer(e.subagentCount))out.push('Подагентов: '+fmtNum(e.subagentCount))
  if(e.type==='model'&&(e.modelFrom||e.modelTo))out.push([e.modelFrom,e.modelTo].filter(Boolean).join(' → '))
  if(e.type==='context'&&['compact','compaction','compacted'].includes(e.action))out.push('Компактизация контекста')
- if(e.type==='warning')out.push(({'rate-limit':'Лимит провайдера',context:'Ограничение контекста',model:'Смена модели',quota:'Ограничение квоты',approval:'Требуется подтверждение',configWarning:'Предупреждение конфигурации',deprecationNotice:'Устаревшая возможность'})[e.warningCode]||'Провайдер сообщил предупреждение без безопасных подробностей')
+ if(e.type==='warning'){
+  const labels={'rate-limit':'Достигнут лимит запросов. Проверьте время сброса в аккаунте.',quota:'Квота ограничена. Откройте лимиты аккаунта.',approval:'Ожидается подтверждение. Проверьте действие перед ответом.',configWarning:'Проверьте конфигурацию Codex.',deprecationNotice:'Устаревшая возможность Codex.',guardianWarning:'Предупреждение защиты Codex. Проверьте запрошенное действие и права.',security:'Проверьте безопасность действия и права.',blocked:'Действие заблокировано. Проверьте ограничения профиля.'}
+  out.push(Object.hasOwn(labels,e.warningCode)?labels[e.warningCode]:'Уведомления провайдера · '+(e.count||1))
+ }
  if(e.type==='web'&&['openPage','findInPage','search'].includes(e.action))out.push(({openPage:'Открытие страницы',findInPage:'Поиск на странице',search:'Поиск'})[e.action])
  if(e.truncated)out.push('Часть метаданных ограничена')
  if(e.preview)out.push(e.preview.width+' × '+e.preview.height)
@@ -205,7 +208,7 @@ export function mountLiveWork({host,call,context,ready=()=>true,allowed=()=>true
   const rows=items.filter(x=>turnId==null||x.turnId===turnId),byUpdate=[...rows].sort((a,b)=>a.event.at-b.event.at)
   const running=byUpdate.filter(x=>isTurnActive(x.turnId)&&publicMeta.activeEvent(x.event))
   const safe=x=>x?{type:x.event.type,phase:x.event.phase,...(x.event.action?{action:x.event.action}:{}),...(x.event.status?{status:x.event.status}:{}),...(x.event.warningCode?{warningCode:x.event.warningCode}:{})}:null
-  const current=safe(running.at(-1)),last=safe(byUpdate.at(-1))
+  const current=safe(running.at(-1)),last=safe(byUpdate.findLast(x=>x.event.type!=='warning'||publicMeta.inlineVisible(x.event)))
   return {events:rows.length,retained:true,active:running.length,current,last,label:current?operationLabel(current):last?operationLabel(last,{last:true}):''}
  }
  function renderBody(){

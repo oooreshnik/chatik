@@ -1,15 +1,15 @@
 'use strict'
 const crypto=require('node:crypto'),publicMeta=require('./live-work-public')
 const LABELS=Object.freeze({command:'Команда',file:'Изменения файлов',mcp:'MCP-инструмент',plan:'План',context:'Контекст',model:'Модель',warning:'Предупреждение',hook:'Хук',web:'Веб-действие',agent:'Агент','image-view':'Просмотр изображения','image-generation':'Создание изображения'})
-const TYPES=new Set(Object.keys(LABELS)),PHASES=new Set(['started','updated','completed','failed'])
+const TYPES=new Set(Object.keys(LABELS)),PHASES=new Set(['notice','started','updated','completed','failed'])
 const STATES=new Set(['started','running','working','in_progress','inProgress','succeeded','stopped','pending','completed','failed','cancelled','error','success','approved','rejected','unavailable','unknown','interrupted','declined','blocked','skipped'])
-const NUMBERS=['durationMs','outputBytes','progressCount','fileCount','added','removed','changed','diffAdded','diffRemoved','completedCount','totalCount','subagentCount']
+const NUMBERS=['count','durationMs','outputBytes','progressCount','fileCount','added','removed','changed','diffAdded','diffRemoved','completedCount','totalCount','subagentCount']
 const ACTIONS=new Set(['read','write','edit','add','delete','rename','search','browse','open','close','openPage','findInPage','start','finish','spawn','wait','resume','compact','compaction','model-change','switch','request','response','call','update','completed','failed'])
-const WARNING=new Set(['quota','rate-limit','context','model','approval','hook','provider','unknown','warning','configWarning','guardianWarning','deprecationNotice'])
+const WARNING=new Set(['blocked','security','quota','rate-limit','context','model','approval','hook','provider','unknown','warning','configWarning','guardianWarning','deprecationNotice'])
 const HOOKS=new Set(['pre-tool','post-tool','session-start','session-end','stop','user-prompt-submit','before-tool','after-tool','unknown','SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','Stop','SubagentStart','SubagentStop','PreCompact','PostCompact','Notification','PermissionRequest','sessionStart','userPromptSubmit','preToolUse','postToolUse','stop','subagentStart','subagentStop','preCompact','postCompact','notification','permissionRequest'])
 const model=v=>typeof v==='string'&&/^(?:gpt-\d(?:\.\d+)?(?:-[a-z]{2,12}){0,3}|codex(?:-[a-z]{2,12}){0,3}|o[134](?:-[a-z]{2,12}){0,2}|astra[- ]?\d(?:\.\d+)?(?:-[a-z]{2,12}){0,2})$/i.test(v)?v:null
 function normalize(input,now=Date.now()){
- if(!input||typeof input!=='object'||!TYPES.has(input.type)||!PHASES.has(input.phase)||typeof input.itemId!=='string'||input.itemId.length<1||input.itemId.length>512)return null
+ if(!input||typeof input!=='object'||!TYPES.has(input.type)||!PHASES.has(input.phase)||input.phase==='notice'&&input.type!=='warning'||typeof input.itemId!=='string'||input.itemId.length<1||input.itemId.length>512)return null
  const itemId=crypto.createHash('sha256').update(input.type+'\0'+input.itemId).digest('hex').slice(0,32)
  const e={type:input.type,phase:input.phase,itemId,label:LABELS[input.type],at:Number.isSafeInteger(input.at)&&input.at>0&&Math.abs(now-input.at)<=86400000?input.at:now}
  if(STATES.has(input.status))e.status=input.status

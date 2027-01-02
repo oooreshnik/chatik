@@ -47,7 +47,7 @@ function inlineVisible(e){
  if(!e)return false
  if(e.type==='image-view')return e.phase==='completed'&&!BAD.has(e.status)
  if(e.type==='web')return e.action==='search'
- if(e.type==='warning')return ['approval','guardianWarning','quota','rate-limit'].includes(e.warningCode)
+ if(e.type==='warning')return ['approval','guardianWarning','security','blocked','quota','rate-limit'].includes(e.warningCode)
  return false
 }
 const descriptions=Object.freeze({
@@ -57,7 +57,7 @@ function operationLabel(e,{last=false}={}){
  if(!e||!Object.hasOwn(descriptions,e.type))return ''
  let [verb,noun]=descriptions[e.type]
  if(e.type==='web'){const row={search:['Ищет в интернете','Поиск в интернете'],openPage:['Открывает страницу','Открытие страницы'],findInPage:['Ищет на странице','Поиск на странице']}[e.action];if(row)[verb,noun]=row}
- if(e.type==='warning'&&e.warningCode==='approval')return 'Требуется подтверждение'
+ if(e.type==='warning')return e.warningCode==='approval'?'Требуется подтверждение':'Уведомление Codex'
  if(!last&&activeEvent(e))return verb
  const phase=({cancelled:' · отменено',stopped:' · остановлено',interrupted:' · прервано',declined:' · отклонено',rejected:' · отклонено',blocked:' · заблокировано',skipped:' · пропущено',unavailable:' · недоступно',completed:' · завершено',success:' · завершено',succeeded:' · завершено',failed:' · ошибка',error:' · ошибка'})[e.status]||(e.phase==='failed'?' · ошибка':e.phase==='completed'?' · завершено':'')
  return (last?'Последнее: ':'')+noun+phase
