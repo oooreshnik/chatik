@@ -131,7 +131,22 @@ window.onunhandledrejection=e=>notify(error(e.reason))
 let assistantPanel
 const voicePanel=mountVoice({$,call,api,notify,decide,icon,allowed:()=>!!state?.localTest&&!assistantPanel?.active()&&(!working||!!live&&live.provider==='codex'&&live.chatId===current?.id&&live.root===db?.root&&!live.stopping),context:()=>({root:db?.root||'',chat:current?.id||''})})
 const assistantContext=()=>({root:db?.root||'',chat:current?.id||''})
-assistantPanel=mountAssistant({call,api,notify,beforeStart:async()=>{geminiTTS?.stop();if(localTTS?.active())await localTTS.stop()},allowed:()=>!!state&&(lightMode()||!!state.localTest)&&!voicePanel.active(),lite:()=>lightMode(),context:assistantContext,profileId:()=>db?.workProfile?.id||'primary',prepareScope:prepareVoiceScope,openMemory:()=>pmUI.memory('account')})
+assistantPanel=mountAssistant({call,api,notify,navigate:async target=>{
+ const owner=db?.workProfile?.id,prior=current?.id,here=db?.root
+ if(!owner||!state?.localTest||lightMode()||!db.projectRegistry?.some(p=>p.id===target.projectId&&p.root===target.root&&p.status==='active'))return false
+ assistantPanel.minimize()
+ if(target.root!==here&&!await discard())return false
+ if(db?.workProfile?.id!==owner||db.root!==here||current?.id!==prior)return false
+ // Preserve the draft (including attachments) in the existing per-chat view.
+ captureChatView()
+ if(target.root!==here&&!await project(target.root,true))return false
+ if(db?.workProfile?.id!==owner||db.root!==target.root)return false
+ if(!target.chatId)return true
+ const chat=db.chats.find(x=>x.id===target.chatId&&x.projectId===target.projectId&&x.root===target.root)
+ if(!chat)return false
+ showChat(chat)
+ return await artifactReady===true&&current?.id===target.chatId&&db.root===target.root
+},beforeStart:async()=>{geminiTTS?.stop();if(localTTS?.active())await localTTS.stop()},allowed:()=>!!state&&(lightMode()||!!state.localTest)&&!voicePanel.active(),lite:()=>lightMode(),context:assistantContext,profileId:()=>db?.workProfile?.id||'primary',prepareScope:prepareVoiceScope,openMemory:()=>pmUI.memory('account')})
 const localTTS=mountLocalTTS({container:$('settingsVoicePane'),call,api,notify,decide,available:()=>!!state?.localTest&&!lightMode()&&!assistantPanel?.active()})
 const geminiSpeechScope=()=>({profileId:db?.workProfile?.id||'primary',projectId:current?.projectId||db?.projectRegistry?.find(p=>p.root===db.root)?.id||'',root:db?.root||'',chatId:current?.id||'',epoch:artifactScope?.epoch||''})
 const geminiTTS=mountGeminiMessageTTS({container:$('settingsVoicePane'),call,notify,decide,available:()=>!!state?.localTest&&!lightMode()&&!db?.room?.enabled&&!assistantPanel?.active()&&!voicePanel.active(),scope:geminiSpeechScope,beforeSpeak:()=>localTTS.active()?localTTS.stop():undefined,requestArgs:(m,v)=>{

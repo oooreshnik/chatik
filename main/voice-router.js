@@ -27,7 +27,7 @@ function parse(text,s,now){
  const q=norm(text),current=s.profiles.find(p=>p.id===s.profileId)
  const ordinal={первый:0,первом:0,второй:1,втором:1,третий:2,третьем:2,second:1,first:0,third:2}
  const byOrder=(word,name)=>{
-  const p=s.profiles[ordinal[word]]
+  const p=s.profiles.find((item,index)=>(item.order??index)===ordinal[word])
   need(p&&(!name||pick(s.profiles,name)===p),'unknown');return p
  }
  const step=(capability,p=current,project,chat,args={})=>{
@@ -92,15 +92,17 @@ function describe(step,s){
  const {capability:op,target:t}=step,p=s.profiles.find(x=>x.id===t.profileId)
  need(p&&p.epoch===t.epoch&&s.revision===t.revision,'stale')
  const project=p.projects.find(x=>x.id===t.projectId),chat=project?.chats.find(x=>x.id===t.chatId)
- const label=[p.name,project?.name,chat?.name,t.turnId].filter(Boolean).join(' / ')
+ const label=[p.name+' ('+p.id+')',project&&project.name+' ('+project.id+')',chat&&chat.name+' ('+chat.id+')',t.turnId].filter(Boolean).join(' / ')
  const count=x=>x.projects.flatMap(y=>y.chats).filter(c=>c.turnId)
- const state=x=>x.name+' · '+(x.busy?'занят':'свободен')+' · активных задач '+count(x).length
+ const state=x=>x.name+' · '+(x.busy?'занят':'свободен')+' · активных задач в доступных чатах '+count(x).length
+ const labels={working:'в работе',thinking:'думает',reading:'чтение',editing:'правки',approval:'ждёт подтверждения',checking:'проверка',planned:'запланировано',queued:'в очереди',paused:'пауза','waiting-busy':'ждёт агента','waiting-context':'ждёт исходный проект','waiting-network':'ждёт подключения','waiting-quota':'ждёт квоты'}
+ const statusLabel=k=>Object.hasOwn(labels,k)?labels[k]:k||'состояние неизвестно'
  const names=rows=>rows.map(x=>x.name+' ('+x.id+')').join(', ')||'Нет доступных.'
  if(op==='profiles')return s.profiles.map(x=>state(x)+' ('+x.id+')').join('\n')
  if(op==='projects'||op==='chats')return names(op==='projects'?p.projects:p.projects.flatMap(x=>x.chats))
  if(op==='status'||op==='queue'){
-  const status=[state(p),...count(p).map(c=>c.name+' · '+c.status+' · '+c.turnId),p.quota||'Рабочая квота неизвестна.']
-  if(op==='queue')status.push(p.id===s.profileId?'Очередь · '+s.queue.length+' '+s.queue.slice(0,8).map(x=>x.status+(x.dueAt?' '+new Date(x.dueAt).toLocaleString('ru-RU'):'')).join(', '):messages.cross)
+  const status=[state(p),...count(p).map(c=>c.name+' · '+statusLabel(c.status)+' · '+c.turnId),p.quota||'Рабочая квота неизвестна.']
+  if(op==='queue')status.push(p.id===s.profileId?'Очередь · '+s.queue.length+' '+s.queue.slice(0,8).map(x=>statusLabel(x.status)+(x.dueAt?' '+new Date(x.dueAt).toLocaleString('ru-RU'):'')).join(', '):messages.cross)
   return status.join('\n')
  }
  const a=step.args
@@ -147,18 +149,18 @@ function createRouter({snapshot,plan,confirm,clock=Date.now,timeout=20000,maxCal
   try{
    need(exact(req,['requestId','mode','text'])&&typeof req.requestId==='string'&&ID.test(req.requestId)&&modes.includes(req.mode)&&!unsafe(req.text)&&req.text.trim()&&req.text.length<=1500)
    prune(recent,256)
-   need(!recent.has(req.requestId),'duplicate')
+   need(!recent.has('req:'+req.requestId),'duplicate')
    need(!active&&!pending,'busy')
    const s=state(),gen=generation,now=clock()
-   recent.set(req.requestId,{until:now+300000})
+   recent.set('req:'+req.requestId,{until:now+300000})
    const first=parse(req.text,s,now)
    if(!first||req.mode==='Deep'){
     need(req.mode!=='Fast','complex')
+    route='Deep';reason=first?'requested':'complex'
     const choices=candidates(req.text,s,now,first)
     need(choices.length,'unknown')
     while(calls.length&&calls[0]<=now-600000)calls.shift()
     need(calls.length<maxCalls,'budget')
-    route='Deep';reason=first?'requested':'complex'
     ctrl=active=new AbortController()
     const signal=ctrl.signal
     calls.push(clock())
@@ -183,7 +185,7 @@ function createRouter({snapshot,plan,confirm,clock=Date.now,timeout=20000,maxCal
    if(!change)return finish('observed',message,{state:'observed',revision:s.revision})
    const fingerprint=hash(change)
    need(!recent.has(fingerprint),'no_progress')
-   const ticket={requestId:req.requestId,gen,revision:s.revision,expiresAt,change,fingerprint,started:start,route}
+   const ticket={requestId:req.requestId,mode:req.mode,steps,gen,revision:s.revision,expiresAt,change,fingerprint,started:start,route,timing}
    pending=ticket
    return finish('pending',message)
   }catch(e){reason=Object.hasOwn(messages,e?.reason)?e.reason:'unavailable';return finish('blocked',messages[reason])}
@@ -193,20 +195,22 @@ function createRouter({snapshot,plan,confirm,clock=Date.now,timeout=20000,maxCal
   const t=pending
   need(t&&t.requestId===requestId,'stale')
   pending=null
-  if(accept!==true)return {outcome:'cancelled',message:messages.cancelled}
+  const result={requestId,steps:t.steps,mode:t.mode,decision:{route:t.route,reason:'confirmation'},expiresAt:t.expiresAt,timing:{...t.timing}}
+  const cancelled=()=>({...result,outcome:'cancelled',message:messages.cancelled})
+  if(accept!==true)return cancelled()
   valid(t)
   const ctrl=active=new AbortController()
   const check=()=>valid(t)
   try{
    const r=await confirm(t.change,requestId,check)
    need(t.gen===generation,'stale')
-   if(r?.state==='cancelled')return {outcome:'cancelled',message:messages.cancelled}
+   if(r?.state==='cancelled')return cancelled()
    need(r&&['queued','accepted','finished','scheduled','requested','selected','navigate'].includes(r.state)&&typeof r.id==='string'&&ID.test(r.id),'unavailable')
    if(r.state!=='navigate')recent.set(t.fingerprint,{until:clock()+60000})
    const ms=performance.now()-t.started
    diagnostics.push({route:t.route,reason:'confirmation',ms:Math.round(ms),outcome:r.state,confirmed:r.state!=='navigate'})
    if(diagnostics.length>64)diagnostics.shift()
-   return {requestId,decision:{route:t.route,reason:'confirmation'},outcome:r.state,receipt:r.state==='navigate'?null:{state:r.state,id:r.id},navigation:r.navigation,timing:{confirmedMs:ms},message:r.message}
+   return {...result,outcome:r.state,receipt:r.state==='navigate'?null:{state:r.state,id:r.id},navigation:r.navigation,timing:{...t.timing,confirmedMs:ms},message:r.message}
   }finally{if(active===ctrl)active=null}
  }
  return {run,resolve,invalidate,diagnostics:()=>diagnostics.slice(),pending:()=>{if(pending)try{valid(pending)}catch{invalidate()}return pending?.requestId}}

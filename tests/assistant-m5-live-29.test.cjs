@@ -105,7 +105,8 @@ test('native transfer failure stops session without replay; M5 scope switch cann
 })
 // Execute actual renderer module in a synthetic DOM/audio/IPC environment.
 // No Electron app, microphone, system audio, device, or provider connection.
-function rendererFixture({available=true}={}){
+async function rendererFixture({available=true}={}){
+ const {timing,capture}=await import('../renderer/voice31-transport.mjs')
  let mediaCalls=0,contexts=0,event,controller,current={root,chat:chatId},m5Available=available
  const calls=[],made=[],tracks=[{stop(){},addEventListener(){},enabled:true}],noop=()=>{}
  class El{
@@ -118,7 +119,7 @@ function rendererFixture({available=true}={}){
  for(const k of ['start','mute','stop','close','key','voice','duration','search','completion','memory','dispatcher','save','remove','fallbackButton','info','refs','autoToggle','interrupt','memoryReviewSave','memoryField','memoryScope'])elements[k]=new El()
  const view=new Proxy({dialog,panel:new El(),...elements,ready:()=>true,open:()=>{dialog.open=true},dismiss:()=>{dialog.open=false},setBusy:()=>{elements.start.disabled=false}}, {get:(x,k)=>k in x?x[k]:noop})
  class AC{constructor(){contexts++;this.state='running';this.sampleRate=48000;this.destination={};this.currentTime=0}async resume(){} close(){}createMediaStreamSource(){return {connect:noop,disconnect:noop}}createScriptProcessor(){return {connect:noop,disconnect:noop}}createGain(){return {gain:{value:0},connect:noop}}}
- const context=vm.createContext({console,Date,JSON,Promise,AudioContext:AC,document:{createElement:t=>{const e=new El(t);made.push(e);return e},getElementById:id=>id==='voiceButton'||id==='attach'?mic:null,activeElement:null,body:{}},window:{addEventListener(){}},navigator:{mediaDevices:{getUserMedia:async()=>{mediaCalls++;return {getTracks:()=>tracks,getAudioTracks:()=>tracks}}}},assistantView:()=>view,mountFallback:()=>({release:noop,open:noop}),pcm16:()=>new Int16Array(8)})
+ const context=vm.createContext({console,Date,JSON,Promise,AudioContext:AC,timing,capture,panel:()=>new Proxy({options:()=>({transport:1})},{get:(x,k)=>x[k]||noop}),document:{createElement:t=>{const e=new El(t);made.push(e);return e},getElementById:id=>id==='voiceButton'||id==='attach'?mic:null,activeElement:null,body:{}},window:{addEventListener(){}},navigator:{mediaDevices:{getUserMedia:async()=>{mediaCalls++;return {getTracks:()=>tracks,getAudioTracks:()=>tracks}}}},assistantView:()=>view,mountFallback:()=>({release:noop,open:noop}),pcm16:()=>new Int16Array(8)})
  let text=fs.readFileSync(path.join(__dirname,'..','renderer','assistant-live.mjs'),'utf8').replace(/^import .*$/gm,'').replace(/^export \{pcm16\}$/m,'').replace('export function mountAssistant','function mountAssistant')
  vm.runInContext(text+'\nthis.mountAssistant=mountAssistant',context)
  const call=async(op,v)=>{calls.push([op,v]);if(op==='assistant:status')return {configured:true,inputSources:{pc:true,m5:m5Available}};if(op==='assistant:start')return {id:'live',seconds:180,...(v?.inputSource==='m5'?{inputSource:'m5'}:{})};return {ok:true}}
@@ -128,14 +129,14 @@ function rendererFixture({available=true}={}){
  return {open,choose,start:()=>elements.start.onclick(),mute:()=>elements.mute.onclick(),stop:()=>controller.stop(),calls,media:()=>mediaCalls,contexts:()=>contexts,ready:()=>event({type:'assistant-live',kind:'ready',id:'live'}),device:v=>{m5Available=v;event({kind:'devices:status'})},scopeChange:()=>{current={root,chat:'other'};controller.sync()}}
 }
 test('renderer explicit M5 selection skips getUserMedia but keeps AudioContext, uses M5 arm/start, and mute works',async()=>{
- const f=rendererFixture();await f.open();f.choose('m5');await f.start();f.ready()
+ const f=await rendererFixture();await f.open();f.choose('m5');await f.start();f.ready()
  assert.equal(f.media(),0);assert.equal(f.contexts(),1)
  assert.equal(f.calls.find(x=>x[0]==='assistant:arm')[1].inputSource,'m5');assert.equal(f.calls.find(x=>x[0]==='assistant:start')[1].inputSource,'m5')
  await f.mute();assert.equal(f.calls.find(x=>x[0]==='assistant:mute')[1].muted,true)
  f.scopeChange();await new Promise(r=>setImmediate(r));assert(f.calls.some(x=>x[0]==='assistant:stop'));assert(!f.calls.some(x=>x[0]==='assistant:scope'))
 })
 test('renderer PC default still requests microphone, and selected M5 becoming unavailable never falls back to PC',async()=>{
- const pc=rendererFixture();await pc.open();await pc.start();assert.equal(pc.media(),1);assert.equal(pc.calls.find(x=>x[0]==='assistant:arm')[1].inputSource,undefined);pc.stop()
- const m=rendererFixture();await m.open();m.choose('m5');m.device(false);await new Promise(r=>setImmediate(r));await m.start()
+ const pc=await rendererFixture();await pc.open();await pc.start();assert.equal(pc.media(),1);assert.equal(pc.calls.find(x=>x[0]==='assistant:arm')[1].inputSource,undefined);pc.stop()
+ const m=await rendererFixture();await m.open();m.choose('m5');m.device(false);await new Promise(r=>setImmediate(r));await m.start()
  assert.equal(m.media(),0);assert(!m.calls.some(x=>x[0]==='assistant:start'));m.choose('pc');await m.start();assert.equal(m.media(),1);m.stop()
 })

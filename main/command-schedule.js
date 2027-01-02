@@ -62,7 +62,7 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
     model:draft.model,effort:draft.effort,access:draft.access,prompt:draft.prompt,trigger:draft.trigger,dueAt:draft.dueAt,
     offsetMinutes:draft.offsetMinutes,missedPolicy:draft.missedPolicy,requestId:draft.requestId,strictReceipt:true,
     economy:old?.economy===true,skipWorkspaceContext:old?.skipWorkspaceContext===true,consent:true
-   })
+   },validate)
    return {ok:true,row:publicRow(row,describe)}
   }finally{pending=false}
  }

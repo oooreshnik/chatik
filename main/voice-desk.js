@@ -2,7 +2,7 @@
 const {randomUUID}=require('node:crypto')
 const {history}=require('./voice-history')
 const {planner}=require('./voice-plan')
-const {createRouter,modes,unsafe}=require('./voice-router')
+const {createRouter,modes}=require('./voice-router')
 function desk(deps){
  const {scope,emit,live,snapshot,confirm}=deps
  const store=history(deps)
@@ -22,7 +22,7 @@ function desk(deps){
  }
  function report(result,stamp){
   if(bound!==stamp||scope()!==stamp)return
-  if(result.outcome!=='navigate')record('action',result.message,result)
+  if(!['navigate','pending'].includes(result.outcome))record('action',result.message,result)
   emit({kind:'voice31:result',result})
  }
  async function run(req,spoken=false){
@@ -30,7 +30,7 @@ function desk(deps){
   if(!spoken)record('user',req.text)
   emit({kind:'voice31:progress',requestId:req.requestId})
   const result=await router.run(req)
-  if(spoken&&req.sessionId)return
+  if(bound!==k||scope()!==k)throw Error('Профиль изменился.')
   report(result,k)
   return result
  }
@@ -40,22 +40,25 @@ function desk(deps){
   if(!text)return
   record(role,text)
   if(role==='user'&&execute&&session?.dispatcher&&live()?.sessionId===session.id&&
-   /профил|очеред|задач|чат|проект|статус агента|^поставь|^уточни|profile|queue|task|chat|project|agent status/i.test(text)){
+   /(?:^|\s)(?:профил|очеред|задач|чат(?:а|ы|у|ов)?(?=\s|$|[.?!])|проект|статус агента|поставь|уточни|profiles?\b|queue|tasks?\b|chats?\b|projects?\b|agent status)/i.test(text)){
+   if(router.pending())return
    const id=randomUUID()
    session.command=id
    session.promise=run({requestId:id,text,mode},true).catch(()=>null)
   }
  }
  function event(e){
-  if(!started||scope()!==bound)return
-  if(e.kind==='ready'){session={id:e.id,dispatcher:live()?.dispatcher};memo={}}
+  if(!started||!['ready','transcript','text','usage','ended','turn-complete','interrupted'].includes(e.kind)||scope()!==bound)return
+  if(e.kind==='ready'){session ={id:e.id,dispatcher:live()?.dispatcher};memo={}}
   if(e.type==='assistant-fallback'){
+   if(e.kind==='ended')started=false
    if(e.kind==='text')memo.assistant=((memo.assistant||'')+e.text).slice(0,8000)
    if(e.kind==='usage'||e.kind==='ended')flush('assistant')
    return
   }
   if(e.id!==session?.id)return
   if(e.kind==='transcript'&&['user','assistant'].includes(e.role)){
+   if(e.role==='user'&&!memo.user&&!router.pending())session.promise=null
    memo[e.role]=((memo[e.role]||'')+e.text).slice(0,8000)
    if(e.finished)flush(e.role,true)
   }
@@ -102,15 +105,15 @@ function desk(deps){
   }
  }
  return {handle,event,start,rebind,clear,
-  fallbackAsk:text=>record('user',text),
+  fallbackAsk:text=>{if(started&&bound&&bound===scope())record('user',text)},
   resume:()=>{try{return started&&bound===scope()?store.context():[]}catch{return []}},
   finishFallback(){started=false;memo={}},
   action:(message,r)=>{if(bound&&bound===scope())report({...r,message},bound)},
   async toolResult(id){
    const current=session
    if(!current?.promise||id!==current.id)return null
-   const result=await current.promise
-   if(!result||current!==session)return null
+   const p=current.promise,result=await p
+   if(!result||current!==session||p!==current.promise||scope()!==bound)return null
    return {state:result.outcome,message:result.outcome==='observed'?result.message:'Действие не выполнено. Статус в окне Чатика. Дождись явного подтверждения.'}
   }}
 }

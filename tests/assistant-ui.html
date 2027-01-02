@@ -7,6 +7,7 @@ window.fakeEvents=[]
 const config=()=>({...settings,configured})
 const call=async(op,v)=>{
  fakeEvents.push(op)
+ if(op==='assistant:audio')return {ok:true,seq:v.seq}
  if(op==='assistant:status')return config()
  if(op==='assistant:configure'){if(v.removeKey){configured=false}else{configured=!!(v.key||configured);settings={voice:v.voice,seconds:v.seconds,search:v.search,completion:v.completion,memory:v.memory}}return config()}
  if(op==='assistant:fallback:begin')return {id:'mock-fallback'}

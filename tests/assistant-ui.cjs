@@ -7,6 +7,7 @@ app.whenReady().then(async()=>{
  const w=new BrowserWindow({show:false,width:1280,height:800,useContentSize:true,webPreferences:{contextIsolation:true,nodeIntegration:false,offscreen:true,backgroundThrottling:false}})
  w.webContents.on('paint',()=>{})
  w.webContents.on('console-message',(_e,level,msg)=>{if(level>=2)console.warn(msg)})
+ fs.copyFileSync(path.join(__dirname,'../renderer/voice31-worklet.js'),path.join(root,'voice31-worklet.js'))
  const html=fs.readFileSync(path.join(__dirname,'assistant-ui.html'),'utf8')
  const script=html.split('<script type="module">')[1].split('</script>')[0]
  const output=require('esbuild').buildSync({stdin:{resolveDir:__dirname,contents:"import '../chatik-assets/node_modules/@fontsource-variable/nunito/wght.css';import '../renderer/assistant-live.css';import '../renderer/orchestrator.css';"+script},write:false,bundle:true,loader:{'.woff2':'dataurl'},outfile:'view.js'})

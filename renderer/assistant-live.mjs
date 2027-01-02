@@ -1,9 +1,11 @@
+import {panel} from './voice31-panel.mjs'
+import {timing,capture} from './voice31-transport.mjs'
 import {assistantView} from './assistant-view.mjs'
 import {mountFallback} from './assistant-fallback.mjs'
 // Separate voice dialogue: TinyASR remains the editable draft microphone.
 import {pcm16} from './assistant-pcm.mjs'
 export {pcm16}
-export function mountAssistant({call,api,notify,allowed,context,profileId=()=>'',prepareScope=async()=>true,lite=()=>false,beforeStart=()=>{},openMemory,openSource}){
+export function mountAssistant({call,api,notify,allowed,context,profileId=()=>'',prepareScope=async()=>true,lite=()=>false,beforeStart=()=>{},openMemory,openSource,navigate}){
  const make=(tag,attrs={},text='')=>{const el=document.createElement(tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);el.textContent=text;return el}
  const title='Живой голосовой разговор'
  const button=make('button',{type:'button',id:'assistantLiveButton',title,'aria-label':title},'◉')
@@ -19,8 +21,15 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  dialog.querySelector('.assistant-live-controls')?.before(inputLabel)
  let activeInput='pc',inputPreference='pc',m5Available=false,hasInputSources=false
  let fallbackPanel,thinking=false
- let id='',seq=0,phase='idle',stream=null,ctx=null,processor=null,source=null,muted=false,loading=false,next=0,players=new Set(),pending=false,starting=false,stopping=false,scopeEpoch=0,wasAllowed=allowed()
+ let id='',seq=0,phase='idle',stream=null,ctx=null,processor=null,source=null,muted=false,loading=false,next=0,players=new Set(),starting=false,stopping=false,scopeEpoch=0,wasAllowed=allowed()
  let autoState={enabled:false,eligible:false},autoBusy=false,autoEpoch=0,autoScope='',scopePending=false,pendingReady=null,pendingSnapshot=null,contextSeq=0,memoryReviewKey='',memorySaving=false
+ let telemetry=timing(),backend='',voiceEnd=0,textSeen=false,soundSeen=false,sendStats
+ const desk=panel({view,call,notify,navigate,active:()=>phase!=='idle',allowed:()=>allowed()&&!lite(),metrics:()=>{
+  const {captured,sent,lost,lossPercent,underruns,reconnects,...samples}=telemetry.summary()
+  const labels={captureIPC:'Захват → IPC',captureAck:'Захват → ответ IPC',socketWrite:'Запись в сокет',utterance:'Длина речи',firstText:'Первый текст',firstAudio:'Первый звук',play:'Старт буфера'}
+  return [backend,(sendStats?.source==='m5'?'M5 · пакеты '+sendStats.packets+' · отказов '+sendStats.refused:'Блоки '+sent+' / '+captured+' · потери '+lost+' ('+lossPercent.toFixed(1)+'%)'),'Разрывы буфера '+underruns+' · автопереподключения '+reconnects,'p50 / p95, мс',...Object.entries(samples).filter(([,n])=>n?.p50!=null).map(([k,n])=>labels[k]+' · '+n.p50+' / '+n.p95)].filter(Boolean).join('\n')
+ }})
+ function markEnd(){voiceEnd=performance.now();textSeen=soundSeen=false}
  const autoKey=()=>JSON.stringify([profileId(),context?.()?.root||'',context?.()?.chat||'',id])
  const autoEligible=()=>!lite()&&!!id&&phase==='ready'&&allowed()&&!scopePending&&!!context?.()?.chat
  function showAuto(raw={}){
@@ -72,7 +81,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  }
  const busyState=()=>{view.setBusy(loading||stopping||starting&&phase==='idle');syncInput()}
  inputChoice.onchange=()=>{const v=inputChoice.value;if(v==='pc'||v==='m5'&&!m5Option.disabled)inputPreference=v;busyState()}
- function setPhase(v){phase=v;view.setPhase(v,muted);busyState()}
+ function setPhase(v){phase=v;view.setPhase(v,muted);busyState();desk.sync()}
  // The provider may finish sending long before the queued audio finishes playing.
  let receivingAudio=false,skipAudio=false
  function showTurn(){
@@ -94,10 +103,10 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   fallbackPanel?.release();clearOutput();if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch{}}
   try{source?.disconnect()}catch{};processor=null;source=null
   for(const t of stream?.getTracks()||[])t.stop();stream=null
-  const old=ctx;ctx=null;try{old?.close()}catch{};pending=false;muted=false;activeInput='pc'
+  const old=ctx;ctx=null;try{old?.close()}catch{};muted=false;activeInput='pc'
  }
  async function finish(message='Разговор завершён.',server=false,failed=false){
-  seq++;id='';pendingReady=null;pendingSnapshot=null;contextSeq++;scopePending=false;resetAuto();view.setTaskSnapshot(null);release();view.timer();view.split();thinking=false;stopping=!server
+  desk.cancel();seq++;id='';pendingReady=null;pendingSnapshot=null;contextSeq++;scopePending=false;resetAuto();view.setTaskSnapshot(null);release();view.timer();view.split();thinking=false;stopping=!server
   setPhase('idle');view.resetDispatcher();view.memoryReviewAvailable(!failed&&!!memoryReviewKey&&memoryReviewKey===scopeKey())
   view.setState(failed?'error':'ended',failed?'Не получилось':'Разговор завершён',message==='Разговор завершён.'?'':message)
   try{if(!server)await call('assistant:stop').catch(()=>{})}finally{stopping=false;busyState()}
@@ -105,6 +114,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  function fail(message){return finish(message,false,true)}
  function stats(u){
   if(!u)return
+  if(u.transport)sendStats=u.transport
   const tokens=u.providerUsage?.totalTokenCount
   info.textContent='Аудио: ≈ $'+Number(u.audioEstimateUSD||0).toFixed(4)+' · '+Math.round(u.inputSeconds||0)+' с вход / '+Math.round(u.outputSeconds||0)+' с выход'+(Number.isFinite(tokens)?' · '+tokens+' токенов по API':'')+' (без текста, контекста и поиска)'
  }
@@ -114,7 +124,8 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   for(let i=0;i<n;i++){let x=raw.charCodeAt(2*i)|(raw.charCodeAt(2*i+1)<<8);if(x>32767)x-=65536;out[i]=x/32768}
   const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination)
   if(next>ctx.currentTime+10){clearOutput();return fail('Очередь воспроизведения переполнена.')}
-  next=Math.max(next,ctx.currentTime+.035);s.start(next);next+=b.duration;players.add(s);s.onended=()=>{if(players.delete(s)&&!players.size)showTurn()}
+  if(next>0&&next<ctx.currentTime&&receivingAudio&&soundSeen)telemetry.counts.underruns++
+  next=Math.max(next,ctx.currentTime+.025);s.start(next);if(voiceEnd&&!soundSeen){soundSeen=true;const dt=performance.now()-voiceEnd;telemetry.add('firstAudio',dt);telemetry.add('play',dt+(next-ctx.currentTime)*1000)}next+=b.duration;players.add(s);s.onended=()=>{if(players.delete(s)&&!players.size)showTurn()}
   thinking=false;showTurn()
  }
  async function refresh(){
@@ -133,9 +144,10 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   const epoch=scopeEpoch;loading=true;busyState()
   try{
    await call('assistant:configure',data)
+   if(deleting||data.key)desk.clear()
    const status=await call('assistant:status')
    if(epoch===scopeEpoch&&dialog.open&&allowed()){
-    view.configure(status);inputStatus(status)
+    view.configure(status);inputStatus(status);void desk.refresh()
     view.feedbackText(deleting?'Ключ удалён.':'Настройки сохранены.')
    }
   }catch(e){if(epoch===scopeEpoch&&dialog.open)view.feedbackText(String(e.message||'Не удалось сохранить настройки.'),true)}
@@ -148,6 +160,8 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  remove.onclick=()=>configure(true)
  start.onclick=async()=>{
   if(phase!=='idle'||starting||stopping||!allowed()||!view.ready())return
+  await desk.stopRecording(false);if(phase!=='idle'||starting||!allowed())return
+  desk.cancel();telemetry=timing();backend='';sendStats=null;voiceEnd=0
   const chosenInput=inputPreference
   if(chosenInput==='m5'&&(!m5Available||lite())){syncInput();return}
   activeInput=chosenInput
@@ -163,36 +177,41 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
    if(token!==seq||!allowed()||boundKey!==scopeKey()){media?.getTracks().forEach(t=>t.stop());if(token===seq)throw Error('Выбранный чат изменился.');return}
    stream=media;ctx=new AudioContext({sampleRate:48000});await ctx.resume()
    if(token!==seq)return
-   const response=await call('assistant:start',chosenInput==='m5'?{...bound,dispatcher:allowDispatcher,inputSource:'m5'}:{...bound,dispatcher:allowDispatcher})
+   const response=await call('assistant:start',{...bound,...(lite()?{transport:1}:desk.options()),dispatcher:allowDispatcher,...(chosenInput==='m5'?{inputSource:'m5'}:{})})
    if(token!==seq){await call('assistant:stop');return}
    if(chosenInput==='m5'&&response.inputSource!=='m5'){await call('assistant:stop');throw Error('M5 input was not confirmed')}
    id=response.id;view.timer(true,response.seconds);view.setState('connecting','','Соединяюсь с Google…');if(pendingReady===id){pendingReady=null;connectedReady()}if(pendingSnapshot?.id===id){view.setTaskSnapshot(pendingSnapshot.snapshot);pendingSnapshot=null}
    if(chosenInput==='pc'){
-   source=ctx.createMediaStreamSource(stream);processor=ctx.createScriptProcessor(4096,1,1)
-   const silent=ctx.createGain();silent.gain.value=0;source.connect(processor);processor.connect(silent);silent.connect(ctx.destination)
-   processor.onaudioprocess=e=>{
-    if(phase!=='ready'||muted||pending||scopePending||!id)return
-    const bytes=pcm16(e.inputBuffer.getChannelData(0),ctx.sampleRate).buffer
-    pending=true;call('assistant:audio',{id,bytes}).catch(()=>{if(token===seq)fail('Передача звука прервана.')}).finally(()=>{if(token===seq)pending=false})
-   }
+   source=ctx.createMediaStreamSource(stream)
+   const local=await capture({ctx,source,stats:telemetry,backend:name=>{backend=name},level:desk.level,
+    current:()=>token===seq&&phase==='ready'&&!muted&&!scopePending&&!!id,
+    send:({bytes,seq})=>call('assistant:audio',{id:response.id,bytes,seq}),
+    failure:()=>{if(token===seq)fail('Передача звука прервана.')},
+    barge:at=>{
+     if(at===null){markEnd();return}
+     voiceEnd=0;textSeen=soundSeen=false
+     if(players.size){skipAudio=receivingAudio;clearOutput();showTurn()}
+    }})
+   if(token!==seq){local.disconnect();return}
+   processor=local
    for(const t of stream.getAudioTracks())t.addEventListener('ended',()=>{if(token===seq)fail('Микрофон отключён.')},{once:true})
    }
   }catch(e){if(token===seq)fail(String(e?.message||'Не удалось начать разговор.'))}finally{starting=false;busyState()}
  }
  mute.onclick=async()=>{
   if(activeInput!=='m5'&&!stream||!id||phase!=='ready')return
-  const token=seq;muted=!muted
+  const token=seq;muted=!muted;processor?.flush()
   for(const t of stream?.getAudioTracks()||[])t.enabled=!muted
   view.setPhase(phase,muted);showTurn()
   try{await call('assistant:mute',{id,muted})}catch{if(token===seq)fail('Не удалось изменить микрофон.')}
  }
  stop.onclick=()=>{finish();start.focus({preventScroll:true})}
- close.onclick=()=>{if(phase!=='idle')finish();view.dismiss()}
+ close.onclick=()=>{void desk.stopRecording(false);desk.cancel();if(phase!=='idle')finish();view.dismiss()}
  fallbackPanel=mountFallback({dialog:view.panel,call,api,allowed,activate:()=>{
   view.resetDispatcher();view.settings(false,false);setPhase('fallback');view.setState('fallback')
- },deactivate:()=>{setPhase('idle');view.setState('idle');view.settings(true);refresh()}})
- fallbackButton.onclick=()=>{key.value='';fallbackPanel.open()}
- button.onclick=async()=>{if(!allowed())return;view.setLite(lite());const wasOpen=dialog.open;view.open();if(!wasOpen)await refresh()}
+ },deactivate:()=>{setPhase('idle');view.setState('idle');view.settings(true);refresh();void desk.refresh()}})
+ fallbackButton.onclick=()=>{void desk.stopRecording(false);desk.cancel();key.value='';fallbackPanel.open()}
+ button.onclick=async()=>{if(!allowed())return;view.setLite(lite());const wasOpen=dialog.open;view.open();if(!wasOpen)await Promise.all([refresh(),desk.refresh()])}
  if(view.memoryOpen)view.memoryOpen.onclick=()=>{if(allowed())openMemory?.()}
  view.memoryReviewSave.onclick=async()=>{
   if(memorySaving||phase!=='idle'||!allowed()||!memoryReviewKey||memoryReviewKey!==scopeKey())return
@@ -205,6 +224,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
 
  const brandVoice=document.getElementById('brandVoiceOpen');if(brandVoice){brandVoice.disabled=!allowed();brandVoice.onclick=()=>{if(allowed())button.click()}}
  api.event(event=>{
+  if(event?.kind?.startsWith('voice31:')){desk.event(event);return}
   if(event?.kind==='devices:status'){if(dialog.open&&phase==='idle'&&allowed())void refresh();return}
   if(event?.kind==='assistant:auto-confirm'){
    if(!autoEligible()){showAuto();return}
@@ -217,7 +237,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   if(!id&&phase==='connecting'&&event.kind==='context'){pendingSnapshot=event;return}
   if(!id||event.id!==id)return
   if(event.kind==='ready')connectedReady()
-  if(event.kind==='m5-input-sent'&&activeInput==='m5'){thinking=true;showTurn()}
+  if(event.kind==='m5-input-sent'&&activeInput==='m5'){markEnd();backend='M5 · PTT';thinking=true;showTurn()}
   if(event.kind==='context'){const snap=event.snapshot,current=context?.()||{};if(!snap?.bound||snap.profileId===profileId()&&snap.chatId===current.chat)view.setTaskSnapshot(snap)}
   if(event.kind==='greeting'){/* actual provider speech follows; no duplicated transcript */}
   if(event.kind==='ended'){stats(event.usage);finish(event.reason,true);return}
@@ -228,24 +248,27 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   }
   if(event.kind==='interrupted'){receivingAudio=skipAudio=false;clearOutput();view.split();thinking=false;showTurn()}
   if(event.kind==='transcript'){
+   if(event.role==='assistant'&&voiceEnd&&!textSeen){textSeen=true;telemetry.add('firstText',performance.now()-voiceEnd)}
+   if(event.role==='user'&&event.finished&&!voiceEnd)markEnd()
    line(event.role,event.text,event.finished)
    if(event.role==='user'){thinking=!!event.finished;showTurn()}
   }
   if(event.kind==='usage'||event.kind==='turn-complete'){
    stats(event.usage)
-   if(event.kind==='turn-complete'){receivingAudio=skipAudio=false;view.split();thinking=false;showTurn()}
+   if(event.kind==='turn-complete'){voiceEnd=0;next=players.size?next:0;receivingAudio=skipAudio=false;view.split();thinking=false;showTurn()}
   }
   if(event.kind==='completion'){line('assistant',event.success?'Задача завершена.':'Задача остановлена или не выполнена.',true)}
   if(event.kind==='sources')for(const s of event.sources){const b=make('button',{type:'button',title:s.url},s.title);b.onclick=()=>{if(openSource)openSource(s.url);else navigator.clipboard.writeText(s.url).then(()=>notify('Ссылка скопирована')).catch(()=>notify('Не удалось скопировать ссылку'))};refs.append(b);while(refs.children.length>30)refs.firstElementChild.remove();view.stick()}
  })
- window.addEventListener('beforeunload',()=>{release();call('assistant:stop').catch(()=>{})})
+ window.addEventListener('beforeunload',()=>{desk.clear();release();call('assistant:stop').catch(()=>{})})
  return {
   sync(){
-   const permit=allowed(),isLite=lite();if(wasLite!==isLite){wasLite=isLite;scopeEpoch++;contextSeq++;memoryReviewKey='';if(phase!=='idle')finish();view.clear();if(dialog.open)view.dismiss()}view.setLite(isLite);if(memoryReviewKey&&memoryReviewKey!==scopeKey()){memoryReviewKey='';view.memoryReviewAvailable(false)}button.hidden=!permit;if(brandVoice)brandVoice.disabled=!permit
+   const permit=allowed(),isLite=lite();if(wasLite!==isLite){desk.clear();wasLite=isLite;scopeEpoch++;contextSeq++;memoryReviewKey='';if(phase!=='idle')finish();view.clear();if(dialog.open)view.dismiss()}view.setLite(isLite);if(memoryReviewKey&&memoryReviewKey!==scopeKey()){memoryReviewKey='';view.memoryReviewAvailable(false)}button.hidden=!permit;if(brandVoice)brandVoice.disabled=!permit
    if(id&&permit){
     const scope=autoKey(),changed=scope!==autoScope
     if(changed&&!scopePending&&activeInput==='m5'){finish('Контекст M5 изменился. Начни новый разговор.');return}
     if(changed&&!scopePending){
+     processor?.flush();desk.scopeChanged()
      const binding=++contextSeq,bound={...(context?.()||{})},session=id
      view.setTaskSnapshot(null)
      void (async()=>{
@@ -258,7 +281,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
     }
    }
    if(!permit&&(wasAllowed||dialog.open)){
-    scopeEpoch++;contextSeq++;scopePending=false;memoryReviewKey='';resetAuto();view.setTaskSnapshot(null)
+    desk.clear();scopeEpoch++;contextSeq++;scopePending=false;memoryReviewKey='';resetAuto();view.setTaskSnapshot(null)
     if(phase!=='idle')finish('Голосовой доступ завершён.')
     view.clear();if(dialog.open)view.dismiss()
    }

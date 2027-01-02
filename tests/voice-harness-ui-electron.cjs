@@ -11,6 +11,7 @@ const emit=e=>callbacks.forEach(f=>f(e))
 const state=()=>({enabled:grant,eligible:!!verified&&verified===liveChat,profileId:'primary',chatId:liveChat,remaining:8,expiresAt:Date.now()+120000})
 const call=async(op,v={})=>{
  events.push({op,v:op==='assistant:audio'?{}:v})
+ if(op==='assistant:audio')return {ok:true,seq:v.seq}
  if(op==='assistant:status')return{configured:true,voice:'Kore',seconds:180,search:false,completion:false,memory:false}
  if(op==='assistant:start'){liveChat=v.chat;setTimeout(()=>{emit({type:'assistant-live',kind:'ready',id:'live-1'});emit({type:'assistant-live',kind:'context',id:'live-1',snapshot:{bound:true,profileId:'primary',chatId:liveChat,status:'editing',pending:1}})},40);return{id:'live-1',seconds:180}}
  if(op==='assistant:scope'){liveChat=v.chat;grant=false;emit({kind:'assistant:auto-confirm',state:state()});return{ok:true}}
@@ -27,6 +28,7 @@ window.fixture={events,beeps:()=>beeps,switchChat:id=>{ctx={root:'fixture-root',
 `
 function bundle(root,name){
  const out=path.join(temp,name);fs.mkdirSync(out)
+ if(root===stage)fs.copyFileSync(path.join(root,'renderer/voice31-worklet.js'),path.join(out,'voice31-worklet.js'))
  const result=require('esbuild').buildSync({stdin:{resolveDir:root,contents:source},bundle:true,write:false,outfile:'fixture.js',loader:{'.woff2':'dataurl'}})
  for(const x of result.outputFiles)fs.writeFileSync(path.join(out,path.basename(x.path)),x.contents)
  fs.writeFileSync(path.join(out,'index.html'),'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fixture.css"><style>body{margin:0;background:#082733;font:14px system-ui}#code{position:fixed;inset:30px 20px 20px}#inputArea{position:fixed;bottom:15px;left:20%;width:60%;height:70px}#brandVoiceOpen{position:relative;z-index:1}</style><button id="brandVoiceOpen">Brand</button><button id="voiceButton">Voice</button><div id="code"></div><div id="inputArea"></div><aside class="assistant-proposals"></aside><script src="fixture.js"></script>')

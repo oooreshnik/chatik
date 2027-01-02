@@ -34,7 +34,7 @@ async function bodyJSON(response,signal,max=8*1024*1024){
  try{while(true){signal.throwIfAborted();const r=await reader.read();if(r.done)break;n+=r.value.length;if(n>max)throw Error('Ответ TTS превысил лимит.');value+=decoder.decode(r.value,{stream:true})}return JSON.parse(value+decoder.decode())}
  finally{await reader.cancel().catch(()=>{})}
 }
-function createFallback({proxy,allowed,emit,getKey,localSpeech,request=require('./route').via}){
+function createFallback({proxy,allowed,emit,getKey,localSpeech,onUser=()=>{},request=require('./route').via}){
  let session=null
  const push=(kind,a,v={})=>emit({type:'assistant-fallback',kind,id:a.id,...v})
  function stop(){const old=session;session=null;if(old){clearTimeout(old.timer);old.ctrl?.abort();old.token='';old.history=[];push('ended',old)}}
@@ -65,7 +65,7 @@ function createFallback({proxy,allowed,emit,getKey,localSpeech,request=require('
   const headers={'Content-Type':'application/json','x-goog-api-key':getKey()}
   const user={role:'user',parts:[{text}]}
   try{
-   check()
+   check();onUser(text)
    const r=await request(proxy(),TEXT_URL,{method:'POST',headers,body:JSON.stringify({systemInstruction:{parts:[{text:'Ты — Чатик. Отвечай кратко по-русски, без Markdown, не более 1500 символов. Не утверждай, что имеешь доступ к проектам, памяти, поиску или инструментам.'}]},contents:[...a.history,user],generationConfig:{maxOutputTokens:1024}}),signal})
    const result=await sse(r,signal,part=>{check();push('text',a,{text:part})});check()
    a.history.push(user,{role:'model',parts:[{text:result.answer}]});a.history=a.history.slice(-8)
