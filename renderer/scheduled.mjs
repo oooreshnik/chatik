@@ -27,24 +27,24 @@ export function createScheduleReceipts({storage,crypto=globalThis.crypto}={}){
 }
 export function mountScheduled({call,api,context,available,canCreate,notify,decide,onResult}){
  const el=(tag,attrs={},text='')=>{const x=document.createElement(tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,v);x.textContent=text;return x}
- const open=el('button',{type:'button',id:'scheduledButton',title:'Запланированные сообщения','aria-label':'Запланированные сообщения'},'◷')
+ const open=el('button',{type:'button',id:'scheduledButton',title:'Отложить сообщение: выбрать время или условие запуска','aria-label':'Отложить сообщение · запланированные сообщения'});open.append(el('span',{'aria-hidden':'true',class:'scheduled-launch-icon'},'◷'),el('span',{class:'scheduled-launch-text'},'Отложить'))
  const skills=document.getElementById('quickSkill');if(skills)skills.before(open);else document.getElementById('voiceButton')?.after(open)
  const badge=el('button',{type:'button',id:'scheduledChatBadge',class:'scheduled-chat-badge',hidden:'','aria-label':'Расписание текущего чата'})
  const taskState=document.getElementById('taskState')
  if(taskState)taskState.before(badge);else open.after(badge)
  badge.onclick=()=>open.click()
  const dlg=el('dialog',{class:'scheduled-dialog','aria-label':'Запланированные сообщения'})
- const heading=el('h2',{},'Запланированные сообщения'),close=el('button',{type:'button'},'Закрыть'),head=el('div',{class:'scheduled-head'});head.append(heading,close)
+ const heading=el('h2',{},'Отложенные сообщения'),close=el('button',{type:'button'},'Закрыть'),head=el('div',{class:'scheduled-head'});head.append(heading,close)
  const hint=el('p',{class:'scheduled-note'},'Запуск только в этом профиле и исходном проекте, с подтверждённой квотой. При выключенном ПК задачи не запускаются; после входа применяется выбранная политика пропущенного запуска. Приложение не меняет аккаунты и не обходит ограничения. Планируется только текст, без вложений.')
- const list=el('div',{class:'scheduled-list',role:'list'})
+ const list=el('div',{class:'scheduled-list',role:'list'}),listHead=el('h3',{class:'scheduled-list-head'},'Моё расписание'),listStatus=el('p',{class:'scheduled-note',role:'status'});listStatus.hidden=true
  const form=el('form',{class:'scheduled-form'}),caption=el('h3',{},'Новое сообщение'),scope=el('p',{class:'scheduled-scope'}),prompt=el('textarea',{rows:'4',maxlength:'100000',placeholder:'Промпт для автоматической отправки',required:''})
- const trigger=el('select',{'aria-label':'Условие запуска'});trigger.append(el('option',{value:'timer'},'В заданное время'),el('option',{value:'quota'},'После подтверждённого сброса 5-часового лимита'),el('option',{value:'queue'},'Когда агент освободится'))
- const when=el('input',{type:'datetime-local','aria-label':'Дата и время (местное)'})
+ const trigger=el('select',{'aria-label':'Условие запуска'}),triggerLabel=el('label',{class:'schedule-option'},'Когда запускать');trigger.append(el('option',{value:'timer'},'В выбранные дату и время'),el('option',{value:'quota'},'После подтверждённого сброса 5-часового лимита'),el('option',{value:'queue'},'Когда агент освободится'));triggerLabel.append(trigger)
+ const when=el('input',{type:'datetime-local','aria-label':'Дата и время (местное)',step:'60'}),whenLabel=el('label',{class:'schedule-option schedule-date-option'},'Дата и время · местное'),zone=el('small',{class:'scheduled-zone'});whenLabel.append(when,zone)
  const offset=el('input',{type:'number',min:'0',max:'180',step:'1','aria-label':'Минут после сброса',value:'0'}),offsetLabel=el('label',{class:'schedule-option'},'Минут после сброса');offsetLabel.append(offset)
  const missed=el('select',{'aria-label':'Если приложение было закрыто'});missed.append(el('option',{value:'run-when-open'},'Запустить после входа и проверки'),el('option',{value:'pause'},'Приостановить до моего подтверждения'));const missedLabel=el('label',{class:'schedule-option'},'Если приложение было закрыто');missedLabel.append(missed)
  const consent=el('input',{type:'checkbox',required:''}),label=el('label',{},'Подтверждаю автоматическую отправку этого промпта с указанной моделью и правами');label.prepend(consent)
- const save=el('button',{type:'submit'},'Запланировать'),newButton=el('button',{type:'button'},'Новое сообщение'),status=el('p',{role:'status',class:'scheduled-note'}),buttons=el('div',{class:'scheduled-controls'});buttons.append(save,newButton)
- form.append(caption,scope,prompt,trigger,when,offsetLabel,missedLabel,label,buttons,status);dlg.append(head,hint,list,form);document.body.append(dlg)
+ const save=el('button',{type:'submit',class:'scheduled-primary'},'Запланировать'),newButton=el('button',{type:'button'},'Новое сообщение'),status=el('p',{role:'status',class:'scheduled-note'}),readiness=el('p',{class:'scheduled-readiness',role:'status'}),buttons=el('div',{class:'scheduled-controls'});buttons.append(save,newButton)
+ form.append(caption,scope,prompt,triggerLabel,whenLabel,offsetLabel,missedLabel,readiness,label,buttons,status);dlg.append(head,hint,form,listHead,listStatus,list);document.body.append(dlg)
  let currentEdit=null,loading=false,inFlight=false,formContext=null
  const receipts=createScheduleReceipts()
  const stamp=t=>t?new Date(t).toLocaleString('ru-RU'):'—'
@@ -98,20 +98,35 @@ export function mountScheduled({call,api,context,available,canCreate,notify,deci
  setInterval(()=>{if(!badge.hidden)paintBadge()},1000)
 
  function timeValue(t){const date=new Date(t-new Date(t).getTimezoneOffset()*60000);return date.toISOString().slice(0,16)}
- function syncTrigger(){when.hidden=trigger.value!=='timer';when.required=trigger.value==='timer';offsetLabel.hidden=trigger.value!=='quota';offset.disabled=trigger.value!=='quota'}
- trigger.onchange=syncTrigger
+ function zoneLabel(t){const d=new Date(Number.isFinite(t)?t:Date.now()),mins=-d.getTimezoneOffset(),sign=mins<0?'−':'+';const off='UTC'+sign+String(Math.floor(Math.abs(mins)/60)).padStart(2,'0')+':'+String(Math.abs(mins)%60).padStart(2,'0');let name='';try{name=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch{}return off+(name?' · '+name:'') }
+ function dateError(){if(trigger.value!=='timer')return '';const t=new Date(when.value).getTime();if(!Number.isFinite(t)||t<=Date.now()||t>Date.now()+365*86400000)return 'Выберите будущую дату и время не далее чем на год.';if(timeValue(t)!==when.value)return 'Выбранное местное время не существует. Укажите другое время.';return ''}
+ function syncTrigger(){
+  const timer=trigger.value==='timer';whenLabel.hidden=!timer;when.hidden=!timer;when.required=timer;when.disabled=inFlight||!timer;offsetLabel.hidden=trigger.value!=='quota';offset.disabled=inFlight||trigger.value!=='quota';
+  when.setAttribute('min',timeValue(Date.now()+60000));when.setAttribute('max',timeValue(Date.now()+365*86400000));zone.textContent='Часовой пояс компьютера: '+zoneLabel(new Date(when.value).getTime());
+  when.setCustomValidity?.(dateError());const t=new Date(when.value).getTime();save.textContent=currentEdit?'Подтвердить новое расписание':timer&&Number.isFinite(t)&&!dateError()?'Запланировать · '+localClock(t,true):'Запланировать';
+  const reason=creationError();readiness.hidden=!reason;readiness.textContent=reason;save.disabled=inFlight;
+ }
+ function creationError(){
+  if(!available())return 'Расписание недоступно в текущем рабочем режиме.'
+  if(!canCreate(trigger.value))return trigger.value==='quota'?'Для проверки сброса квоты нужен свободный агент и подтверждённый аккаунт.':'Для отложенной отправки включите локальный режим Pro и войдите в Codex.'
+  const c=target();if(!currentEdit&&contextKey(c)!==contextKey(context()))return 'Рабочий контекст изменился. Откройте новое сообщение.'
+  if(!c.root||!c.projectId||!c.chatId||!c.model||!c.effort)return 'Выберите существующий проект и чат, модель и глубину рассуждения.'
+  if(currentEdit&&(c.root!==context().root||c.projectId!==context().projectId))return 'Откройте исходный проект этого расписания, затем повторите изменение.'
+  return dateError()
+ }
+ trigger.onchange=syncTrigger;when.oninput=syncTrigger;when.onchange=syncTrigger;offset.oninput=syncTrigger
  const contextKey=c=>JSON.stringify([c.profile,c.root,c.projectId,c.chatId,c.agent,c.model,c.effort,c.access])
  function target(){return currentEdit||formContext||context()}
  function reset(row=null){
   currentEdit=row;formContext=row?null:{...context()};consent.checked=false;caption.textContent=row?'Редактировать / возобновить':'Новое сообщение'
   const c=target();scope.textContent=[c.profileName||c.profile||'Текущий профиль',c.projectName||c.root||'Проект не выбран',c.chatTitle||c.chatId||'Существующий чат не выбран',c.model||'Выберите модель',c.effort||'Выберите глубину',c.access==='write'?'Запись':'Только чтение'].join(' · ')
-  prompt.value=row?.prompt||c.draft||'';trigger.value=row?.trigger||'timer';offset.value=String(row?.offsetMinutes??0);missed.value=row?.missedPolicy==='pause'?'pause':'run-when-open';when.value=timeValue(row?.dueAt>Date.now()?row.dueAt:Date.now()+60000);syncTrigger()
-  save.textContent=row?'Подтвердить новое расписание':'Запланировать';status.textContent=''
+  prompt.value=row?.prompt||c.draft||'';trigger.value=row?.trigger||'timer';offset.value=String(row?.offsetMinutes??0);missed.value=row?.missedPolicy==='pause'?'pause':'run-when-open';when.value=timeValue(row?.dueAt>Date.now()?row.dueAt:Date.now()+15*60000);syncTrigger()
+  status.textContent=''
  }
  async function refresh(){
   if(loading||!dlg.open)return;loading=true
   try{
-   const rows=await call('scheduled:list');list.replaceChildren()
+   const rows=await call('scheduled:list');if(!Array.isArray(rows))throw Error('Расписание недоступно.');list.replaceChildren();listStatus.hidden=true;listStatus.textContent=''
    if(!rows.length)list.append(el('p',{class:'scheduled-note'},'Пока ничего не запланировано.'))
    for(const r of rows.slice().sort((a,b)=>b.createdAt-a.createdAt)){
     const card=el('article',{role:'listitem',class:'scheduled-card'})
@@ -125,12 +140,11 @@ export function mountScheduled({call,api,context,available,canCreate,notify,deci
     if(r.status!=='starting'&&r.strictReceipt!==true){const del=el('button',{type:'button'},'Удалить');del.onclick=async()=>{if(inFlight)return;if(!await decide('Удалить расписание?','Промпт не отправится автоматически. Удаляется только запись расписания.','Удалить','danger'))return;try{await call('scheduled:delete',{id:r.id});if(currentEdit?.id===r.id)reset();await refresh()}catch(e){notify(String(e.message||e))}};actions.append(del)}
     card.append(actions);list.append(card)
    }
-  }catch(e){status.textContent=String(e?.message||'Расписание недоступно.')}finally{loading=false}
+  }catch(e){listStatus.hidden=false;listStatus.textContent=String(e?.message||'Расписание недоступно.')}finally{loading=false}
  }
  form.onsubmit=async e=>{
-  e.preventDefault();if(inFlight)return;if(!canCreate(trigger.value))return status.textContent=trigger.value==='quota'?'Для проверки сброса квоты нужен свободный агент и подтверждённый аккаунт.':'Нужны локальный режим и вход в Codex.'
-  const c=target();if(!currentEdit&&contextKey(c)!==contextKey(context()))return status.textContent='Рабочий контекст изменился. Откройте новое сообщение и подтвердите его.';if(!c.chatId||!c.model||!c.effort)return status.textContent='Выберите существующий чат, модель и глубину рассуждения.'
-  if(!consent.checked)return
+  e.preventDefault();if(inFlight)return;const reason=creationError();if(reason)return status.textContent=reason;
+  const c=target();if(!consent.checked)return status.textContent='Подтвердите автоматическую отправку этого сообщения.'
   const payload={id:currentEdit?.id,revision:currentEdit?.revision,root:c.root,projectId:c.projectId,chatId:c.chatId,agent:c.agent,model:c.model,effort:c.effort,access:c.access,economy:c.economy===true,skipWorkspaceContext:c.skipWorkspaceContext===true,prompt:prompt.value,trigger:trigger.value,dueAt:trigger.value==='timer'?new Date(when.value).getTime():0,offsetMinutes:trigger.value==='quota'?Number(offset.value):0,missedPolicy:missed.value,receiptRequired:true,consent:true}
   const op=currentEdit?'scheduled:edit':'scheduled:create',controls=[prompt,trigger,when,offset,missed,consent,newButton,close,save];inFlight=true;for(const control of controls)control.disabled=true
   try{const receipt=await receipts.prepare(payload,c.profile);if(!currentEdit&&contextKey(c)!==contextKey(context()))throw Error('Рабочий контекст изменился. Запрос не отправлен.');payload.requestId=receipt.id;await call(op,payload);receipts.confirmed(receipt);reset();status.textContent='Сообщение сохранено. Автоматический запуск только после проверки.';await refresh()}catch(e){status.textContent=String(e?.message||'Не удалось подтвердить сохранение. Проверьте список.')+' · Повтор с теми же параметрами использует тот же запрос.';await refresh()}finally{inFlight=false;for(const control of controls)control.disabled=false;syncTrigger()}
@@ -142,5 +156,5 @@ export function mountScheduled({call,api,context,available,canCreate,notify,deci
   if(e?.kind==='scheduled:starting')notify('Запускается запланированное сообщение.')
   if(e?.kind==='scheduled:result'){onResult?.(e);notify(e.verified===true?'Запланированная задача завершена.':'Запланированная задача: проверьте чат.');refresh()}
  })
- return {sync(){open.hidden=!available();refreshBadge()},open(){open.click()}}
+ return {sync(){open.hidden=!available();refreshBadge();if(dlg.open&&!inFlight)syncTrigger()},open(){open.click()}}
 }

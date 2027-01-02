@@ -16,10 +16,12 @@ const text={thinking:'Думает',reading:'Читает',editing:'Редакт
 const num=v=>v==null?'Нет данных':new Intl.NumberFormat('ru-RU').format(v),duration=v=>v==null?'Нет данных':Math.round(v/1000)+' с'
 const e=(tag,cls='',value='')=>{const x=document.createElement(tag);if(cls)x.className=cls;if(value!=='')x.textContent=String(value);return x}
 export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,openChat,notify,allowed,profiles,openProfile,openResult,openVoice,voiceAvailable,notificationButton,notificationBadge,commandBadge,onVoiceResolved,scheduleContext,createProfile,openTask}){
- const dialog=e('dialog','command-center-dialog'),head=e('header'),h=e('h2','','Командный центр'),close=e('button','','Закрыть'),controls=e('div','cc-filters'),cards=e('div','cc-cards'),chart=e('div','cc-chart'),list=e('div','cc-list'),note=e('p','cc-note')
+ const dialog=e('dialog','command-center-dialog cc-v3'),head=e('header'),h=e('h2','','Командный центр'),close=e('button','cc-close','Закрыть'),controls=e('div','cc-filters'),cards=e('div','cc-cards'),chart=e('div','cc-chart'),list=e('div','cc-list'),note=e('p','cc-note')
  h.id='cc-title';dialog.setAttribute('aria-labelledby',h.id)
  const nav=e('nav','cc-jump');nav.setAttribute('aria-label','Разделы командного центра')
- close.type='button';close.onclick=()=>dialog.close();head.append(h,nav,close)
+ const heading=e('div','cc-title-group')
+ heading.append(e('span','cc-eyebrow','КОНТУР'),h)
+ close.type='button';close.onclick=()=>dialog.close();head.append(heading,nav,close)
  const select=(title,opts)=>{const label=e('label','',title),s=e('select');s.setAttribute('aria-label',title);opts.forEach(([v,t])=>{const o=e('option','',t);o.value=v;s.append(o)});label.append(s);controls.append(label);return s}
  const profile=select('Профиль',[['local','Текущий'],['all','Все (только сводка)']]),period=select('Период',[['3600000','1 час'],['86400000','24 часа'],['604800000','7 дней']]),project=select('Проект',[['','Все']]),chat=select('Чат',[['','Все']]),provider=select('Агент / провайдер',[['','Все']]),status=select('Состояние',[['','Все'],...Object.entries(text)])
  period.value='86400000'
@@ -31,8 +33,9 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
   openResult:openResult&& (async ref=>{if(await openResult(ref)&&dialog.open)dialog.close()}),
   createProfile,openTask:openTask&&(async ref=>{if(await openTask(ref)&&dialog.open)dialog.close()}),openVoice:openVoice&& (()=>{if(dialog.open)dialog.close();return openVoice()}),voiceAvailable,onVoiceResolved,scheduleContext})
  const overviewHost=e('div','co-host')
- const quotaSettingsHost=e('section','co-host'),quotaButton=e('button','cc-share','Обмен лимитами Codex'),quotaForm=e('div','co-part')
- quotaButton.type='button';quotaForm.hidden=true;quotaSettingsHost.append(quotaButton,quotaForm)
+ const quotaSettingsHost=e('section','co-host cc-quota-settings'),quotaButton=e('button','cc-share','Обмен лимитами Codex'),quotaForm=e('div','co-part')
+ quotaButton.type='button';quotaButton.setAttribute('aria-expanded','false');quotaForm.hidden=true
+ quotaSettingsHost.append(e('div','cc-section-head','Управление лимитами'),e('p','cc-note','Обмен наблюдениями между разрешёнными профилями.'),quotaButton,quotaForm)
  let quotaPanelEpoch=0
  function closeQuotaPanel(){quotaPanelEpoch++;quotaForm.hidden=true;quotaForm.replaceChildren();quotaButton.setAttribute('aria-expanded','false')}
  function renderQuotaSettings(c){
@@ -70,28 +73,66 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
  const notificationHost=e('div','nc-host')
  const notifications=notificationButton?mountNotificationCenter({host:notificationHost,localButton:notificationButton,globalButton:button,localBadge:notificationBadge,globalBadge:commandBadge,compactPreview:true,call,profiles,profileId,allowed,notify,openChat:async ref=>{if(await openChat(ref)&&dialog.open)dialog.close()},openProfile:openProfile&& (async id=>{if(await openProfile(id)!==false&&dialog.open)dialog.close()})}):null
  const statsTitle=e('h3','ccd-legacy-heading','Наблюдаемая статистика')
+ const jumps=[]
+ function setCurrent(active){for(const {b} of jumps){if(b===active)b.setAttribute('aria-current','location');else b.removeAttribute('aria-current')}}
+ function moveTo(item,{focus=true}={}){
+  if(!item||item.b.hidden||!dialog.open)return
+  setCurrent(item.b)
+  if(focus)item.target.focus({preventScroll:true})
+  const y=item.top?0:dialog.scrollTop+item.target.getBoundingClientRect().top-head.getBoundingClientRect().bottom-14
+  dialog.scrollTop=Math.max(0,y)
+ }
  const jump=(title,target,top=false)=>{
+  if(!target)return null
   const b=e('button','',title);b.type='button';target.tabIndex=-1
-  b.onclick=()=>{
-   target.focus({preventScroll:true})
-   dialog.scrollTop=top?0:dialog.scrollTop+target.getBoundingClientRect().top-head.getBoundingClientRect().bottom-12
-  }
+  if(!target.id)target.id='cc-section-'+jumps.length
+  b.setAttribute('aria-controls',target.id)
+  const item={b,target,top};jumps.push(item)
+  b.onclick=()=>moveTo(item)
   nav.append(b);return b
  }
- const dispatchJump=jump('Задачи',dispatchHost,true)
+ const dispatchJump=jump('Профили',dispatchHost,true)
+ const assignmentJump=jump('Назначить',dispatchHost.querySelector('.ccd-detail'))
+ assignmentJump.classList.add('cc-assign')
  const queueJump=jump('Очередь',dispatchHost.querySelector('.ccd-queue'))
+ const scheduleJump=jump('Расписание',dispatchHost.querySelector('.ct-host'))
  const overviewJump=jump('Пул задач',overviewHost)
- if(notifications)jump('Уведомления',notificationHost)
- jump('Статистика',statsTitle)
- dialog.append(head,dispatchHost,overviewHost,quotaSettingsHost,notificationHost,statsTitle,controls,share,shareNote,cards,chart,list,note);document.body.append(dialog)
+ const notificationJump=notifications?jump('Уведомления',notificationHost):null
+ const statsJump=jump('Статистика',statsTitle)
+ const statsHost=e('section','cc-statistics'),shareRow=e('div','cc-share-row'),statsDesc=e('p','cc-section-desc','Фактические записи текущего профиля. Выберите период и фильтры.')
+ shareRow.append(share,shareNote);statsHost.append(statsTitle,statsDesc,controls,shareRow,cards,chart,list,note)
+ note.setAttribute('role','status')
+ dialog.append(head,dispatchHost,overviewHost,quotaSettingsHost,notificationHost,statsHost);document.body.append(dialog)
+ function setDispatchVisibility(){
+  const blocked=!canDispatch()||!allowed()
+  for(const b of [dispatchJump,assignmentJump,queueJump,scheduleJump,overviewJump])if(b)b.hidden=blocked
+  dispatchHost.hidden=overviewHost.hidden=quotaSettingsHost.hidden=blocked
+  if(blocked){overviewHost.replaceChildren();closeQuotaPanel()}
+ }
+ function jumpTo(button,options){moveTo(jumps.find(item=>item.b===button),options)}
+ let scrollFrame=0
+ dialog.addEventListener('scroll',()=>{
+  if(scrollFrame)return
+  scrollFrame=requestAnimationFrame(()=>{
+   scrollFrame=0;if(!dialog.open)return
+   const edge=head.getBoundingClientRect().bottom+24
+   let current=null
+   for(const item of jumps){
+    if(item.b.hidden||item.target.hidden||!item.target.getClientRects().length)continue
+    if(!current||item.target.getBoundingClientRect().top<=edge)current=item.b
+   }
+   if(dialog.scrollTop>0&&dialog.scrollHeight-dialog.scrollTop-dialog.clientHeight<5)current=[...jumps].reverse().find(item=>!item.b.hidden)?.b||current
+   if(current)setCurrent(current)
+  })
+ },{passive:true})
  let snapshot=null,seq=0,timer=null,loading=false
  function updateOptions(s,options,fallback=''){const old=s.value,unchanged=s.options.length===options.length&&options.every(([v,t],i)=>s.options[i].value===v&&s.options[i].textContent===t);if(unchanged)return
   s.replaceChildren(...options.map(([v,t])=>{const o=e('option','',t);o.value=v;return o}));s.value=options.some(x=>x[0]===old)?old:fallback}
  function choices(s,values){updateOptions(s,[['','Все'],...values])}
  function draw(){
   if(!snapshot)return;const now=snapshot.now,from=now-Number(period.value)
-  overviewJump.hidden=overviewHost.hidden=quotaSettingsHost.hidden=!canDispatch()||!allowed()
-  if(overviewHost.hidden){overviewHost.replaceChildren();closeQuotaPanel()}else renderOrchestratorOverview(overviewHost,snapshot.overview)
+  setDispatchVisibility()
+  if(!overviewHost.hidden)renderOrchestratorOverview(overviewHost,snapshot.overview)
   const profileOptions=[['local','Текущий'],...(snapshot.sharingAvailable?[['all','Все (только сводка)'],...(snapshot.other||[]).map(p=>[p.id,p.name+' (сводка)'])]:[])]
   updateOptions(profile,profileOptions,'local')
   const all=profile.value!=='local'
@@ -102,8 +143,8 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
   choices(provider,[...new Map(periodRows.map(r=>[r.provider+':'+r.label,r.label?r.label+' · '+r.provider:r.provider])).entries()])
   const rows=periodRows.filter(r=>(!project.value||r.projectId===project.value)&&(!chat.value||r.chatId===chat.value)&&(!provider.value||r.provider+':'+r.label===provider.value)&&(!status.value||r.status===status.value))
   cards.replaceChildren();chart.replaceChildren();list.replaceChildren()
-  share.hidden=!snapshot.sharingAvailable;share.disabled=!snapshot.healthy;share.textContent=snapshot.sharing?'Отключить общую сводку':'Разрешить общую сводку этого профиля';share.setAttribute('aria-pressed',String(!!snapshot.sharing))
-  const card=(title,val)=>{const x=e('section');x.append(e('small','',title),e('strong','',val));cards.append(x)}
+  share.hidden=shareRow.hidden=!snapshot.sharingAvailable;share.disabled=!snapshot.healthy;share.textContent=snapshot.sharing?'Отключить общую сводку':'Разрешить общую сводку этого профиля';share.setAttribute('aria-pressed',String(!!snapshot.sharing))
+  const card=(title,val)=>{const x=e('section'),value=e('strong','',val);if(String(val).startsWith('Нет данных')||String(val).startsWith('Недоступно'))x.dataset.unknown='true';x.append(e('small','',title),value);cards.append(x)}
   if(all){
    const parts=[{id:profileId(),name:'Текущий',summary:snapshot.localSummary,asOf:now},...(snapshot.other||[])].filter(p=>profile.value==='all'||p.id===profile.value)
    const known=parts.filter(p=>p.summary),complete=known.length===parts.length&&known.every(p=>p.summary.coverage==='observed')
@@ -121,22 +162,36 @@ export function mountCommandCenter({canDispatch=()=>true,button,call,profileId,o
   chart.append(e('h3','','Наблюдаемые события'));const bins=Array.from({length:12},()=>({start:0,end:0}))
   for(const r of rows)for(const [key,at] of [['start',r.startedAt],['end',r.endedAt]])if(at!=null&&at>=from&&at<=now)bins[Math.min(11,Math.floor((at-from)/(now-from)*12))][key]++
   const max=Math.max(1,...bins.flatMap(x=>[x.start,x.end])),bars=e('div','cc-bars')
-  for(const b of bins){const col=e('div','cc-bin');for(const k of ['start','end']){const bar=e('div','cc-'+k);bar.style.height=100*b[k]/max+'%';bar.title=(k==='start'?'Старты: ':'Завершения: ')+b[k];col.append(bar)}bars.append(col)}chart.append(bars,e('small','','Бирюзовый — старты, серый — исходы. Нет событий ≠ отсутствие работы.'))
-  for(const r of rows.sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,100)){const row=e('article','cc-task'),jump=e('button','',r.chatName||'Чат недоступен');jump.type='button';jump.disabled=!r.canOpen;jump.onclick=async()=>{if(await openChat({profileId:profileId(),projectId:r.projectId,chatId:r.chatId}))dialog.close()};row.append(jump,e('span','',r.projectName||'Проект недоступен'),e('span','',r.label||r.provider),e('span','',text[r.status]||'Не подтверждено'),e('span','',duration(r.durationMs)));list.append(row)}
+  const timeLabel=t=>new Date(t).toLocaleString('ru-RU',{...(Number(period.value)>=86400000?{day:'2-digit',month:'2-digit'}:{}),hour:'2-digit',minute:'2-digit'})
+  bars.setAttribute('role','img');bars.setAttribute('aria-label','За выбранный период: '+bins.reduce((n,b)=>n+b.start,0)+' стартов, '+bins.reduce((n,b)=>n+b.end,0)+' завершений')
+  for(const [i,b] of bins.entries()){const col=e('div','cc-bin');col.title=timeLabel(from+(now-from)*i/12)+' — старты: '+b.start+', завершения: '+b.end;for(const k of ['start','end']){const bar=e('div','cc-'+k);bar.style.height=100*b[k]/max+'%';bar.title=(k==='start'?'Старты: ':'Завершения: ')+b[k];col.append(bar)}bars.append(col)}
+  const axis=e('div','cc-axis');axis.append(e('span','',timeLabel(from)),e('span','',timeLabel((from+now)/2)),e('span','',timeLabel(now)))
+  const legend=e('div','cc-chart-legend');legend.append(e('span','cc-chart-start','Старты'),e('span','cc-chart-end','Исходы'),e('small','cc-note','Нет событий ≠ отсутствие работы.'))
+  chart.append(bars,axis,legend)
+  for(const r of rows.sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,100)){const row=e('article','cc-task'),jump=e('button','',r.chatName||'Чат недоступен');jump.type='button';jump.disabled=!r.canOpen;jump.onclick=async()=>{if(await openChat({profileId:profileId(),projectId:r.projectId,chatId:r.chatId}))dialog.close()};row.dataset.state=r.status;const fields=[['Проект',r.projectName||'Проект недоступен'],['Агент',r.label||r.provider],['Состояние',text[r.status]||'Не подтверждено'],['Длительность',duration(r.durationMs)]]
+   row.append(jump,...fields.map(([title,value])=>{const cell=e('span',title==='Состояние'?'cc-task-state':'',value);cell.dataset.label=title;return cell}));list.append(row)}
   if(!rows.length)list.append(e('p','','Нет наблюдаемых событий по фильтру.'))
   note.textContent=(snapshot.localSummary?.coverage==='observed'?'Наблюдаемые события.':'Неполное наблюдение; история до начала сбора не восстановлена.')+' Время — сумма длительностей задач, не рабочее время человека. Токены только из отчётов провайдера; стоимость не вычисляется.'
  }
- async function refresh(){if(!dialog.open)return;if(!allowed()){overviewHost.replaceChildren();overviewJump.hidden=overviewHost.hidden=quotaSettingsHost.hidden=true;closeQuotaPanel();return};if(canDispatch())dispatcher.refresh();notifications?.refresh();if(loading)return;loading=true;const n=++seq
+ async function refresh(){if(!dialog.open)return;if(!allowed()){setDispatchVisibility();return};if(canDispatch())dispatcher.refresh();notifications?.refresh();if(loading)return;loading=true;const n=++seq
   try{const x=await call('command-center:snapshot',{period:Number(period.value)});if(dialog.open&&n===seq){snapshot=x;draw()}}
-  catch(err){if(dialog.open&&n===seq){snapshot=null;overviewHost.replaceChildren();note.textContent='Статистика недоступна. '+String(err.message||err).slice(0,150)}}finally{loading=false}}
+  catch(err){if(dialog.open&&n===seq){snapshot=null;overviewHost.replaceChildren();cards.replaceChildren();chart.replaceChildren();list.replaceChildren();share.disabled=true;note.textContent='Статистика недоступна. '+String(err.message||err).slice(0,150)}}finally{loading=false}}
  for(const s of [profile,project,chat,provider,status])s.onchange=draw
  period.onchange=()=>{seq++;snapshot=null;overviewHost.replaceChildren();cards.replaceChildren();chart.replaceChildren();list.replaceChildren();note.textContent='Обновляем период…';refresh()}
  share.onclick=async()=>{try{await call('command-center:sharing',{enabled:!snapshot.sharing});await refresh()}catch(err){notify(String(err.message||err))}}
- function open(scope='all'){if(!allowed())return;if(dialog.open){notifications?.activate(scope);return}dispatchJump.hidden=queueJump.hidden=dispatchHost.hidden=overviewJump.hidden=overviewHost.hidden=quotaSettingsHost.hidden=!canDispatch();clearInterval(timer);dialog.showModal();dialog.scrollTop=0;if(canDispatch())dispatcher.activate();notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)}
- button.onclick=()=>open('all');if(notificationButton)notificationButton.onclick=()=>{open('local');dialog.scrollTop=0}
- dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();closeQuotaPanel();overviewHost.replaceChildren();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
- return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();overviewHost.replaceChildren();snapshot=null},sync(){button.hidden=!allowed();if(!allowed()||!canDispatch()){overviewHost.replaceChildren();overviewJump.hidden=overviewHost.hidden=quotaSettingsHost.hidden=true;closeQuotaPanel()};notifications?.sync()},notificationEvent(){notifications?.event()},
-  voiceProposal(p,{openPanel=true}={}){if(!allowed()||!canDispatch()||!dispatcher.voiceProposal(p))return false;if(openPanel){open();dialog.querySelector('.ccd-queue')?.scrollIntoView?.({block:'nearest'})}return true},
+ function open(scope='all'){
+  if(!allowed())return
+  if(dialog.open){notifications?.activate(scope);if(scope==='local'&&notificationJump)jumpTo(notificationJump);return}
+  setDispatchVisibility();clearInterval(timer);dialog.showModal();dialog.scrollTop=0
+  setCurrent(canDispatch()?dispatchJump:notificationJump||statsJump)
+  if(canDispatch())dispatcher.activate()
+  notifications?.activate(scope);refresh();timer=setInterval(refresh,2000)
+  if(scope==='local'&&notificationJump)jumpTo(notificationJump)
+ }
+ button.onclick=()=>open('all');if(notificationButton)notificationButton.onclick=()=>open('local')
+ dialog.addEventListener('close',()=>{if(dialog.open)return;clearInterval(timer);if(scrollFrame)cancelAnimationFrame(scrollFrame);scrollFrame=0;seq++;snapshot=null;dispatcher.deactivate();notifications?.deactivate();closeQuotaPanel();overviewHost.replaceChildren();cards.replaceChildren();list.replaceChildren();chart.replaceChildren()})
+ return {refresh,clear(){if(dialog.open)dialog.close();dispatcher.clear();notifications?.clear();overviewHost.replaceChildren();snapshot=null},sync(){button.hidden=!allowed();setDispatchVisibility();notifications?.sync()},notificationEvent(){notifications?.event()},
+  voiceProposal(p,{openPanel=true}={}){if(!allowed()||!canDispatch()||!dispatcher.voiceProposal(p))return false;if(openPanel){open();jumpTo(queueJump)}return true},
   resolveVoice(id,accept){return dispatcher.resolveVoice(id,accept)},
   voiceClear(ids){dispatcher.voiceClear(ids)}}
 }

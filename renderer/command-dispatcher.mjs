@@ -8,6 +8,20 @@ const U='Неизвестно',states={working:'В работе',idle:'Своб�
 const str=(v,f=U)=>typeof v==='string'&&v.trim()?v:f,num=v=>typeof v==='number'&&Number.isFinite(v),arr=v=>Array.isArray(v)?v:[],id=v=>v?.profileId||v?.id,valid=v=>typeof v==='string'&&v.length>0&&v.length<=256
 const stamp=v=>num(v)?new Date(v).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):U
 const elapsed=v=>num(v)&&v>=0?(v<60000?Math.floor(v/1000)+' с':v<3600000?Math.floor(v/60000)+' мин':Math.floor(v/3600000)+' ч '+Math.floor(v%3600000/60000)+' мин'):U
+// Use the workstation's civil time for input and convert to an exact instant.
+// ISO UTC strings would silently shift the selected local hour.
+const pad2=v=>String(v).padStart(2,'0')
+function localInputTime(ts){const d=new Date(ts);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes())}
+function parseLocalInput(value,now=Date.now()){
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))return null
+ const ms=Date.parse(value);return Number.isFinite(ms)&&localInputTime(ms)===value&&ms>now&&ms<=now+365*86400000?ms:null
+}
+function localZone(ts=Date.now()){
+ const offset=-new Date(ts).getTimezoneOffset(),sign=offset>=0?'+':'−',absolute=Math.abs(offset)
+ let zone='';try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch{}
+ return (zone?zone+' · ':'')+'UTC'+sign+pad2(Math.floor(absolute/60))+':'+pad2(absolute%60)
+}
+function localScheduleStamp(ms){return new Date(ms).toLocaleString('ru-RU',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+localZone(ms)}
 const active=new Set(['working','thinking','reading','editing','checking','tool','approval','responding','started','running','active'])
 const pair=(label,value)=>{const n=e('div','ccd-pair');n.append(e('span','',label),e('strong','',value));return n}
 function options(s,a,fallback=''){const old=s.value;if(s.options.length!==a.length||a.some(([v,t],i)=>s.options[i].value!==v||s.options[i].textContent!==t)){s.replaceChildren(...a.map(([v,t])=>{const o=e('option','',t);o.value=v;return o}))}s.value=a.some(x=>x[0]===old)?old:fallback}
@@ -71,7 +85,7 @@ function caps(t,c){
  return [allows('start')&&t.busy!==true&&!running&&c.canStart===true?'start':null,running&&allows('steer')&&(c.canSteer===true||explicit.includes('steer'))?'steer':null,running&&allows('stop')&&(c.canStop===true||explicit.includes('stop'))?'stop':null].filter(Boolean)
 }
 export function mountDispatcher({host,call,notify,allowed,profileId,profiles,openProfile,openChat,openResult,openVoice,voiceAvailable=()=>false,onVoiceResolved=()=>{},scheduleContext=()=>null,createProfile,openTask,profileMark}){
- let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,readiness=null,permissionKey='',queue=[],scheduleRequest=null
+ let canCreateProfile=false,profileCapacity=false,profileCreating=false,roster=[],targets=[],selected='',filter='all',now=Date.now(),refreshing=false,generation=0,opened=false,review=false,sending=false,permission=null,readiness=null,permissionKey='',queue=[],scheduleRequest=null,dueInitialized=false,preferredLaunch=''
  const section=e('section','ccd'),intro=e('div','ccd-intro'),copy=e('div')
  copy.append(e('h3','','Диспетчер задач'),e('p','ccd-sub','Выберите рабочий профиль. Запуск только после вашего подтверждения.'))
  const introActions=e('div','ccd-inline'),live=e('span','ccd-fresh','Данные не получены'),refreshButton=btn('Обновить',()=>refresh(true),'ccd-action'),voice=btn('◉  Windsurf',()=>openVoice?.(),'ccd-primary')
@@ -86,10 +100,37 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  const titleLabel=e('label','ccd-field','Название нового чата'),titleInput=e('input');titleInput.type='text';titleInput.maxLength=65;titleInput.setAttribute('aria-label','Название нового чата');titleLabel.append(titleInput);fields.append(titleLabel)
  const pLabel=e('label','ccd-field','Текст поручения / уточнения'),prompt=e('textarea','ccd-prompt');prompt.placeholder='Опишите конкретную задачу…';prompt.maxLength=12000;prompt.rows=5;prompt.setAttribute('aria-label','Текст поручения');pLabel.append(prompt)
  const selectedInfo=e('div','ccd-selected-info'),draftHelp=e('p','ccd-help'),add=btn('＋ В очередь',()=>addDraft(),'ccd-primary')
- const launch=select('Запуск'),scheduleFields=e('div','ccd-fields'),dueBox=e('label','ccd-field','Дата и время'),due=e('input'),offsetBox=e('label','ccd-field','Минут после сброса'),offset=e('input'),miss=select('Если Чатик закрыт')
- due.type='datetime-local';dueBox.append(due);offset.type='number';offset.min='0';offset.max='180';offset.value='0';offsetBox.append(offset);options(miss.input,[['pause','Поставить на паузу'],['run-when-open','Проверить при следующем запуске']],'pause');scheduleFields.append(launch.box,dueBox,offsetBox,miss.box)
+ // Keep a single source of truth for the selected mode. Buttons expose
+ // capabilities directly instead of hiding the entire scheduling form.
+ const launch=select('Запуск'),launchPanel=e('section','ccd-launch'),launchGroup=e('div','ccd-launch-modes'),launchStatus=e('p','ccd-launch-status'),scheduleFields=e('div','ccd-fields ccd-schedule-detail'),duePart=e('div','ccd-timer'),dueBox=e('label','ccd-field','Дата и время запуска'),due=e('input'),zone=e('small','ccd-zone'),presets=e('div','ccd-presets'),offsetBox=e('label','ccd-field','Минут после сброса'),offset=e('input'),miss=select('Если Чатик закрыт'),scheduleConfirm=e('p','ccd-schedule-confirm')
+ launchGroup.setAttribute('role','group');launchGroup.setAttribute('aria-label','Когда запустить поручение')
+ launchStatus.setAttribute('role','status');launchStatus.id='ccd-launch-status';launchGroup.setAttribute('aria-describedby','ccd-launch-status');launch.box.hidden=true
+ const launchButtons=new Map([
+  ['now','Сейчас'],['timer','По времени'],['queue','Когда освободится'],['quota','После сброса 5ч']
+ ].map(([mode,label])=>{
+  const button=btn(label,()=>{if(button.disabled)return;if(launch.input.value!==mode){scheduleRequest=null;receiptPanel.hidden=true}preferredLaunch=mode;launch.input.value=mode;updateDraft()},'ccd-launch-mode')
+  button.dataset.trigger=mode;launchGroup.append(button);return [mode,button]
+ }))
+ due.type='datetime-local';due.required=true;due.setAttribute('aria-label','Дата и время запуска');dueBox.append(due,zone)
+ const setPreset=mode=>{
+  const d=new Date(Date.now());if(mode==='tomorrow'){d.setDate(d.getDate()+1);d.setHours(9,0,0,0)}
+  else d.setTime(Math.ceil((d.getTime()+(mode==='15m'?15:60)*60000)/60000)*60000)
+  due.value=localInputTime(d.getTime());dueInitialized=true;scheduleRequest=null;receiptPanel.hidden=true;updateDraft()
+ }
+ for(const [mode,label] of [['15m','Через 15 мин'],['1h','Через час'],['tomorrow','Завтра, 09:00']]){
+  const button=btn(label,()=>setPreset(mode),'ccd-preset');button.dataset.preset=mode;presets.append(button)
+ }
+ duePart.append(dueBox,presets)
+ offset.type='number';offset.min='0';offset.max='180';offset.step='1';offset.value='0';offset.setAttribute('aria-label','Минут после сброса');offsetBox.append(offset)
+ options(miss.input,[['pause','Поставить на паузу'],['run-when-open','Проверить при следующем запуске']],'pause')
+ scheduleFields.append(launch.box,duePart,offsetBox,miss.box)
+ scheduleConfirm.setAttribute('aria-live','polite')
+ const openScheduleProfile=btn('Открыть профиль для отложки',async()=>{const p=getSelected();if(!p||p.current||p.status==='archived'||!openProfile)return;try{await openProfile(id(p))}catch(err){notify(describe(err))}},'ccd-action ccd-launch-open');openScheduleProfile.hidden=true
+ launchPanel.append(e('h5','','Когда запустить'),launchGroup,launchStatus,openScheduleProfile,scheduleFields,scheduleConfirm)
+ const receiptPanel=e('div','ccd-schedule-receipt'),receiptText=e('p'),receiptLink=btn('К расписанию',()=>timelineHost.scrollIntoView?.({behavior:'smooth',block:'start'}),'ccd-action');receiptPanel.hidden=true;receiptText.setAttribute('role','status')
+ receiptPanel.append(receiptText,receiptLink)
  const timelineHost=e('div','ct-host'),timeline=mountCommandTimeline({host:timelineHost,call,notify,allowed,profileId,openChat,openProfile})
- detail.append(selectedInfo,fields,pLabel,scheduleFields,draftHelp,add)
+ detail.append(selectedInfo,fields,launchPanel,pLabel,draftHelp,add,receiptPanel)
  const allowPanel=e('section','ccd-permission'),senderList=e('div','ccd-senders'),permissionStatus=e('p','ccd-help'),allowButton=btn('Сохранить разрешение',()=>configure(),'ccd-action'),channelLabel=e('label','ccd-sender'),channelEnabled=e('input')
  permissionStatus.setAttribute('role','status');channelEnabled.type='checkbox';channelEnabled.setAttribute('aria-label','Включить межпрофильный канал');channelLabel.append(channelEnabled,e('span','','Включить канал (исходящие поручения)'))
  const accessRecovery=btn('Открыть профиль для настройки доступа',async()=>{const p=getSelected();if(p&&!p.current&&p.running!==false)try{await openProfile?.(id(p))}catch(err){notify(describe(err))}},'ccd-action');accessRecovery.hidden=true;detail.append(accessRecovery)
@@ -102,7 +143,17 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  section.append(intro,notice,counts,body,qSection,timelineHost);host.append(section)
  const say=value=>{notice.hidden=!value;notice.textContent=value||''}
  const targetFor=x=>targets.find(t=>id(t)===x),getSelected=()=>roster.find(p=>id(p)===selected),target=()=>targetFor(pf.input.value),project=()=>arr(target()?.projects).find(p=>p.projectId===pr.input.value),chat=()=>arr(project()?.chats).find(c=>c.chatId===ch.input.value)
- function choose(x){selected=x;pf.input.value=x;pr.input.value='';ch.input.value='';review=false;renderProfiles();updateDraft();renderQueue()}
+ function choose(x){if(selected===x){updateDraft();return}scheduleRequest=null;receiptPanel.hidden=true;preferredLaunch='';selected=x;pf.input.value=x;pr.input.value='';ch.input.value='';act.input.value='';review=false;renderProfiles();updateDraft();renderQueue()}
+ function chooseCard(x){
+  choose(x)
+  if(typeof window==='undefined')return
+  const narrow=window.matchMedia?.('(max-width: 710px)').matches
+  if(narrow){
+   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+   ;(pr.input.disabled?pf.input:pr.input).focus?.({preventScroll:true})
+   detail.scrollIntoView?.({behavior:reduced?'auto':'smooth',block:'start'})
+  }else grid.querySelector?.('.ccd-profile-card[data-selected=true] .ccd-select-profile')?.focus({preventScroll:true})
+ }
 
  function updateDraft(){
   options(pf.input,[['','Выберите профиль'],...roster.map(p=>[id(p),str(p.name,'Рабочий профиль')+(targetFor(id(p))?.local?' · текущее окно':targetFor(id(p))?' · канал подтверждён':p.running===false?' · окно закрыто':' · канал не подтверждён')])],selected);pf.input.value=selected
@@ -111,18 +162,58 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
   options(ch.input,[['','Выберите чат'],...arr(project()?.chats).filter(x=>valid(x.chatId)).map(x=>[x.chatId,str(x.title,'Чат')])])
   const c=chat(),pCreate=project(),createAccess=arr(pCreate?.createAccess).filter(x=>['read','write'].includes(x)),canCreate=!!t&&!stale(t)&&pCreate?.canCreate===true&&createAccess.length>0,canSchedule=!!t?.local&&!stale(t)&&!!c&&['read','write'].includes(c.access)&&!!scheduleContext()?.model&&!!scheduleContext()?.effort,kinds=[...new Set([...caps(t,c),...(canSchedule?['start']:[]),...(canCreate?['create-chat']:[])])]
   options(act.input,[['','Выберите действие'],...kinds.map(k=>[k,actions[k]])],kinds.length===1?kinds[0]:'')
+  // The common case is assigning a start, not a stop/steer command. Remove a
+  // needless action-selection step while keeping every explicit action.
+  if(!act.input.value&&kinds.includes('start'))act.input.value='start'
   const k=act.input.value,creating=k==='create-chat',scheduling=canSchedule&&k==='start';
-  const launchModes=[...(caps(t,c).includes(k)||creating?[['now','Сейчас']]:[]),...(scheduling?[['queue','Когда освободится'],['timer','По времени'],['quota','После фактического сброса 5ч']]:[])];options(launch.input,launchModes,launchModes[0]?.[0]||'');scheduleFields.hidden=!scheduling;dueBox.hidden=launch.input.value!=='timer';offsetBox.hidden=launch.input.value!=='quota';miss.box.hidden=!['timer','quota','queue'].includes(launch.input.value);add.textContent=launch.input.value==='now'||!scheduling?'+ Подготовить поручение':'Подтвердить планирование';
+  const launchModes=[...(caps(t,c).includes(k)||creating?[['now','Сейчас']]:[]),...(scheduling?[['queue','Когда освободится'],['timer','По времени'],['quota','После фактического сброса 5ч']]:[])]
+  options(launch.input,launchModes,launchModes[0]?.[0]||'')
+  // A polling failure must never silently turn a planned request into an immediate one.
+  if(preferredLaunch)launch.input.value=launchModes.some(([mode])=>mode===preferredLaunch)?preferredLaunch:''
+  const launchMode=launch.input.value,canLaunchNow=launchModes.some(([mode])=>mode==='now')
+  const scheduleReason=!p?'Выберите профиль, затем проект и чат.':
+   !t||stale(t)?'Откройте нужный профиль, дождитесь подключения и обновите данные.':
+   !t.local?'Отложенный запуск доступен только в текущем профиле. Откройте выбранный профиль и назначьте задачу там.':
+   !pCreate?'Выберите существующий проект.':
+   !c?'Выберите существующий чат. При необходимости сначала создайте его.':
+   !['read','write'].includes(c.access)?'Для чата нет подтверждённого доступа.':
+   !canSchedule?'Выберите модель и глубину рассуждения в основном окне Чатика.':
+   k!=='start'?'Для отложенного запуска выберите действие «Запустить задачу».':''
+  for(const [mode,button] of launchButtons){
+   const enabled=launchModes.some(([v])=>v===mode);button.disabled=sending||!enabled
+   button.setAttribute('aria-pressed',String(enabled&&launchMode===mode))
+   button.title=enabled?'':mode==='now'?'Немедленный запуск требует доступного действия и свободного агента.':scheduleReason||'Планирование недоступно'
+  }
+  openScheduleProfile.hidden=!p||!!p.current||!!t?.local||p.status==='archived'||!openProfile;openScheduleProfile.disabled=sending
+  scheduleFields.hidden=!scheduling||!launchMode||launchMode==='now';duePart.hidden=dueBox.hidden=launchMode!=='timer';offsetBox.hidden=launchMode!=='quota';miss.box.hidden=!['timer','quota','queue'].includes(launchMode)
+  if(launchMode==='timer'){
+   const at=Date.now();due.min=localInputTime(at+60000);due.max=localInputTime(at+365*86400000)
+   if(!dueInitialized){due.value=localInputTime(Math.ceil((at+15*60000)/60000)*60000);dueInitialized=true}
+   zone.textContent='Местное время устройства · '+localZone(Date.parse(due.value)||at)
+  }
+  const dueAt=launchMode==='timer'?parseLocalInput(due.value):null
+  // During a daylight-saving fall-back, a local clock hour can occur twice.
+  // The chosen UTC offset is always visible; mention the earlier occurrence.
+  const repeatedHour=dueAt!==null&&[30,60,90,120].some(minutes=>localInputTime(dueAt+minutes*60000)===due.value)
+  const offsetValid=offset.value!==''&&Number.isInteger(Number(offset.value))&&Number(offset.value)>=0&&Number(offset.value)<=180
+  launchStatus.textContent=(preferredLaunch&&!launchMode?'Выбранный способ запуска сейчас недоступен. ':'')+(scheduleReason||(!canLaunchNow?'Агент занят. Выберите отложенный запуск: по времени, после освобождения или сброса лимита.':'Выберите удобный способ запуска. Каждое поручение требует подтверждения.'))
+  scheduleConfirm.hidden=!scheduling||!launchMode||launchMode==='now'
+  const triggerText=launchMode==='timer'?(dueAt?'Дата запуска: '+localScheduleStamp(dueAt)+(repeatedHour?' (первое совпадение при переводе часов)':''):'Укажите корректные будущие дату и время (не позднее чем через год).'):
+   launchMode==='quota'?(offsetValid?'После подтверждённого сброса лимита 5ч · +'+Number(offset.value)+' мин.':'Смещение должно быть целым числом от 0 до 180.'):
+   'После освобождения выбранного агента.'
+  const missedText=miss.input.value==='pause'?'Если Чатик закрыт, поручение останется на паузе.':'Если Чатик закрыт, поручение будет повторно проверено при открытии.'
+  scheduleConfirm.textContent=triggerText+' '+missedText+' Перед запуском Чатик проверит профиль, лимиты и права.'
+  add.textContent=launchMode==='now'||!scheduling?'+ Подготовить поручение':'Подтвердить планирование';
   options(access.input,(creating?createAccess:['read','write']).map(v=>[v,v==='write'?'Правки':'Только чтение']),creating?createAccess[0]:'read');if(!creating)access.input.value=k==='start'&&c?.access==='write'?'write':'read';access.input.disabled=!creating;
   pr.input.disabled=!t;ch.input.disabled=!project()||creating;ch.box.hidden=creating;titleLabel.hidden=!creating;act.input.disabled=!kinds.length;prompt.disabled=k==='stop'||!k;pLabel.hidden=k==='stop';prompt.placeholder=creating?'Необязательное поручение после создания…':'Опишите конкретную задачу…'
   selectedInfo.replaceChildren(pair('Состояние',p?states[status(p,t)]:U),pair('Управление',t?.local?'Текущее окно · отдельное подтверждение':t?'Межпрофильный канал подтверждён':p?.running===false?'Окно закрыто':'Канал не подтверждён'),pair('Провайдер / модель',str(t?.provider)+' / '+str(t?.model)))
   selectedInfo.append(pair('Канал',profileChannelText(p,t,permission,readiness,now)))
   accessRecovery.hidden=!p||!!t&&!stale(t)||!!p.current||p.running===false||p.status==='archived'||!openProfile
-  add.disabled=sending||!t||!project()||!k||!valid(t.epoch)||(creating?(!canCreate||!createAccess.includes(access.input.value)||!titleInput.value.trim()):(!c||!['read','write'].includes(c.access)||k!=='stop'&&!prompt.value.trim()))
+  add.disabled=sending||!t||!project()||!k||!valid(t.epoch)||!launchMode||(creating?(!canCreate||!createAccess.includes(access.input.value)||!titleInput.value.trim()):(!c||!['read','write'].includes(c.access)||k!=='stop'&&!prompt.value.trim()))
   const msg=!p?'Выберите профиль.':!t?p.current?'Текущее окно: включите подключённый режим Codex и выберите активный проект. Это не требует разрешения других профилей.':p.running===false?'Профиль закрыт. Откройте его вручную.':!permission?.enabled?'Включите исходящий канал ниже, затем в целевом окне разрешите команды от этого профиля.':!permission?.available?'Канал ожидает подтверждённого входа Codex. Проверьте подключение и обновите.':'Нет подтверждённого разрешения от целевого окна. Откройте профиль и настройте входящие разрешения.':!project()?'Выберите существующий проект.':creating?'Новый чат в выбранном проекте. Название обязательно, поручение необязательно; отдельно подтвердите создание.':!c?'Выберите существующий чат.':!kinds.length?'Нет доступной команды для этого чата.':k==='stop'?'Остановка относится только к выбранному активному запуску.':'Текст сохранится в черновике очереди. Ничего не отправляется автоматически.'
-  if(scheduling&&launch.input.value!=='now'){add.disabled=sending||!prompt.value.trim()||!valid(t?.epoch)||!project()||!c||(launch.input.value==='timer'&&!(Date.parse(due.value)>Date.now()))||(launch.input.value==='quota'&&(!Number.isInteger(Number(offset.value))||Number(offset.value)<0||Number(offset.value)>180));}
+  if(scheduling&&launchMode&&launchMode!=='now'){add.disabled=sending||!prompt.value.trim()||!valid(t?.epoch)||!project()||!c||(launchMode==='timer'&&dueAt===null)||(launchMode==='quota'&&!offsetValid);}
   const restriction=(c?.canStart===false?str(c.unavailableReason,''):!pCreate?.canCreate?str(pCreate?.unavailableReason,''):'')
-  draftHelp.textContent=msg+(restriction?' '+restriction.slice(0,240):'')+(t?.local?' Вход Codex проверяется перед запуском.':'')
+  draftHelp.textContent=(scheduling&&launchMode!=='now'?'Поручение попадёт в расписание только после вашего подтверждения.':msg)+(restriction&&(!scheduling||launchMode==='now')?' '+restriction.slice(0,240):'')+(t?.local?' Вход Codex проверяется перед запуском.':'')
  }
  function renderProfiles(){
   const data=roster.map(p=>({p,t:targetFor(id(p)),state:status(p,targetFor(id(p)))}))
@@ -150,7 +241,7 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    const meters=e('div','ccd-quota'),quota=arr(info.quotas??info.quota).filter(q=>q&&q.stale!==true&&num(q.remainingPercent)&&q.remainingPercent>=0&&q.remainingPercent<=100)
    if(!quota.length)meters.append(e('small','ccd-help','Остаток квоты: '+U))
    for(const q of quota){const line=e('div','ccd-meter'),track=e('progress');track.max=100;track.value=q.remainingPercent;track.setAttribute('aria-label',str(q.label,'Лимит')+' остаток');line.append(e('span','',str(q.label,'Лимит')),e('strong','',q.remainingPercent.toLocaleString('ru-RU')+'%'),track,e('small','','Сброс: '+stamp(q.resetAt)));meters.append(line)}
-   const foot=e('div','ccd-card-actions'),chooseBtn=btn(profileId===selected?'Выбран':'Назначить',()=>choose(profileId),'ccd-action');chooseBtn.setAttribute('aria-pressed',String(profileId===selected))
+   const foot=e('div','ccd-card-actions'),chooseBtn=btn(profileId===selected?'Выбран':'Назначить',()=>chooseCard(profileId),'ccd-action ccd-select-profile');chooseBtn.setAttribute('aria-pressed',String(profileId===selected))
    const open=btn(p.current?'Текущее окно':'Открыть профиль',async()=>{try{await openProfile?.(profileId)}catch(err){notify(describe(err))}},'ccd-action');open.disabled=p.current||p.status==='archived'||!openProfile;foot.append(chooseBtn,open)
    const task=p.current&&info.task||null
    if(task&&valid(task.projectId)&&valid(task.chatId)&&p.current&&openChat&&!arr(info.activeTasks).length)foot.append(btn('Открыть чат',()=>openChat({profileId,projectId:task.projectId,chatId:task.chatId}),'ccd-action'))
@@ -172,13 +263,33 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
  }
  async function addDraft(){
   const t=target(),p=project(),c=chat(),kind=act.input.value,text=prompt.value.trim(),creating=kind==='create-chat',title=titleInput.value.trim(),accessValue=access.input.value
-  if(t?.local&&kind==='start'&&launch.input.value!=='now'&&c){
-   const ctx=scheduleContext(),trigger=launch.input.value;if(!allowed()||sending||!ctx?.model||!ctx?.effort||!text||stale(t)||!['queue','timer','quota'].includes(trigger))return;
-   const payload={targetProfileId:id(t),projectId:p?.projectId,chatId:c.chatId,kind:'start',access:c.access,prompt:text,model:ctx.model,effort:ctx.effort,trigger,missedPolicy:miss.input.value,...(trigger==='timer'?{dueAt:Date.parse(due.value)}:trigger==='quota'?{offsetMinutes:Number(offset.value)}:{})};
+  if(t?.local&&kind==='start'&&launch.input.value&&launch.input.value!=='now'&&c){
+   const ctx=scheduleContext(),trigger=launch.input.value,dueAt=trigger==='timer'?parseLocalInput(due.value):null,offsetMinutes=Number(offset.value)
+   if(!allowed()||!opened||sending||!ctx?.model||!ctx?.effort||!text||stale(t)||!p||!valid(t.epoch)||!['read','write'].includes(c.access)||!['queue','timer','quota'].includes(trigger)||
+      trigger==='timer'&&dueAt===null||trigger==='quota'&&(offset.value===''||!Number.isInteger(offsetMinutes)||offsetMinutes<0||offsetMinutes>180)){updateDraft();return}
+   const payload={targetProfileId:id(t),projectId:p.projectId,chatId:c.chatId,kind:'start',access:c.access,prompt:text,model:ctx.model,effort:ctx.effort,trigger,missedPolicy:miss.input.value,...(trigger==='timer'?{dueAt}:trigger==='quota'?{offsetMinutes}:{})};
    const key=JSON.stringify(payload);if(scheduleRequest?.key!==key)scheduleRequest={key,id:crypto.randomUUID()};payload.requestId=scheduleRequest.id;
-   sending=true;updateDraft();try{const r=await call('command-center:schedule-create',payload);if(r?.ok!==true)throw new Error(r?.message||r?.reason||'Планирование не подтверждено');scheduleRequest=null;if(allowed()&&opened){prompt.value='';say('Поручение сохранено. Перед запуском будут повторные проверки.');await timeline.refresh()}}catch(err){say(describe(err))}finally{sending=false;updateDraft()}return;
+   sending=true;receiptPanel.hidden=true;updateDraft()
+   try{
+    const r=await call('command-center:schedule-create',payload)
+    if(r?.ok!==true)throw new Error(r?.message||r?.reason||(r?.state==='cancelled'?'Планирование отменено.':'Планирование не подтверждено'))
+    scheduleRequest=null
+    if(allowed()&&opened){
+     // The user may change the selection while a native confirmation is open.
+     // A confirmed old task must never clear a draft for another chat.
+     const sameDraft=id(target())===payload.targetProfileId&&project()?.projectId===payload.projectId&&chat()?.chatId===payload.chatId&&launch.input.value===trigger
+     if(sameDraft){
+      if(prompt.value.trim()===text)prompt.value=''
+      receiptText.textContent='Поручение сохранено в расписании. '+(trigger==='timer'?localScheduleStamp(dueAt)+'.':trigger==='quota'?'После подтверждённого сброса лимита.':'После освобождения агента.')
+      receiptPanel.dataset.state='ok';receiptLink.hidden=false;receiptPanel.hidden=false
+     }
+     say('Поручение сохранено. Перед запуском будут повторные проверки.')
+     try{await timeline.refresh()}catch{say('Поручение сохранено. Обновите расписание, чтобы увидеть запись.')}
+    }
+   }catch(err){say(describe(err));if(allowed()&&opened){receiptText.textContent=describe(err);receiptPanel.dataset.state='error';receiptLink.hidden=true;receiptPanel.hidden=false}}
+   finally{sending=false;updateDraft()}return;
   }
-  if(!t||!p||!valid(t.epoch)||stale(t)||(creating?(!p.canCreate||!arr(p.createAccess).includes(accessValue)||!title||title.length>65):(!c||!caps(t,c).includes(kind)||!['read','write'].includes(c.access)||kind!=='stop'&&!text)))return
+  if(launch.input.value!=='now'||!t||!p||!valid(t.epoch)||stale(t)||(creating?(!p.canCreate||!arr(p.createAccess).includes(accessValue)||!title||title.length>65):(!c||!caps(t,c).includes(kind)||!['read','write'].includes(c.access)||kind!=='stop'&&!text)))return
   if(queue.filter(x=>x.state==='draft').length>=12)return notify('До 12 поручений в очереди')
   queue.push({localId:crypto.randomUUID(),state:'draft',profileName:str(getSelected()?.name,'Рабочий профиль'),projectName:str(p.name,'Проект'),chatName:creating?title:str(c.title,'Чат'),provider:str(t.provider),model:str(t.model),targetProfileId:id(t),targetEpoch:t.epoch,projectId:p.projectId,chatId:creating?null:c.chatId,kind,access:creating?accessValue:kind==='start'?c.access:'read',...(creating?{title,...(text?{prompt:text}:{})}:kind==='start'?{prompt:text}:kind==='steer'?{prompt:text,turnId:c.turnId}:{turnId:c.turnId})})
   prompt.value='';titleInput.value='';review=false;updateDraft();renderQueue()
@@ -291,7 +402,9 @@ export function mountDispatcher({host,call,notify,allowed,profileId,profiles,ope
    for(const q of queue.filter(q=>q.commandId&&['queued','accepted','started','unknown'].includes(q.state)))checkReceipt(q)
   }finally{refreshing=false;refreshButton.disabled=false}
  }
- pf.input.onchange=()=>choose(pf.input.value);pr.input.onchange=()=>{ch.input.value='';updateDraft()};ch.input.onchange=()=>updateDraft();act.input.onchange=()=>updateDraft();prompt.oninput=()=>updateDraft();titleInput.oninput=()=>updateDraft();access.input.onchange=()=>updateDraft();launch.input.onchange=()=>updateDraft();due.oninput=offset.oninput=()=>updateDraft()
+ const draftChanged=()=>{scheduleRequest=null;receiptPanel.hidden=true;updateDraft()}
+ const targetChanged=()=>{preferredLaunch='';act.input.value='';launch.input.value='';draftChanged()}
+ pf.input.onchange=()=>choose(pf.input.value);pr.input.onchange=()=>{ch.input.value='';targetChanged()};ch.input.onchange=()=>targetChanged();act.input.onchange=()=>{preferredLaunch='';launch.input.value='';draftChanged()};prompt.oninput=()=>draftChanged();titleInput.oninput=()=>draftChanged();access.input.onchange=()=>draftChanged();launch.input.onchange=()=>{preferredLaunch=launch.input.value;draftChanged()};due.oninput=()=>{dueInitialized=true;draftChanged()};offset.oninput=()=>draftChanged();miss.input.onchange=()=>draftChanged()
  renderProfiles();updateDraft();renderQueue();drawPermission()
- return {activate(){opened=true;timeline.activate();refresh(true)},deactivate(){opened=false;++generation;timeline.deactivate()},refresh,voiceProposal,voiceClear,resolveVoice,clear(){opened=false;++generation;scheduleRequest=null;timeline.clear();roster=[];targets=[];permission=null;readiness=null;canCreateProfile=false;profileCapacity=false;createProfileBtn.hidden=true;permissionKey='';selected='';queue=[];review=false;prompt.value='';titleInput.value='';renderProfiles();updateDraft();drawPermission();renderQueue()}}
+ return {activate(){opened=true;timeline.activate();refresh(true)},deactivate(){opened=false;++generation;timeline.deactivate()},refresh,voiceProposal,voiceClear,resolveVoice,clear(){opened=false;++generation;scheduleRequest=null;dueInitialized=false;preferredLaunch='';due.value='';receiptPanel.hidden=true;timeline.clear();roster=[];targets=[];permission=null;readiness=null;canCreateProfile=false;profileCapacity=false;createProfileBtn.hidden=true;permissionKey='';selected='';queue=[];review=false;prompt.value='';titleInput.value='';renderProfiles();updateDraft();drawPermission();renderQueue()}}
 }

@@ -1094,7 +1094,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   if(!db||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled)return {status:'waiting-network',message:'Ожидает входа в исходном профиле и локального режима Codex.'}
   if(!creating&&(scheduleBusy()||chatWork.count()||subagentHarness.count()))return {status:'waiting-busy',message:'Ожидает завершения другой задачи в этом профиле.'}
   const project=pm.view(db).find(p=>p.id===row.projectId&&p.root===row.root&&p.status==='active'&&db.projects.includes(p.root))
-  const chat=db.chats.find(c=>c.id===row.chatId&&c.root===row.root)
+  const chat=db.chats.find(c=>c.id===row.chatId&&c.root===row.root&&c.projectId===row.projectId)
   if(!project||!chat)return {fatal:true,message:'Исходный проект или чат удалён либо архивирован.'}
   if(db.root!==row.root)return {status:'waiting-context',message:'Откройте исходный проект. Чатик не переключает рабочую папку сам.'}
   let stamp
@@ -1106,7 +1106,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    if((chat.codexAccess==='read'?'read':'write')!==row.access)return {fatal:true,message:'Права чата изменились. Создайте новое расписание.'}
    stamp=crypto.createHash('sha256').update(JSON.stringify([canonical,st.dev,st.ino,custom||null,db.github?.[row.root]||null])).digest('hex')
    if(row.scopeStamp&&row.scopeStamp!==stamp)return {fatal:true,message:'Контекст папки или агента изменился. Создайте новое расписание.'}
-   if(!codexCtl.stale())codexCtl.selection(row.model,row.effort)
+   if(!codexCtl.stale()){const choice=codexCtl.selection(row.model,row.effort);if(choice.model!==row.model||choice.effort!==row.effort)throw Error('model')}
   }catch{return {fatal:true,message:'Папка, модель или глубина рассуждения больше не подтверждены.'}}
   return {ok:true,stamp}
  }
@@ -1334,7 +1334,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   confirm:async plan=>{
    if(!controlAvailable()||!win())return false
    const mode=plan.trigger==='queue'?'Когда агент освободится':plan.trigger==='quota'?'После свежего подтверждения сброса 5ч + '+plan.offsetMinutes+' мин':new Date(plan.dueAt).toLocaleString('ru-RU')
-   const answer=await dialog.showMessageBox(win(),{type:'question',title:'Командный центр · расписание',message:plan.editing?'Подтвердить изменение расписания?':'Разрешить автоматический запуск этого поручения?',detail:[plan.profileName+' / '+plan.projectName+' ('+plan.projectId+') / '+plan.chatTitle+' ('+plan.chatId+')',plan.model+' · '+plan.effort+' · '+(plan.access==='write'?'Правки':'Только чтение'),mode,plan.missedPolicy==='pause'?'Если приложение закрыто: приостановить':'Если приложение закрыто: повторно проверить после входа','Приложение не меняет профиль/проект автоматически; перед запуском вновь проверяются аккаунт, лимиты и контекст.',plan.prompt].join('\n\n'),buttons:['Отмена','Подтвердить'],defaultId:0,cancelId:0,noLink:true})
+   const answer=await dialog.showMessageBox(win(),{type:'question',title:'Командный центр · расписание',message:plan.editing?'Подтвердить изменение расписания?':'Разрешить автоматический запуск этого поручения?',detail:[plan.profileName+' / '+plan.projectName+' ('+plan.projectId+') / '+plan.chatTitle+' ('+plan.chatId+')',(plan.agent||'codex')+' · '+plan.model+' · '+plan.effort+' · '+(plan.access==='write'?'Правки':'Только чтение'),mode,plan.missedPolicy==='pause'?'Если приложение закрыто: приостановить':'Если приложение закрыто: повторно проверить после входа','Приложение не меняет профиль/проект автоматически; перед запуском вновь проверяются аккаунт, лимиты и контекст.',plan.prompt].join('\n\n'),buttons:['Отмена','Подтвердить'],defaultId:0,cancelId:0,noLink:true})
    return answer.response===1&&controlAvailable()
   }
  })
@@ -1602,9 +1602,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   }
   if(['codex:recovery-probe','codex:capabilities'].includes(op))throw Error('Internal operation')
   if(typeof op==='string'&&op.startsWith('scheduled:')){
-   if(session)throw Error('Расписание доступно только в локальном режиме Pro.')
-   if(a.strictReceipt!==undefined||a.requestId!==undefined||a.trigger==='queue'||a.offsetMinutes!==undefined||a.missedPolicy!==undefined)throw Error('Используйте Командный центр для этого расписания.')
-   return scheduler.handle(op,a)
+   return require('./scheduled').handleComposerSchedule({scheduler,authorized:()=>!internal&&!!db&&!lightSession()&&isAuthorized(),canMutate:()=>localTest()&&!db?.room?.enabled},op,a)
   }
   if(op==='quota:recheck'){
    const pq=require('./provider-quota'),beforeDB=db,beforeRoot=db.root,beforeProxy=env().HTTPS_PROXY

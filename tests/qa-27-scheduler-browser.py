@@ -31,7 +31,7 @@ with sync_playwright() as pw:
             if text!='PENDING': break
             page.wait_for_timeout(100)
         print(width,text,'page errors',errors,'denied requests',denied)
-        assert text.startswith('PASS 12 '),text
+        assert text.startswith('PASS 14 '),text
         assert not errors and not denied
         page.close()
         browser.close()

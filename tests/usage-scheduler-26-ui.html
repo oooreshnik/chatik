@@ -20,10 +20,12 @@ try{
  status.sync(turn,'preparing')
  assert(q('.nd-task-usage').textContent.includes('120')&&q('.nd-task-waiting').textContent.includes('Восстановление контекста'),'actual live usage and startup timing')
  const focused=q('.nd-task-quota'),first=focused.textContent;focused.focus();clock+=1000;status.refresh()
- assert(first!==q('.nd-task-quota').textContent&&q('.nd-task-quota').textContent.includes('до сброса')&&document.activeElement===focused,'actual reset countdown retains focused control')
+ assert(first!==q('.nd-task-quota').textContent&&q('.nd-task-quota').getAttribute('aria-label').includes('до сброса')&&document.activeElement===focused,'actual reset countdown retains focused control')
  turn.diagnostic={stage:'thread/resume',status:'completed',at:at,durationMs:1000};clock=at+31000;status.refresh()
  assert(q('.nd-task-waiting').textContent.includes('не подтверждает зависание'),'silence does not invent stuck status')
  assert(q('.nd-activity-strip').scrollWidth<=q('.nd-activity-strip').clientWidth+1,'activity strip fits viewport')
+ assert(q('.nd-task-extra').hidden&&q('.nd-task-limits').parentElement===q('.nd-activity-main'),'compact row with details hidden by default')
+ q('.nd-task-more').click();assert(!q('.nd-task-extra').hidden&&q('.nd-task-more').getAttribute('aria-expanded')==='true','expanded details and journal stay available');q('.nd-task-more').click()
  const m={role:'assistant',provider:'codex',startedAt:at-10000,lastObservedAt:at-1000,tokens:turn.tokens,diagnostics:[{stage:'turn/start',status:'timeout',at,durationMs:45000}],error:'Codex failed token=secret-test-value'}
  q('#cards').append(taskMetricsCard(m),taskIssueCard(m))
  assert(q('.task-metrics summary').textContent.includes('Последнее зафиксированное время')&&q('.task-metrics summary').textContent.includes('120'),'interrupted time only observed')

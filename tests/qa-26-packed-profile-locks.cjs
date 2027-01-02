@@ -7,10 +7,10 @@ const archive=process.env.QA26_ASAR
 // Electron's patched fs treats ASAR paths as virtual directories; use physical fs.
 assert(typeof archive==='string'&&path.isAbsolute(archive)&&path.basename(archive)==='app.asar'&&require('original-fs').statSync(archive).isFile(),'Specify exact build ASAR')
 const packed=JSON.parse(fs.readFileSync(path.join(archive,'package.json'),'utf8'))
-assert.equal(packed.version,'2.9.0-preview.2');assert.equal(packed.productName,'Чатик Preview 2.5')
+assert.equal(packed.version,'3.0.0-preview.2');assert.equal(packed.productName,'Чатик Preview 2.5')
 const moduleAt=name=>require(path.join(archive,'main',name))
 const wp=moduleAt('working-profiles.js'),release=moduleAt('release-contract.js'),runtime=moduleAt('codex-runtime.js'),dl=moduleAt('download-center.js')
-const version=packed.version,old='2.8.2-preview.1',delay=ms=>new Promise(r=>setTimeout(r,ms))
+const version=packed.version,seedVersions=new Map([['e4eb875dffccd3fb5df13e850864e717766fef57e2f2fcdfcd43a795af86642e','2.8.2-preview.1'],['cc51bc9c7fe7a8f4f6175266490f2cb64f5d378eb550f0f508c7a33b164453a0','2.9.0-preview.2'],['1ad0190e6a93598b8cd439b1f2b7c5037ab97b75001460de4e3a248be36368ee','3.0.0-preview.1']]),delay=ms=>new Promise(r=>setTimeout(r,ms))
 const put=(p,value)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,value);return p}
 const digest=p=>createHash('sha256').update(fs.readFileSync(p)).digest('hex')
 app.commandLine.appendSwitch('disable-background-networking');app.commandLine.appendSwitch('disable-gpu');app.commandLine.appendSwitch('host-resolver-rules','MAP * ~NOTFOUND, EXCLUDE localhost')
@@ -27,13 +27,13 @@ if(process.argv.includes('--qa26-worker')){
  }).catch(e=>{console.error(e.message);app.exit(1)})
 }else{
  const fixture=safeFixtureRoot(fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'chatik26-packed-profiles-'))),root=path.join(fixture,'Чатик Preview 2.5'),controller=path.join(fixture,'controller')
- // QA_PREVIOUS_ASAR optionally builds the synthetic seed with the verified Windows 2.8.2 Preview 1 archive.
+ // Optional seed: exact previously verified Windows 2.8.2 or 2.9.0 Preview 2 archive.
  const previous=process.env.QA_PREVIOUS_ASAR,seed=path.join(fixture,'seed',packed.productName)
  fs.mkdirSync(seed,{recursive:true});fs.mkdirSync(controller);fs.mkdirSync(path.join(controller,'session'));app.setPath('userData',controller);app.setPath('sessionData',path.join(controller,'session'))
- let seedProfiles=wp,seedRelease=release
+ let seedProfiles=wp,seedRelease=release,old='3.0.0-preview.1'
  if(previous){
   assert(path.isAbsolute(previous)&&path.basename(previous)==='app.asar')
-  assert.equal(createHash('sha256').update(require('original-fs').readFileSync(previous)).digest('hex'),'e4eb875dffccd3fb5df13e850864e717766fef57e2f2fcdfcd43a795af86642e')
+  const hash=createHash('sha256').update(require('original-fs').readFileSync(previous)).digest('hex');assert(seedVersions.has(hash),'Previous ASAR hash mismatch');old=seedVersions.get(hash)
   assert.equal(require(path.join(previous,'package.json')).version,old)
   seedProfiles=require(path.join(previous,'main','working-profiles.js'))
   seedRelease=require(path.join(previous,'main','release-contract.js'))

@@ -809,26 +809,30 @@ function lightProposalCard(m){
  };box.append(apply);return box
 }
 function message(m,existing){
- const box=el('article',m.role);let primaryRel=null
+ const box=el('article',m.role);let primaryRel=null,detailsPanel=null,detailsTrigger=null
  if(m.detachedFrom){const b=el('div','pm-detached',(m.role==='user'?'Вы':'Ответ агента')+' · предыдущий проект\n'+(m.text||m.error||'')+'\n[История, без действий над файлами]');box.append(b);$('messages').append(box);return b}
  if(m.role==='assistant'){
   const cap=el('strong','speaker');cap.prepend(icon('Code2'));agentIdentity(cap,m.provider,m.label,m.cancelled?'stop':m.error?'error':m.elapsed!=null?'done':null);decorateProfileSpeaker(cap);box.append(cap)
-  if(m.provider==='codex')cap.append(el('small','accessTag',m.writable?'Правки':'Чтение'))
+  detailsPanel=el('section','message-details-panel')
+  detailsPanel.hidden=true
+  detailsPanel.setAttribute('aria-label','Подробности ответа')
+  detailsTrigger=el('button','message-details-trigger','Подробности')
+  detailsTrigger.type='button'
+  detailsTrigger.setAttribute('aria-expanded','false')
+  detailsTrigger.onclick=()=>{const open=detailsPanel.hidden;detailsPanel.hidden=!open;detailsTrigger.setAttribute('aria-expanded',String(open))}
+  cap.append(detailsTrigger);box.append(detailsPanel)
+  if(m.provider==='codex')detailsPanel.append(el('small','message-detail-access',m.writable?'Режим: правки':'Режим: чтение'))
   const rc=makeResultCard(m);if(rc){box.append(rc);const c=normalizeResultContract(m.resultContract);primaryRel=c?.result?.rel||null}
-  // Technical plan and tool observations live only in the blue activity panel.
-  if(m.elapsed!=null){
-   const n=m.activitySummary?.events
-   const count=Number.isSafeInteger(n)?' · '+n+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(n)]||'событий'):''
-   const usage=taskUsage(m.tokens),meta=el('small','turnMeta',duration(m.elapsed)+count+(usage?' · '+(usage.observed?'получено ':'')+number(usage.total)+' ток.':'')+(m.economy?' · Эко':''))
-   cap.append(meta)
-  }
+  const n=m.activitySummary?.events
+  if(Number.isSafeInteger(n))detailsPanel.append(el('small','message-detail-events',n+' '+({one:'событие',few:'события'}[new Intl.PluralRules('ru').select(n)]||'событий')))
+  if(m.economy)detailsPanel.append(el('small','','Режим Эко'))
  }
  const body=existing||el('div','prose')
  if(m.role==='user')body.textContent=m.text;else {const i=current?.messages?.indexOf(m),opts=inlineWorkOptions(m.turnId,i>=0?i:undefined);if(m.text||m.error||m.steers?.length||opts.liveWorkRows.length)renderTurn(body,m.text||'',m.cancelled?'stop':m.error?'error':'done',{...dialogOptions(m,m!==current?.messages.at(-1)),steers:m.steers,...opts})}
  box.append(body)
  if(lightMode()&&m.provider==='light'){
   if(m.error)box.append(el('p','lightTurnNote',(m.text?'Частичный ответ сохранён. ':'')+m.error))
-  if(m.contextInfo)box.append(el('small','turnMeta','Контекст: '+m.contextInfo.historyMessages+' сообщений'+(m.contextInfo.olderSummarized?' · локальная сводка раннего контекста':'')+(m.streamed?' · потоковый ответ':'')))
+  if(m.contextInfo)(detailsPanel||box).append(el('small','turnMeta','Контекст: '+m.contextInfo.historyMessages+' сообщений'+(m.contextInfo.olderSummarized?' · локальная сводка раннего контекста':'')+(m.streamed?' · потоковый ответ':'')))
   const proposal=lightProposalCard(m);if(proposal)box.append(proposal)
  }
  if(lightMode()&&m.created){
@@ -861,7 +865,6 @@ function message(m,existing){
   const actions=el('div','msgActions')
   actions.append(btn('Copy','Скопировать сообщение',async()=>{await navigator.clipboard.writeText(m.text);notify('Сообщение скопировано')}))
   if(m.role==='user')actions.append(btn('SquarePen','Использовать как черновик',async()=>{if(!working&&await discardDraft()&&!working){clearDraft();$('prompt').value=m.prompt??m.text;attachment(m.files||[]);$('prompt').focus()}}))
-  if(m.role==='assistant'&&m.elapsed!=null&&!m.error&&!m.cancelled&&state?.localTest&&!lightMode()){const speech=el('button','','🔊');speech.title='Озвучить сообщение / пауза / остановить';speech.setAttribute('aria-label',speech.title);speech.onclick=async()=>{const v=geminiSpeechScope();if(!await artifactReady||JSON.stringify(v)!==JSON.stringify(geminiSpeechScope()))return notify('Выбранный чат изменился.');if(geminiTTS.enabled()&&localTTS.active())await localTTS.stop();if(!await geminiTTS.toggle(m,speech))localTTS.toggle(m.text)};actions.append(speech)}
   box.append(actions)
  }
  if(m.key){
@@ -879,14 +882,15 @@ function message(m,existing){
     jump.append(el('small',f.type,({deleted:'Удалён',new:'Создан',edit:'Изменён'})[f.type]))
     set.append(jump)
    }
-   box.append(set)
+   ;(detailsPanel||box).append(set)
   }
-  row.append(compare,check);box.append(row)
+  row.append(compare,check);(detailsPanel||box).append(row)
  }
- if(m.role==='assistant'&&!lightMode()){const metrics=taskMetricsCard(m,{active:!!m.turnId&&!!chatViews.byTurn(m.turnId),formatElapsed:duration});if(metrics)box.append(metrics)}
+ if(m.role==='assistant'&&!lightMode()){const metrics=taskMetricsCard(m,{active:!!m.turnId&&!!chatViews.byTurn(m.turnId),formatElapsed:duration});if(metrics){metrics.open=true;(detailsPanel||box).append(metrics)}}
  if((m.checkpointStatus==='unavailable'||m.partial&&(m.writable===true||m.provider!=='codex'))&&!m.key){
-  const detail=el('details','task-metrics');detail.append(el('summary','','Подробности изменений'),el('small','',m.checkpointStatus==='unavailable'?'Контрольную точку не удалось подготовить. Проверьте изменения вручную.':'Часть файлов вне контрольной точки: полный откат не гарантирован.'));box.append(detail)
+  const detail=el('details','task-metrics');detail.append(el('summary','','Подробности изменений'),el('small','',m.checkpointStatus==='unavailable'?'Контрольную точку не удалось подготовить. Проверьте изменения вручную.':'Часть файлов вне контрольной точки: полный откат не гарантирован.'));(detailsPanel||box).append(detail)
  }
+ if(detailsPanel&&!detailsPanel.childElementCount){detailsPanel.remove();detailsTrigger.remove()}
  if(m.error)box.append(quotaCards.card(m,quotaContext(m,current))||taskIssueCard(m)||el('div',m.cancelled?'turnMeta':'warning',m.error))
  $('messages').append(box);return body
 }

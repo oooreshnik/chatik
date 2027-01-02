@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chatik 3.0 offline Command Center browser fixture</title>
+<style>
+:root { --base:#1b1c1f;--side:#151619;--card:#25262a;--soft:#303136;--line:#393b41;--ink:#f3f3f5;--muted:#b1b3bc;--accent:#81dec3;--tint:#233e39; font:14px system-ui;color:var(--ink);background:var(--base);color-scheme:dark; }
+* {box-sizing:border-box;} body {margin:12px;} [hidden] {display:none!important;} button,input,select,textarea {font:inherit;} button {cursor:pointer;} button:disabled {cursor:default;}
+</style>
+<link rel="stylesheet" href="../renderer/command-center.css">
+<link rel="stylesheet" href="../renderer/command-dispatcher.css">
+<link rel="stylesheet" href="../renderer/command-timeline.css">
+<main id="host"></main>
+<script type="module">
+import { mountDispatcher } from '../renderer/command-dispatcher.mjs';
+const now=Date.now(), records=[], rows=[], roster=[
+ {id:'primary',name:'Основной',current:true,running:true,live:{authorized:true,lastSeen:now,state:'working',quotas:[{label:'5 часов',remainingPercent:0,resetAt:now+3600000},{label:'7 дней',remainingPercent:42,resetAt:now+604800000}]}},
+ {id:'peer',name:'Второй',running:true}, {id:'foreign',name:'Без доступа',running:false}
+];
+let targets=[
+ {profileId:'primary',epoch:'e1',local:true,busy:true,provider:'Codex',model:'mock',projects:[{projectId:'p1',name:'Проект',canCreate:true,createAccess:['read','write'],chats:[{chatId:'c1',title:'Чат',access:'read',status:'working',turnId:'turn',canStart:false,canStop:true}]}]},
+ {profileId:'peer',epoch:'e2',busy:false,provider:'Codex',projects:[{projectId:'p2',name:'Peer',chats:[{chatId:'c2',title:'Peer chat',access:'write',status:'idle',canStart:true}]}]}
+];
+let context={model:'mock',effort:'high'},failNextCreate=false,allowed=true,seq=0;
+const api=async(op,a={})=>{
+ records.push([op,structuredClone(a)]);
+ if(op==='command-center:control-targets')return targets;
+ if(op==='command-center:control-config')return {enabled:true,available:true,configurable:true,senders:[]};
+ if(op==='command-center:readiness')return {version:1,state:'local-channel-ready'};
+ if(op==='command-center:schedule-list')return {rows,profileId:'primary',available:true};
+ if(op==='command-center:schedule-create'){
+  if(failNextCreate){failNextCreate=false;throw Error('Synthetic missing receipt');}
+  if(a.targetProfileId!=='primary'||a.chatId!=='c1'||a.projectId!=='p1'||a.kind!=='start'||a.access!=='read'||typeof a.requestId!=='string')throw Error('Unexpected scope');
+  if(a.trigger==='timer'&&!(a.dueAt>Date.now()))throw Error('Future date required');
+  if(a.trigger==='quota'&&!(Number.isInteger(a.offsetMinutes)&&a.offsetMinutes>=0&&a.offsetMinutes<=180))throw Error('Invalid quota offset');
+  const prev=rows.find(r=>r.requestId===a.requestId);if(prev)return {ok:true,row:prev};
+  const row={...a,id:'schedule-'+(++seq),revision:'rev1',profileId:'primary',projectName:'Проект',chatTitle:'Чат',promptPreview:a.prompt,status:'planned',resetAt:now+3600000,eligibleAt:a.trigger==='timer'?a.dueAt:a.trigger==='quota'?now+3600000+a.offsetMinutes*60000:null,editable:true};rows.push(row);return {ok:true,row};
+ }
+ if(op==='command-center:schedule-edit'){
+  const row=rows.find(r=>r.id===a.id);if(!row||row.revision!==a.revision)throw Error('Stale revision');
+  Object.assign(row,a,{revision:'rev2',eligibleAt:a.trigger==='timer'?a.dueAt:row.eligibleAt});return {ok:true,row};
+ }
+ if(op==='command-center:schedule-cancel'){
+  const row=rows.find(r=>r.id===a.id);if(!row||row.revision!==a.revision)throw Error('Stale revision');
+  Object.assign(row,{status:'cancelled',editable:false});return {ok:true,row};
+ }
+ if(op==='command-center:control-submit')return {commandId:'command-'+(++seq),state:'queued'};
+ if(op==='command-center:control-status')return {commandId:a.commandId,state:'started'};
+ throw Error(op);
+};
+const ctl=mountDispatcher({host:document.querySelector('#host'),call:api,notify:m=>records.push(['notice',m]),allowed:()=>allowed,profileId:()=> 'primary',profiles:async()=>roster,openChat:()=>{},openProfile:async id=>records.push(['open-profile',id]),scheduleContext:()=>context});
+window.fixture={records,rows,ctl,setContext(v){context=v},setAllowed(v){allowed=v},failNextCreate(){failNextCreate=true},idle(){const t=targets[0];t.busy=false;Object.assign(t.projects[0].chats[0],{status:'idle',turnId:null,canStart:true,canStop:false});roster[0].live.state='idle';roster[0].live.lastSeen=Date.now();},busy(){const t=targets[0];t.busy=true;Object.assign(t.projects[0].chats[0],{status:'working',turnId:'turn',canStart:false,canStop:true});},stale(){targets[0].fresh=false},fresh(){delete targets[0].fresh}};
+ctl.activate();window.ready=true;
+</script>

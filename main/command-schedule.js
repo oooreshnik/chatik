@@ -5,6 +5,7 @@ const {dueOf}=require('./scheduled')
 const ID=/^[A-Za-z0-9._:-]{1,128}$/
 const EDITABLE=new Set(['planned','waiting-limit','waiting-network','waiting-context','waiting-busy','paused'])
 const validId=v=>typeof v==='string'&&ID.test(v)
+const validRequestId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v)
 const text=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max&&!v.includes('\0')
 const need=(v,msg)=>{if(!v)throw Error(msg)}
 const clean=(v,n=100)=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,n):''
@@ -19,7 +20,7 @@ function scheduleFields(v,now){
 }
 function normalizeCreate(input,profile,now){
  need(input&&input.targetProfileId===profile,'Расписание доступно только текущему профилю.')
- need(input.kind==='start'&&validId(input.projectId)&&validId(input.chatId)&&validId(input.requestId),'Выберите существующий чат и запуск задачи.')
+ need(input.kind==='start'&&validId(input.projectId)&&validId(input.chatId)&&validRequestId(input.requestId),'Выберите существующий чат и запуск задачи.')
  need(['read','write'].includes(input.access)&&text(input.prompt,12000)&&text(input.model,128)&&text(input.effort,64),'Проверьте текст, модель, глубину и права.')
  return {targetProfileId:profile,projectId:input.projectId,chatId:input.chatId,kind:'start',agent:'codex',model:input.model,effort:input.effort,access:input.access,prompt:input.prompt.trim(),requestId:input.requestId,...scheduleFields(input,now)}
 }
@@ -49,7 +50,7 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
   try{
    const first=checked(draft)
    const ok=await confirm({profile,projectId:draft.projectId,chatId:draft.chatId,profileName:clean(first.profileName)||'Текущий профиль',projectName:clean(first.projectName),chatTitle:clean(first.chatTitle),
-    model:draft.model,effort:draft.effort,access:draft.access,prompt:draft.prompt,trigger:draft.trigger,dueAt:draft.dueAt,offsetMinutes:draft.offsetMinutes,
+    agent:clean(draft.agent,128),model:draft.model,effort:draft.effort,access:draft.access,prompt:draft.prompt,trigger:draft.trigger,dueAt:draft.dueAt,offsetMinutes:draft.offsetMinutes,
     missedPolicy:draft.missedPolicy,editing:!!old})
    if(ok!==true)return {ok:false,state:'cancelled'}
    const second=checked(draft)
@@ -69,10 +70,12 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
   if(op==='command-center:schedule-list')return {profileId:profile,rows:rows().map(x=>publicRow(x,describe)),available:true}
   if(op==='command-center:schedule-create')return mutate(normalizeCreate(v,profile,now()))
   if(op==='command-center:schedule-edit'){
-   const old=get(v.id,v.revision);need(validId(v.requestId),'Некорректный ID запроса.')
+   const old=get(v.id,v.revision);need(validRequestId(v.requestId),'Некорректный ID запроса.')
    const draft=normalizeCreate({targetProfileId:profile,kind:'start',projectId:old.projectId,chatId:old.chatId,access:old.access,
     model:old.model,effort:old.effort,prompt:old.prompt,requestId:v.requestId,...scheduleFields(v,now())},profile,now())
-   return mutate(draft,old)
+   // Existing composer jobs may use a configured local Codex agent. Editing
+   // timing must preserve that exact agent rather than silently selecting Codex.
+   return mutate({...draft,agent:old.agent},old)
   }
   if(op==='command-center:schedule-cancel'){
    const old=get(v.id,v.revision)

@@ -66,3 +66,49 @@ body[data-theme=dark] #workbench #inputArea #quotaAlert:not([hidden]){color:#ffd
 .nd-task-signals[hidden]{display:none!important}.nd-task-signals span:empty{display:none}
 .nd-task-usage{font-variant-numeric:tabular-nums;color:var(--ink)}.nd-task-waiting{overflow-wrap:anywhere;min-width:0}
 .nd-task-limits .nd-task-quota{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* 3.0 — compact status + account quota in the same row. Less chrome, no lost controls. */
+#workbench #inputArea .nd-activity-strip{padding:4px 7px;margin:2px 0 5px;border-radius:8px;background:color-mix(in srgb,var(--nd-live-color) 3%,var(--card))}
+#workbench #inputArea .nd-activity-main{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;min-height:26px}
+#workbench #inputArea .nd-activity-strip #activity{flex:0 1 auto;padding:0;min-width:0;font-weight:650;font-size:12px;line-height:1.35;white-space:normal}
+.nd-activity-strip #activity:before{width:6px;height:6px;margin-right:5px;box-shadow:none}
+.nd-task-clock{font-size:11px;white-space:nowrap;color:var(--muted);font-weight:550}
+#workbench #inputArea .nd-task-limits{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0;min-width:0}
+#workbench #inputArea .nd-task-limits:empty{display:none}
+#workbench #inputArea .nd-task-limits button.nd-task-quota,.nd-task-limits span.nd-task-quota{padding:3px 6px;min-height:23px;border-radius:6px;font-size:11px;line-height:1.2;font-variant-numeric:tabular-nums}
+#workbench #inputArea .nd-task-actions{display:flex;align-items:center;flex-direction:row;gap:4px;margin-inline-start:auto;flex-wrap:wrap}
+#workbench #inputArea .nd-task-actions button,#workbench #inputArea .nd-task-details{min-height:25px;padding:3px 7px;border-radius:6px;font-size:11px;line-height:1.25;color:var(--ink);border:1px solid var(--line);background:var(--card);white-space:nowrap}
+#workbench #inputArea .nd-task-actions .nd-task-more{background:transparent;color:var(--muted);border-color:transparent}
+#workbench #inputArea .nd-task-actions .nd-task-more[aria-expanded=true]{color:var(--ink);border-color:var(--line)}
+#workbench #inputArea .nd-task-actions button:focus-visible,#workbench #inputArea .nd-task-details:focus-visible,#workbench #inputArea .nd-task-quota:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nd-task-extra{border-top:1px solid var(--line);padding:6px 0 2px;margin-top:5px;min-width:0}
+.nd-task-extra[hidden]{display:none!important}.nd-task-detail-row{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;min-width:0}
+.nd-task-detail-row .nd-task-details{margin-inline-start:auto}.nd-task-detail-row .nd-task-details:disabled{opacity:.55}
+.nd-task-extra .nd-task-quota-note{display:block;color:var(--muted);margin:4px 0 0;padding:0;line-height:1.35;font-size:10px}
+.nd-task-extra .nd-task-operation{display:block}.nd-task-extra .nd-task-operation:empty{display:none}
+@container(max-width:510px){#workbench #inputArea .nd-task-actions{margin-inline-start:auto}#workbench #inputArea .nd-task-limits{max-width:100%}.nd-task-detail-row .nd-task-details{margin-inline-start:0}}
+/* The legacy shell/workshops rules load later; explicit compact scope wins without overriding other alerts. */
+body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]),body:is(.compact22,.narrow22) #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]),body .layout #workbench #inputArea .nd-activity-strip[data-status]:not([hidden]){min-height:0;padding:4px 7px;border-radius:8px;margin:2px 0 5px}
+body #workbench #inputArea .nd-activity-strip[data-status]:not([hidden])::before{display:none!important}
+body .layout #workbench #inputArea .nd-activity-strip[data-status] #activity{padding:0}
+body .layout #workbench #inputArea .nd-activity-strip[data-status] .nd-activity-main{display:flex;gap:4px 7px;min-height:28px;align-items:center}
+body .layout #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-details,body #workbench #inputArea .nd-activity-strip[data-status] button.nd-task-quota{min-height:28px}
+@media (pointer:coarse){body .layout #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-actions button,body #workbench #inputArea .nd-activity-strip[data-status] .nd-task-details,body #workbench #inputArea .nd-activity-strip[data-status] button.nd-task-quota{min-height:36px}}
+
+/* Compact assistant-message controls: details affect layout only when explicitly opened. */
+#messages .speaker.mode-speaker>.message-details-trigger{grid-column:3;grid-row:2;align-self:start;justify-self:end}
+#messages .message-details-trigger{margin-left:auto;max-width:100%;padding:4px 8px;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:transparent;font:500 11px/1.35 Inter,sans-serif;cursor:pointer;white-space:nowrap}
+#messages .message-details-trigger:hover,#messages .message-details-trigger[aria-expanded=true]{color:var(--ink);background:var(--tint)}
+#messages .message-details-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#messages .message-details-panel[hidden]{display:none!important}
+#messages .message-details-panel:not([hidden]){display:grid;gap:4px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font:400 12px/1.45 Inter,sans-serif;min-width:0;overflow-wrap:anywhere}
+#messages .message-details-panel .task-metrics{margin:0}
+
+/* Restore the waveform's turquoise brand accent without changing voice state. */
+html body #workbench #composer .line>#assistantLiveButton:not([data-active=true]){color:#007664!important}
+html body[data-theme=dark] #workbench #composer .line>#assistantLiveButton:not([data-active=true]){color:#58f3cd!important}
+html body #workbench #composer .line>#assistantLiveButton:not([data-active=true]):disabled{color:#55756e!important}
+html body[data-theme=dark] #workbench #composer .line>#assistantLiveButton:not([data-active=true]):disabled{color:#638f84!important}
+html body #workbench #composer .line>#assistantLiveButton[data-active=true]{color:#c7ffee!important;background:#086f64!important}
+html body #workbench #composer .line>#assistantLiveButton svg{stroke:currentColor!important}
+html body #workbench #composer .line>#scheduledButton:not([hidden]){width:34px;min-width:34px;flex:0 0 34px;padding:4px;box-sizing:border-box}

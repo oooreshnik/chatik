@@ -1,0 +1,13 @@
+{
+  "transferManifestSha256": "61b18d7c1e6c4e4fc18ffb077de03f3e2449164475f6cbdd1bc46aa37994ae5e",
+  "additionalFiles": {
+    "gate.mjs": "28552ad9f331db428b3f583e7f48fa80178064019698b4844ac4494962274466"
+  },
+  "dependencyLocks": {
+    "root": "2991e0de96b4e23f5f94e5a1e03c4babf7bc7da07873b56c1ff4984ef720c2dd",
+    "assets": "907eb5985a5cd1b9a0caf78dce1560d00137f88428beaab60380d31b023ede59",
+    "dialogue": "3f144877a67f84675452f6f7ad2a12712e265a20f4e55b14dc020b31bdd8fa3b"
+  },
+  "verification": "Preview 1 pinned dependency junctions reused, version-only root lock metadata changed, no install; gate and native helper unchanged",
+  "baselinePreview1ArchiveSha256": "6b13886c58db246c42bca96628de0008a4c40dd52712a883f5516bd12b8ff75f"
+}

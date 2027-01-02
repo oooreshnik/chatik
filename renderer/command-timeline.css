@@ -20,3 +20,28 @@
 .ccd .ct-field select,.ccd .ct-field input {background:var(--base);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px;min-height:29px;font:inherit;color-scheme:dark}
 @media(max-width:600px){.ccd .ct-marker{font-size:9px;max-width:70px}}
 
+
+/* Isolated 3.0 polish; keep the two marker rows and all editing controls. */
+.command-center-dialog.cc-v3 .ct-section{
+ margin:0;padding:16px;border-radius:16px;border:1px solid var(--cc-border);background:var(--card);
+}
+.cc-v3 .ct-section .ct-heading h3{font-size:19px;letter-spacing:-.3px;font-weight:640}
+.cc-v3 .ct-legend{gap:9px 16px;font-size:12px;padding:6px 0 0}
+.cc-v3 .ct-lane{border-color:var(--cc-border);background:var(--base);padding:12px;border-radius:12px}
+.cc-v3 .ct-axis{font-size:11px;font-variant-numeric:tabular-nums}
+.cc-v3 .ct-lane-head>strong{font-size:15px}
+.cc-v3 .ct-quota-badge{background:var(--card);font-size:11px;padding:4px 7px;border-radius:7px}
+.cc-v3 .ct-track{background:linear-gradient(to bottom,transparent 47%,var(--cc-border) 48%,var(--cc-border) 51%,transparent 52%),var(--card)}
+.cc-v3 .ct-row{padding:9px;background:var(--card);border:1px solid var(--cc-border);border-radius:9px}
+.cc-v3 .ct-row>strong{font-size:13px}
+.cc-v3 .ct-row[data-status=planned]{border-inline-start:3px solid #d39c5c}
+.cc-v3 .ct-row-actions button{min-height:31px}
+.cc-v3 .ct-editor{padding:13px;background:var(--base);border-color:var(--cc-border);border-radius:10px}
+.cc-v3 .ct-editor .ct-edit-fields{gap:9px;margin:10px 0}
+.cc-v3 .ct-editor .ct-field :is(select,input){min-height:36px}
+@media(max-width:600px){
+ .command-center-dialog.cc-v3 .ct-section{padding:12px}
+ .cc-v3 .ct-lane{padding:9px}
+ .cc-v3 .ct-axis{font-size:9px}
+ .cc-v3 .ct-row-actions{margin-left:0;flex-basis:100%}
+}

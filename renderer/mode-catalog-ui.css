@@ -111,3 +111,16 @@ dialog.mc-page>header.mc-head{overflow:visible}
  #modeCatalogPage .mc-favorite{width:38px;height:38px;top:6px;right:6px}
  #modeCatalogPage .mc-placeholder{min-height:330px}
 }
+
+/* 3.0 Preview 2: restore hero-first workspace cards, scoped above compact shell overrides. */
+#modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art){grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;justify-items:center;align-content:start;align-items:start;gap:8px;min-height:320px;padding:14px 14px 18px!important;text-align:center}
+#modeCatalogPage.mc-page .mc-card-top:has(.mc-hero-art){grid-row:auto;align-self:start;justify-self:stretch;width:100%;padding:0;justify-content:center}
+#modeCatalogPage.mc-page .mc-card-icon.mc-hero-art{width:min(100%,216px);height:auto;aspect-ratio:1;border:0;border-radius:20px;background:transparent;overflow:hidden}
+#modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art) .mc-card-name{width:100%;padding:0;text-align:center;font-size:clamp(16px,1.3vw,20px);line-height:1.25;font-weight:650;overflow-wrap:anywhere}
+#modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art) .mc-card-purpose{width:100%;max-width:34ch;text-align:center;align-self:start;margin:0 auto;overflow-wrap:anywhere}
+#modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art)>.mc-status{justify-self:center;align-self:end;text-align:center;white-space:normal;overflow-wrap:anywhere;padding:3px 8px}
+#modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art) .mc-card-foot{display:none!important}
+@media(max-width:650px){
+ #modeCatalogPage.mc-page .mc-card-select:has(.mc-hero-art){min-height:284px;padding:12px 12px 15px!important}
+ #modeCatalogPage.mc-page .mc-card-icon.mc-hero-art{width:min(100%,174px)}
+}
