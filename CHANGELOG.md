@@ -1,3 +1,13 @@
+# 3.1.0-preview.1 — Voice, Dispatcher & Dual-Speed Execution
+
+- Continuous Gemini Live voice sessions alongside Codex/Windsurf task execution; interrupt playback independently of task cancellation.
+- Scoped voice desk with dedicated encrypted transcript, typed proposals, Auto/Fast/Deep routing, safe budget and action-specific target fences, native questions and receipt reconciliation.
+- Durable scheduling and explicit read-only status queries; unknown outcomes never replay an action. Cancellation waits for confirmed app-server process close before admitting another writer.
+- AudioWorklet 20 ms frames, bounded PCM queue/ACK cadence, resampling, mute and reconnect guards; M5 input preserved.
+- Compact status and composer glow; technical warnings grouped, real user questions rendered interactively; compact voice panel layout fixes.
+- Review references: CPMO-ADAPTATION.md and SKYCUA-ADAPTATION.md. No MiniCPM model, new accounts, local GPU, Linux, or paid provider test required for this Windows release.
+- Offline/source QA includes 38 groups and dedicated entry/continuity/receipt/cancellation fixtures. Real cloud speech and production account tests remain user acceptance; synthetic benchmarks are not provider latency. Packaging and upgrade verification recorded in docs/QA-31.md.
+
 # 3.0.0-preview.1 — DEV-кандидат
 
 - Отдельная линия сборки и проверок для переработки командного центра и отложенного запуска задач.
