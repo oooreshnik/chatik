@@ -361,7 +361,7 @@ async function prepareLogin(){
   return nestBrowser.open(url,signal)
  }
 }
-workspaceCtl=require('./workspace').workspace({guard,lightSession,backend:CONFIG.backendUrl,win:()=>mainWin,proxyUrl,proxy,isAuthorized,neuroOfficeEnabled:()=>internalNeuroOffice&&isAuthorized()&&!lightSession(),prepareLogin,setLocalTest,localTest,loadSettings,saveSettings,encrypt:enc,decrypt:dec,mediaPreview,workProfile:workProfileView,activityShare:{base:workProfiles.root,profiles:()=>workProfiles.list(workProfileId),authorized:isPro}})
+workspaceCtl=require('./workspace').workspace({guard,lightSession,backend:CONFIG.backendUrl,win:()=>mainWin,proxyUrl,proxy,isAuthorized,neuroOfficeEnabled:()=>internalNeuroOffice&&isAuthorized()&&!lightSession(),prepareLogin,setLocalTest,localTest,loadSettings,saveSettings,encrypt:enc,decrypt:dec,mediaPreview,workProfile:workProfileView,openWorkingProfile:id=>{const r=workProfiles.handle('open',{id},workProfileId,isPro);syncProfileIdentity();return r},activityShare:{base:workProfiles.root,profiles:()=>workProfiles.list(workProfileId),authorized:isPro}})
 
 guard('ssh:generate', async () => {
   const dir = path.join(app.getPath('userData'), 'ssh');

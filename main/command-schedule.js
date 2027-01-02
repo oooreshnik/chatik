@@ -44,7 +44,7 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
   need(r&&r.profile===profile&&r.projectId===draft.projectId&&r.chatId===draft.chatId&&r.access===draft.access&&r.model===draft.model&&r.effort===draft.effort&&typeof r.root==='string'&&r.root&&typeof r.stamp==='string'&&r.stamp,'Папка, чат, модель или права изменены.')
   return r
  }
- async function mutate(draft,old=null){
+ async function mutate(draft,old=null,validate=()=>{}){
   need(!pending,'Дождитесь текущего подтверждения.')
   pending=true
   try{
@@ -53,6 +53,7 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
     agent:clean(draft.agent,128),model:draft.model,effort:draft.effort,access:draft.access,prompt:draft.prompt,trigger:draft.trigger,dueAt:draft.dueAt,offsetMinutes:draft.offsetMinutes,
     missedPolicy:draft.missedPolicy,editing:!!old})
    if(ok!==true)return {ok:false,state:'cancelled'}
+   validate()
    const second=checked(draft)
    need(JSON.stringify([first.root,first.stamp,first.projectName,first.chatTitle])===JSON.stringify([second.root,second.stamp,second.projectName,second.chatTitle]),'Контекст изменился; подтвердите новое расписание.')
    if(old)get(old.id,old.revision)
@@ -65,10 +66,10 @@ function createCommandSchedule({profile,scheduler,resolve,confirm,authorized,des
    return {ok:true,row:publicRow(row,describe)}
   }finally{pending=false}
  }
- async function handle(op,v={}){
+ async function handle(op,v={},validate){
   auth()
   if(op==='command-center:schedule-list')return {profileId:profile,rows:rows().map(x=>publicRow(x,describe)),available:true}
-  if(op==='command-center:schedule-create')return mutate(normalizeCreate(v,profile,now()))
+  if(op==='command-center:schedule-create')return mutate(normalizeCreate(v,profile,now()),null,validate)
   if(op==='command-center:schedule-edit'){
    const old=get(v.id,v.revision);need(validRequestId(v.requestId),'Некорректный ID запроса.')
    const draft=normalizeCreate({targetProfileId:profile,kind:'start',projectId:old.projectId,chatId:old.chatId,access:old.access,
