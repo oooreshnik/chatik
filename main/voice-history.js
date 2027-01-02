@@ -49,21 +49,46 @@ function history({home,safe,scope}){
   else throw Error('Диалог изменился.')
   save();return view()
  }
- function append(role,text,result){
+ // Durable claims precede dispatch. On restart only receipts are replayed,
+ // never the operation or the provider's proposed arguments.
+ function claim(id){
+  if(typeof id!=='string'||!/^[\w.:-]{1,128}$/.test(id))return false
+  const data=load(),claims=data.claims??=[]
+  if(claims.includes(id))return false
+  claims.push(id)
+  if(claims.length>512)claims.shift()
+  save();return true
+ }
+ function append(role,text,result={}){
   if(!['assistant','user','action'].includes(role)||typeof text!=='string'||!text.trim())return
   const d=current(),row={role,text:unsafe(text)||/(?:пароль|секретный ключ|api key|password|bearer)\s+/i.test(text)?'Скрыто при сохранении':text.slice(0,3000),at:Date.now()}
+  if(result.eventId&&d.rows.some(r=>r.eventId===result.eventId))return false
+  row.eventId=result.eventId||randomUUID()
+  row.seq=state.seq=(state.seq||0)+1
+  if(result.providerSession){row.providerSession=result.providerSession;row.generation=result.generation}
+  if(Number.isFinite(result.speechAt)&&result.speechAt<=row.at)row.speechAt=result.speechAt
+  if(result.interrupted)row.interrupted=true
   if(role==='action'&&result){
+   const step=result.steps?.at(-1),target=step?.target
+   row.kind=step?.kind||result.kind
+   row.requestId=result.requestId
+   if(target){
+    row.taskId=target.turnId;row.profileId=target.profileId;row.workspaceId=target.projectId
+    row.chatId=target.chatId;row.revision=target.revision
+   }
+   if(['start','steer','stop'].includes(step?.capability))row.commandId=result.receipt?.id
    row.outcome=result.outcome
    row.route=result.decision?.route
    if(result.receipt)row.receipt={state:result.receipt.state,id:result.receipt.id}
   }
   d.rows.push(row)
+  d.rows.sort((a,b)=>(a.speechAt??a.at)-(b.speechAt??b.at))
   while(d.rows.length>200||d.rows.reduce((n,x)=>n+x.text.length,0)>42000)d.rows.shift()
-  save()
+  save();return true
  }
  function context(){
-  return current().rows.filter(x=>x.role!=='action'&&x.text!=='Скрыто при сохранении').slice(-6).map(x=>({role:x.role,text:x.text.slice(0,240)}))
+  return current().rows.filter(x=>!x.interrupted&&x.role!=='action'&&x.text!=='Скрыто при сохранении').slice(-6).map(x=>({role:x.role,text:x.text.slice(0,240)}))
  }
- return {view,change,append,context,reset(){state=null;key=''}}
+ return {claim,view,change,append,context,reset(){state=null;key=''}}
 }
 module.exports={history}

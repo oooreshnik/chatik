@@ -1326,6 +1326,10 @@ api.event(e=>{
  if(e.kind==='live-work'){if(db?.chats?.some(c=>c.id===e.chatId&&c.root===e.root))liveWork?.event(e,db?.workProfile?.id||'primary');return}
  if(e.kind==='ego:chat-state'){void refreshEgoView();splitWorkspace?.sync();splitWorkspace?.refreshEgo();return}
  if(e.kind==='download-center:change'){downloadCenterUI?.event(e);return}
+ if(e.kind==='command-center:show-queue'){
+  if(state?.localTest&&!lightMode()&&db?.workProfile?.id===e.profileId)commandCenter?.showQueue()
+  return
+ }
  if(e.kind==='notifications:changed'){commandCenter?.notificationEvent();return}
  if(e.kind==='devices:status'){void refreshDevices('peek');return}
  if(e.kind==='alarm:change'){localAlarm?.event(e.alarm);return}

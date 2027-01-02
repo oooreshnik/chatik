@@ -38,8 +38,12 @@ function createChatActivity(emit,max=3){
   active.set(turnId,r);byChat.set(chatId,turnId)
   return r
  }
+ function cancelling(r){
+  if(!r||active.get(r.turnId)!==r||r.ended||r.status==='stopping')return
+  r.status='stopping';event(r,'status',r.status)
+ }
  function progress(r,e){
-  if(active.get(r.turnId)!==r||r.ended)return false
+  if(active.get(r.turnId)!==r||r.ended||r.status==='stopping')return false
   if(providerEvent(e))r.updatedAt=Date.now()
   if(!r.started&&providerEvent(e)){r.started=true;r.status=statusOf(e)||'thinking';r.action=r.status;event(r,'start',r.status)}
   else if(r.started){const next=statusOf(e);if(next&&next!==r.status){r.status=next;r.action=next;event(r,'status',next)}}
@@ -70,6 +74,6 @@ function createChatActivity(emit,max=3){
   return active.size===1?[...active.values()][0]:null
  }
  function items(){return [...active.values()]}
- return {begin,progress,detail,detailSummary,finishProvider,end,pick,get,items,count:()=>active.size,first:()=>items().find(r=>!r.branch)?.control||null,hasControl:c=>items().some(r=>r.control===c),stopAll:()=>items().forEach(r=>{try{r.control.stop()}catch{}}),hasRoot:root=>items().some(r=>r.root===root)}
+ return {begin,cancelling,progress,detail,detailSummary,finishProvider,end,pick,get,items,count:()=>active.size,first:()=>items().find(r=>!r.branch)?.control||null,hasControl:c=>items().some(r=>r.control===c),stopAll:()=>items().forEach(r=>{try{r.control.stop()}catch{}}),hasRoot:root=>items().some(r=>r.root===root)}
 }
 module.exports={stableId,createChatActivity,statusOf,providerEvent,rootsOverlap}

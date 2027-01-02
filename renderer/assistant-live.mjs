@@ -26,7 +26,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
  let telemetry=timing(),backend='',voiceEnd=0,textSeen=false,soundSeen=false,sendStats
  const desk=panel({view,call,notify,navigate,active:()=>phase!=='idle',allowed:()=>allowed()&&!lite(),metrics:()=>{
   const {captured,sent,lost,lossPercent,underruns,reconnects,...samples}=telemetry.summary()
-  const labels={captureIPC:'Захват → IPC',captureAck:'Захват → ответ IPC',socketWrite:'Запись в сокет',utterance:'Длина речи',firstText:'Первый текст',firstAudio:'Первый звук',play:'Старт буфера'}
+  const labels={captureIPC:'Захват → IPC',captureAck:'Захват → ответ IPC',socketWrite:'Запись в сокет',utterance:'Длина речи',firstText:'Первый текст',firstAudio:'Первый звук',play:'Старт буфера',silence:'Прерывание → отключение узлов'}
   return [backend,(sendStats?.source==='m5'?'M5 · пакеты '+sendStats.packets+' · отказов '+sendStats.refused:'Блоки '+sent+' / '+captured+' · потери '+lost+' ('+lossPercent.toFixed(1)+'%)'),'Разрывы буфера '+underruns+' · автопереподключения '+reconnects,'p50 / p95, мс',...Object.entries(samples).filter(([,n])=>n?.p50!=null).map(([k,n])=>labels[k]+' · '+n.p50+' / '+n.p95)].filter(Boolean).join('\n')
  }})
  function markEnd(){voiceEnd=performance.now();textSeen=soundSeen=false}
@@ -97,7 +97,12 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   mute.focus({preventScroll:true})
   showTurn()
  }
- function clearOutput(){for(const src of players){try{src.stop()}catch{}}players.clear();next=0}
+ function clearOutput(){
+  const start=performance.now(),playing=players.size
+  for(const src of players){src.onended=null;try{src.disconnect();src.stop()}catch{}}
+  players.clear();next=0
+  if(playing)telemetry.add('silence',performance.now()-start)
+ }
  function release(){
   receivingAudio=skipAudio=false
   fallbackPanel?.release();clearOutput();if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch{}}
@@ -175,7 +180,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
    await call('assistant:arm',chosenInput==='m5'?{...bound,dispatcher:allowDispatcher,inputSource:'m5'}:{dispatcher:allowDispatcher});if(token!==seq)return
    const media=chosenInput==='pc'?await navigator.mediaDevices.getUserMedia({video:false,audio:{channelCount:{ideal:1},echoCancellation:true,noiseSuppression:true,autoGainControl:true}}):null
    if(token!==seq||!allowed()||boundKey!==scopeKey()){media?.getTracks().forEach(t=>t.stop());if(token===seq)throw Error('Выбранный чат изменился.');return}
-   stream=media;ctx=new AudioContext({sampleRate:48000});await ctx.resume()
+   stream=media;ctx=new AudioContext();await ctx.resume()
    if(token!==seq)return
    const response=await call('assistant:start',{...bound,...(lite()?{transport:1}:desk.options()),dispatcher:allowDispatcher,...(chosenInput==='m5'?{inputSource:'m5'}:{})})
    if(token!==seq){await call('assistant:stop');return}
@@ -183,14 +188,14 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
    id=response.id;view.timer(true,response.seconds);view.setState('connecting','','Соединяюсь с Google…');if(pendingReady===id){pendingReady=null;connectedReady()}if(pendingSnapshot?.id===id){view.setTaskSnapshot(pendingSnapshot.snapshot);pendingSnapshot=null}
    if(chosenInput==='pc'){
    source=ctx.createMediaStreamSource(stream)
-   const local=await capture({ctx,source,stats:telemetry,backend:name=>{backend=name},level:desk.level,
+   const local=await capture({ctx,source,gate:true,stats:telemetry,backend:name=>{const s=stream?.getAudioTracks()[0]?.getSettings?.();backend=name+' · '+ctx.sampleRate+' Гц · AEC '+(s?.echoCancellation??'—')+' · NS '+(s?.noiseSuppression??'—')},level:desk.level,
     current:()=>token===seq&&phase==='ready'&&!muted&&!scopePending&&!!id,
-    send:({bytes,seq})=>call('assistant:audio',{id:response.id,bytes,seq}),
+    send:({bytes,seq,speechStart,end})=>call('assistant:audio',{id:response.id,bytes,seq,speechStart,end}),
     failure:()=>{if(token===seq)fail('Передача звука прервана.')},
     barge:at=>{
      if(at===null){markEnd();return}
      voiceEnd=0;textSeen=soundSeen=false
-     if(players.size){skipAudio=receivingAudio;clearOutput();showTurn()}
+     if(players.size||receivingAudio){skipAudio=receivingAudio;clearOutput();showTurn()}
     }})
    if(token!==seq){local.disconnect();return}
    processor=local
@@ -242,11 +247,12 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
   if(event.kind==='greeting'){/* actual provider speech follows; no duplicated transcript */}
   if(event.kind==='ended'){stats(event.usage);finish(event.reason,true);return}
   if(event.kind==='audio'&&phase==='ready'){
-   if(skipAudio)return
+   if(skipAudio||scopePending)return
    receivingAudio=true
    try{play(event.data)}catch{fail('Не удалось воспроизвести ответ.')}
   }
-  if(event.kind==='interrupted'){receivingAudio=skipAudio=false;clearOutput();view.split();thinking=false;showTurn()}
+  if(event.kind==='speech-start'&&activeInput==='m5'){skipAudio=receivingAudio;clearOutput();showTurn()}
+  if(event.kind==='interrupted'){receivingAudio=false;skipAudio=true;clearOutput();view.split();thinking=false;showTurn()}
   if(event.kind==='transcript'){
    if(event.role==='assistant'&&voiceEnd&&!textSeen){textSeen=true;telemetry.add('firstText',performance.now()-voiceEnd)}
    if(event.role==='user'&&event.finished&&!voiceEnd)markEnd()
@@ -268,7 +274,7 @@ export function mountAssistant({call,api,notify,allowed,context,profileId=()=>''
     const scope=autoKey(),changed=scope!==autoScope
     if(changed&&!scopePending&&activeInput==='m5'){finish('Контекст M5 изменился. Начни новый разговор.');return}
     if(changed&&!scopePending){
-     processor?.flush();desk.scopeChanged()
+     processor?.flush();skipAudio=receivingAudio;clearOutput();desk.scopeChanged()
      const binding=++contextSeq,bound={...(context?.()||{})},session=id
      view.setTaskSnapshot(null)
      void (async()=>{

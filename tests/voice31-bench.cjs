@@ -70,10 +70,11 @@ async function run(mode){
 async function voice(){
  const {audioQueue,timing}=await import('../renderer/voice31-transport.mjs')
  const {pcm16}=await import('../renderer/assistant-pcm.mjs')
+ const {resampler}=await import('../renderer/voice31-transport.mjs'),converter=resampler(48000)
  const before=[],after=[]
  for(const [size,rows] of [[4096,before],[960,after]]){
   const samples=new Float32Array(size).fill(.05)
-  for(let i=0;i<1000;i++){const t=performance.now();pcm16(samples,48000);rows.push(performance.now()-t)}
+  for(let i=0;i<1000;i++){const t=performance.now();if(rows===before)pcm16(samples,48000);else converter.convert(samples);rows.push(performance.now()-t)}
  }
  // Discrete timeline with identical periodic synthetic IPC stalls.
  const oldAck=[]
@@ -81,7 +82,7 @@ async function voice(){
  const latency=t=>t%1000<130?110:3
  for(let at=0;at<60000;at+=4096/48){count++;if(at<next)drops++;else{next=at+latency(at);oldAck.push(next-at)}}
  const stats=timing(),q=audioQueue({stats,clock:()=>clock,send:({seq})=>new Promise(r=>{due=clock+latency(clock);finish=()=>{finish=null;r({ok:true,seq})}}),failure:()=>assert.fail()})
- const drain=async t=>{while(finish&&due<=t){clock=due;finish();await Promise.resolve()}}
+ const drain=async t=>{while(finish&&due<=t){clock=due;finish();await new Promise(setImmediate)}}
  for(let at=0;at<60000;at+=20){await drain(at);clock=at;q.push(new ArrayBuffer(640),clock)}
  await drain(Infinity);q.close()
  return {durationSyntheticMs:60000,delayModel:'110 ms for first 130 ms each second; otherwise 3 ms',preview2:{frameMs:4096/48,captured:count,captureAck:summary(oldAck),drops,lossPercent:100*drops/count,pcmMs:summary(before)},candidate:{frameMs:20,pcmMs:summary(after),...stats.summary()}}

@@ -12,3 +12,7 @@
 #inputArea .nd-questions button{font:inherit;white-space:normal;min-height:32px;padding:5px 12px;border-radius:16px;background:#127568;color:white;margin-left:auto}
 #inputArea .nd-questions button:disabled{opacity:.6}
 #inputArea .nd-questions :focus-visible{outline:2px solid #3aa699;outline-offset:1px}
+#inputArea .nd-questions .nd-q-cancel{margin-left:0;background:transparent;color:inherit;border:1px solid var(--line,#687e89)}
+.nd-questions footer{row-gap:4px}
+.nd-questions footer .nd-q-error:empty{display:none}
+.nd-questions footer .nd-q-error:not(:empty){width:100%}

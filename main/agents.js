@@ -58,12 +58,17 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  require('./resources').track(child,'Codex')
  const pending=new Map(),asks=new Map(),streamed=new Set(),details=new Map()
  const turnUsage=require('./turn-usage').createTurnUsage(),diagnostics=require('./turn-usage')
+ let stopping=false,stopTimer,killTimer,closeWarningTimer,closed=false,resolveClosed
  let sequence=0,threadId,turnId,ended=false,resolveDone,length=0,toolCount=0,previousId
  const done=new Promise(r=>resolveDone=r)
+ // A provider terminal receipt or local stop timeout is not native process exit.
+ // Workspace admission must await settled, not done, before releasing the root.
+ const processClosed=new Promise(r=>resolveClosed=r)
+ const settled=Promise.all([done,processClosed]).then(([error])=>error)
  const liveEvents=createCodexLiveEvents({emit})
  const safe=x=>String(x||'').replace(/https?:\/\/[^\s/@:]+:[^\s/@]*@/gi,'https://***@').slice(0,600)
  const send=msg=>{if(child.stdin.writable)child.stdin.write(JSON.stringify(msg)+'\n')}
- const questions=require('./codex-questions').requests({send,emit,current:p=>!!threadId&&!!turnId&&!ended&&child.stdin.writable&&p.threadId===threadId&&p.turnId===turnId})
+ const questions=require('./codex-questions').requests({send,emit,current:p=>!!threadId&&!!turnId&&!ended&&!stopping&&child.stdin.writable&&p.threadId===threadId&&p.turnId===turnId})
  function rpc(method,params){
   return new Promise((resolve,reject)=>{
    if(ended||!child.stdin.writable)return reject(Error('Сеанс Codex закрыт'))
@@ -77,16 +82,21 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  }
  function finish(error=''){
   if(ended)return
-  ended=true
+  ended=true;clearTimeout(stopTimer)
   executionGate?.invalidate()
   for(const p of pending.values()){clearTimeout(p.timeout);p.reject(Error('Запрос завершён'))}
   pending.clear()
   for(const id of asks.keys())emit({kind:'cancel',id})
   asks.clear();questions.clear()
-  child.stdin.end()
-  const timer=setTimeout(()=>child.kill(),1600)
-  timer.unref()
-  child.once('close',()=>clearTimeout(timer))
+  if(!closed){
+   try{child.stdin.end()}catch{}
+   if(!closed){
+    killTimer=setTimeout(()=>{if(!closed)try{child.kill()}catch{}},1600)
+    killTimer.unref()
+    closeWarningTimer=setTimeout(()=>{if(!closed)try{emit({kind:'warning',message:'Codex process exit is unconfirmed. The workspace remains locked until the process closes.'})}catch{}},6000)
+    closeWarningTimer.unref()
+   }
+  }
   resolveDone(error)
  }
  function text(id,value){
@@ -99,7 +109,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  function respond(id,allow){
   if(!asks.has(id))return
   const raw=asks.get(id);asks.delete(id)
-  send({id:raw,result:{decision:writable&&allow===true?'accept':'decline'}})
+  send({id:raw,result:{decision:!stopping&&writable&&allow===true?'accept':'decline'}})
  }
  let quotaSnapshot=null,terminalQuota=null
  function event(m){
@@ -118,6 +128,10 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   if(executionGate&&(['account/updated','account/login/completed'].includes(method)||m.id!=null||method==='account/rateLimits/updated'&&providerQuota.codexSnapshot(p)?.blocked===true)&&executionGate.invalidate()){
    finish('Codex owner execution proof changed; no prompt sent');return
   }
+  if(stopping&&m.id!=null){
+   send({id:m.id,error:{code:-32000,message:'Turn stopping'}});return
+  }
+  if(stopping&&!['turn/completed','serverRequest/resolved','item/completed'].includes(method))return
   if(m.id!=null){
    if(method==='item/tool/requestUserInput'){questions.receive(m.id,p);return}
    const cmd=method==='item/commandExecution/requestApproval',file=method==='item/fileChange/requestApproval'
@@ -174,7 +188,10 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  child.stderr.resume()
  child.stdin.on('error',()=>finish('Канал Codex закрыт'))
  child.on('error',()=>finish('Не удалось запустить Codex CLI'))
- child.on('close',()=>finish('Codex завершился до конца задачи. Проверьте вход и версию CLI.'))
+ child.once('close',()=>{
+  closed=true;clearTimeout(killTimer);clearTimeout(closeWarningTimer)
+  finish('Codex завершился до конца задачи. Проверьте вход и версию CLI.');resolveClosed()
+ })
  const input=text=>[{type:'text',text,text_elements:[]}]
  async function start(){
   await rpc('initialize',{clientInfo:{name:'nestdesk',title:'Чатик',version:'1.8.8'}})
@@ -192,22 +209,24 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   emit({kind:'provider-turn',threadId,turnId})
  }
  start().catch(e=>finish(e.message))
- return {done,respond,answerQuestion:questions.answer,async readQuota(){
+ return {done,settled,respond,answerQuestion:questions.answer,cancelQuestion:questions.cancel,async readQuota(){
    if(ended||!turnId)throw Error('Сеанс Codex завершён')
    const expected=turnId,result=await rpc('account/rateLimits/read',{})
    if(ended||turnId!==expected)throw Error('Сеанс Codex изменился')
    return providerQuota.codexSnapshot(result?.rateLimits)?.rows||[]
   },async steer(message,images=[]){
-  if(!turnId||ended)throw Error('Сейчас нельзя уточнить задачу. Добавьте сообщение в очередь.')
+  if(stopping||!turnId||ended)throw Error('Сейчас нельзя уточнить задачу. Добавьте сообщение в очередь.')
   const expectedTurnId=turnId
   const receipt=await rpc('turn/steer',{threadId,expectedTurnId,input:[...input(message),...images.map(path=>({type:'localImage',path}))]})
-  if(ended||turnId!==expectedTurnId||receipt?.turnId&&receipt.turnId!==expectedTurnId)throw Error('Получение уточнения не подтверждено для этой задачи')
+  if(stopping||ended||turnId!==expectedTurnId||receipt?.turnId&&receipt.turnId!==expectedTurnId)throw Error('Получение уточнения не подтверждено для этой задачи')
   emit({kind:'steered',value:message})
  },stop(){
-  if(ended)return
-  if(turnId)send({id:++sequence,method:'turn/interrupt',params:{threadId,turnId}})
-  else child.kill()
-  finish('Остановлено')
+  if(ended||stopping)return
+  stopping=true
+  if(!turnId){child.kill();finish('Остановлено до подтверждения запуска');return}
+  // A JSON-RPC response acknowledges interrupt, not termination.
+  stopTimer=setTimeout(()=>finish('Codex не подтвердил остановку. Проверьте результат.'),6000)
+  send({id:++sequence,method:'turn/interrupt',params:{threadId,turnId}})
  }}
 }
 

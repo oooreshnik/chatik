@@ -46,29 +46,36 @@ export function mountQuestions({call,scope,composer,changed=()=>{}}){
   })
   const error=node('small','','nd-q-error'),submit=node('button','Подтвердить ответ')
   error.setAttribute('role','status');submit.type='submit';footer.append(error,submit)
+  const cancel=node('button','Отменить','nd-q-cancel')
+  cancel.type='button';footer.append(cancel)
   form.append(body,footer);host.append(form)
   const values=()=>e.questions.map((q,i)=>q.options[e.choices[i]]?.label||e.custom[i]||'')
   function validate(){
+   cancel.disabled=e.sending
    submit.disabled=e.sending||values().some(x=>!x.trim())
    submit.textContent=e.sending?'Жду подтверждения Codex…':'Подтвердить ответ'
    controls.forEach(f=>f.disabled=e.sending)
   }
   validate()
-  form.onsubmit=async ev=>{
+  cancel.onclick=ev=>respond(ev,true)
+  form.onsubmit=ev=>respond(ev,false)
+  async function respond(ev,abort){
    ev.preventDefault()
-   if(submit.disabled||e.sending||shown!==e||key(scope())!==key(e))return
+   if(!abort&&submit.disabled||e.sending||shown!==e||key(scope())!==key(e))return
    if(e.expiresAt&&Date.now()>=e.expiresAt){error.textContent='Время ответа истекло.';submit.disabled=true;return}
    const {profileId,root,chatId,turnId,id}=e
    e.sending=true;validate()
    try{
-    if(await call('question:answer',{profileId,root,chatId,turnId,id,values:values()})!==true)throw Error()
+    const pin={profileId,root,chatId,turnId,id}
+    const ok=abort?await call('question:cancel',pin):await call('question:answer',{...pin,values:values()})
+    if(ok!==true)throw Error()
     e.custom=[];if(shown===e)body.querySelectorAll('input[type=password]').forEach(n=>n.value='')
    }catch{if(queue.has(id)){e.sending=false;error.textContent='Запрос изменился. Проверьте задачу.';validate()}}
   }
   form.onkeydown=ev=>{
    ev.stopPropagation()
    if(ev.key==='Escape'){ev.preventDefault();composer.querySelector('textarea,[contenteditable=true]')?.focus()}
-   if(ev.key==='Enter'&&ev.target!==submit){ev.preventDefault();if(!submit.disabled)submit.focus();else controls.find((f,i)=>!values()[i].trim())?.querySelector('input')?.focus()}
+   if(ev.key==='Enter'&&ev.target!==submit&&ev.target!==cancel){ev.preventDefault();if(!submit.disabled)submit.focus();else controls.find((f,i)=>!values()[i].trim())?.querySelector('input')?.focus()}
   }
   if(focus&&(document.activeElement===document.body||composer.contains(document.activeElement)&&!document.activeElement.value))host.querySelector('input')?.focus({preventScroll:true})
  }

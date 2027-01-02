@@ -3,7 +3,23 @@
 // does not launch the installer, app, native helpers, or any working profile.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const asar=require('@electron/asar'),pkg=require('../package.json'),config=require('../config.json'),contract=require('../main/release-contract'),catalog=require('../main/device-release-catalog-29')
-const root=path.resolve(__dirname,'..'),out=path.resolve(root,pkg.build.directories.output),resources=path.join(out,'win-unpacked','resources'),archive=path.join(resources,'app.asar')
+// QA-only selection of a direct project release directory. Never inspect an
+// installed app or follow a reparse point outside the verified build.
+function releaseOutput(root,manifest,disk){
+ const name=process.env.QA_RELEASE_DIR??manifest.build.directories.output
+ assert(typeof name==='string'&&/^release-310-preview1(?:-[A-Za-z0-9][A-Za-z0-9._-]{0,80})?$/.test(name),'QA_RELEASE_DIR must be a direct 3.1 release directory name')
+ const realRoot=disk.realpathSync.native(root),out=path.join(realRoot,name)
+ assert.equal(path.dirname(out),realRoot)
+ for(const dir of [out,path.join(out,'win-unpacked'),path.join(out,'win-unpacked','resources')]){
+  const st=disk.lstatSync(dir)
+  assert(st.isDirectory()&&!st.isSymbolicLink(),'Invalid release directory: '+dir)
+  assert.equal(disk.realpathSync.native(dir),dir,'Release path redirects through a link')
+ }
+ const archive=path.join(out,'win-unpacked','resources','app.asar'),st=disk.lstatSync(archive)
+ assert(st.isFile()&&!st.isSymbolicLink()&&disk.realpathSync.native(archive)===archive,'Expected physical release ASAR')
+ return out
+}
+const root=path.resolve(__dirname,'..'),out=releaseOutput(root,pkg,fs),resources=path.join(out,'win-unpacked','resources'),archive=path.join(resources,'app.asar')
 const installer=path.join(out,pkg.build.artifactName.replace('${ext}','exe')),sha=b=>crypto.createHash('sha256').update(b).digest('hex')
 const file=p=>{const stat=fs.lstatSync(p);assert(stat.isFile()&&!stat.isSymbolicLink(),'Not a regular artifact: '+p);return fs.readFileSync(p)}
 assert(contract.verifyBuildIdentity(pkg,config));assert.equal(pkg.version,'3.1.0-preview.1');assert.equal(pkg.build.npmRebuild,false)

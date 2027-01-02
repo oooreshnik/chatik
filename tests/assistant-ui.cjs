@@ -72,6 +72,26 @@ app.whenReady().then(async()=>{
  await click('.al-save')
  assert.equal(await js("document.querySelector('#alKey').value"),'')
  await click('.al-start');await waitFor("document.querySelector('#assistantLiveDialog').dataset.phase==='ready'")
+ // Time actual Web Audio scheduling and disconnection. No physical input,
+ // remote STT, speaker latency or provider round-trip is simulated as real.
+ const latency=await js(`(()=>{
+  const summary=a=>{a.sort((x,y)=>x-y);return {p50:a[19],p95:a[37]}}
+  const audio=[],cut=[],data=btoa(String.fromCharCode(0).repeat(1920))
+  const proto=AudioBufferSourceNode.prototype,start=proto.start,disconnect=proto.disconnect
+  let t
+  proto.start=function(when){audio.push(performance.now()-t+Math.max(0,when-this.context.currentTime)*1000);return start.call(this,when)}
+  proto.disconnect=function(){const r=disconnect.call(this);cut.push(performance.now()-t);return r}
+  try{
+   for(let i=0;i<40;i++){
+    t=performance.now();inject({kind:'audio',data})
+    t=performance.now();document.querySelector('.al-interrupt').click()
+    inject({kind:'audio',data});inject({kind:'turn-complete'})
+   }
+   return {count:audio.length,cuts:cut.length,firstScheduledMs:summary(audio),interruptToDisconnectMs:summary(cut)}
+  }finally{proto.start=start;proto.disconnect=disconnect}
+ })()`)
+ assert.equal(latency.count,40);assert.equal(latency.cuts,40)
+ console.log('Synthetic Web Audio',JSON.stringify(latency))
  const playChunk=()=>js("inject({kind:'audio',data:btoa(String.fromCharCode(0).repeat(192000))})")
  await playChunk()
  assert.equal(await js("document.querySelector('#assistantLiveDialog').dataset.pose"),'speak')

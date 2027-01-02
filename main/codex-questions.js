@@ -54,8 +54,15 @@ function requests({send,emit,current,now=Date.now}){
   send({id:r.raw,result:{answers}})
   return true
  }
+ function cancel(id){
+  const r=pending.get(id)
+  if(!r||r.sent||!current(r)||r.expiresAt!==null&&now()>=r.expiresAt)return false
+  r.sent=true
+  send({id:r.raw,error:{code:-32000,message:'Input cancelled by user'}})
+  remove(r);return true
+ }
  function resolved(raw){for(const r of pending.values())if(r.raw===raw&&current(r)){remove(r);return true}return false}
  function clear(){for(const r of pending.values())remove(r)}
- return {receive,answer,resolved,clear}
+ return {receive,answer,cancel,resolved,clear}
 }
 module.exports={requests,parse}

@@ -37,3 +37,28 @@ body[data-theme=light] #assistantLiveDialog .vd-drawer{background:#f7fcfc;color:
  #assistantLiveDialog .vd form>button.vd-mic{padding-inline:6px}
  #assistantLiveDialog .al-input-source select{font-size:12px;padding:8px 4px}
 }
+
+/* The optional sound-source selector is a third grid child. On a
+   narrow full dialog reserve its own row and keep the call controls
+   across both columns instead of auto-placing the button under the mascot. */
+@media(max-width:710px){
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden])){
+  grid-template-columns:38% minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto auto
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-stage{
+  grid-area:1/1/3/2
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-status{
+  grid-area:1/2/2/3;min-height:0;max-height:100%;overflow:auto
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.al-input-source{
+  grid-area:2/2/3/3
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.assistant-live-controls{
+  grid-area:3/1/4/3;min-width:0;justify-content:center
+ }
+ #assistantLiveDialog:not([data-mini]) .al-scene:has(>.al-input-source:not([hidden]))>.assistant-live-controls .al-action{
+  min-width:0;max-width:100%;white-space:normal
+ }
+}

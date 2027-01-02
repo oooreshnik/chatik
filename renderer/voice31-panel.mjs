@@ -8,7 +8,7 @@ export function panel({view,call,notify,navigate,active,allowed,metrics}){
  wrap.innerHTML='<div class="vd-pending" hidden><strong>Нужно подтверждение</strong><pre></pre><button type="button" class="vd-accept">Подтвердить</button><button type="button" class="vd-no">Отклонить</button></div><form><select aria-label="Режим обработки"><option>Auto</option><option>Fast</option><option>Deep</option></select><input maxlength="1500" aria-label="Команда Чатику" placeholder="Команда Чатику" autocomplete="off"><button type="button" class="vd-mic" aria-label="Локальная диктовка" title="Записать команду локально через TinyASR">Микр.</button><button type="submit" aria-label="Отправить команду">↑</button><button type="button" class="vd-abort" hidden>Стоп</button></form>'
  const drawer=document.createElement('section')
  drawer.className='vd-drawer';drawer.hidden=true
- drawer.innerHTML='<header><strong>Диалоги</strong><button class="vd-back" aria-label="Назад к разговору">Назад</button></header><select aria-label="Сохранённые диалоги"></select><div class="vd-actions"><button data-op="new">Новый</button><button data-op="export">Экспорт</button><button data-op="clear">Очистить</button><button data-op="delete">Удалить</button></div><p>История хранится на этом ПК в защищённом хранилище Windows для текущего профиля и ключа, без аудио. До удаления сохраняются 12 диалогов, последние 200 записей или 42 000 символов в каждом.</p><label><input type="checkbox"> При следующем запуске передать Google до 6 последних реплик этого диалога. Требует включённой памяти.</label><details><summary>Диагностика</summary><pre></pre></details><p>Fast выполняет точные команды локально. Auto предлагает план для сложных запросов. Deep запрашивает согласие на обращение к Gemini. Live передаёт речь Google независимо от маршрута. Локальная диктовка через TinyASR доступна вне звонка.</p>'
+ drawer.innerHTML='<header><strong>Диалоги</strong><button class="vd-back" aria-label="Назад к разговору">Назад</button></header><select aria-label="Сохранённые диалоги"></select><div class="vd-actions"><button data-op="new">Новый</button><button data-op="export">Экспорт</button><button data-op="clear">Очистить</button><button data-op="delete">Удалить</button></div><p>История хранится на этом ПК в защищённом хранилище Windows для текущего профиля и ключа, без аудио. До удаления сохраняются 12 диалогов, последние 200 записей или 42 000 символов в каждом.</p><label><input type="checkbox"> При следующем запуске передать Google до 6 последних реплик и в режиме диспетчера до 8 ID активных задач. Требует включённой памяти.</label><details><summary>Диагностика</summary><pre></pre></details><p>Fast выполняет точные команды локально. Auto предлагает план для сложных запросов. Deep запрашивает согласие на обращение к Gemini. Live передаёт речь Google независимо от маршрута. Локальная диктовка через TinyASR доступна вне звонка.</p>'
  const history=document.createElement('button');history.type='button';history.textContent='История';history.className='vd-history';history.hidden=true
  host.querySelector('.al-subhead').append(history)
  host.append(wrap);view.panel.append(drawer)
@@ -24,8 +24,8 @@ export function panel({view,call,notify,navigate,active,allowed,metrics}){
   n.className='assistant-line';n.dataset.role=r.role==='user'?'user':'assistant'
   if(r.role==='action')n.classList.add('vd-result')
   label.textContent=r.role==='user'?'Вы':r.role==='action'?(r.route||'Чатик'):'Чатик'
-  time.textContent=new Date(r.at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
-  label.append(time);text.textContent=r.text
+  time.textContent=new Date(r.speechAt??r.at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+  label.append(time);text.textContent=r.text+(r.interrupted?' · прервано':'')
   n.append(label,text);transcript.append(n)
   host.querySelector('.al-intro').hidden=true
   while(transcript.children.length>200)transcript.firstElementChild.remove()
@@ -71,6 +71,7 @@ export function panel({view,call,notify,navigate,active,allowed,metrics}){
   }
   if(e.kind!=='voice31:result')return
   const r=e.result
+  if(e.background){renderRow({role:'action',route:r.decision?.route,at:Date.now(),text:r.message});return}
   if(r.requestId&&r.requestId!==request&&r.requestId!==proposal)return
   last=r;showBusy(false)
   const route=r.decision?.route||''
@@ -123,8 +124,8 @@ export function panel({view,call,notify,navigate,active,allowed,metrics}){
   if(['clear','delete'].includes(action)&&!window.confirm(action==='delete'?'Удалить диалог с этого ПК?':'Очистить историю диалога?'))return
   try{
    if(action==='export'){
-    const x=await call('voice31:open')
-    if(x.active!==current)return
+    const token=seq,x=await call('voice31:export',{id:current})
+    if(token!==seq||!allowed()||x.active!==current)return
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({id:x.active,rows:x.rows},null,2)],{type:'application/json'}))
     a.download='chatik-voice-'+current+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return
    }

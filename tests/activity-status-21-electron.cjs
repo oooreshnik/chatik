@@ -64,7 +64,21 @@ app.whenReady().then(async()=>{
   assert.equal(events.at(-1).kind,'question-end');await q('question.event({...scope,...'+JSON.stringify(events.at(-1))+'})')
  }
  assert.equal(sent.filter(m=>m.method==='turn/start').length,1);assert(!sent.some(m=>m.method==='turn/steer'))
- send({method:'turn/completed',params:{threadId:'thread',turn:{id:'turn',status:'completed'}}});assert.equal(await task.done,'')
+ await show('cancel')
+ const cancelled=await q("document.querySelector('.nd-q-cancel').click();calls.splice(0)")
+ assert.equal(cancelled.length,1);assert(task.cancelQuestion(cancelled[0].id))
+ assert.equal(task.answerQuestion(cancelled[0].id,['Таблица']),false)
+ assert.equal(sent.at(-1).error.code,-32000)
+ await q('question.event({...scope,...'+JSON.stringify(events.at(-1))+'})')
+ task.stop();task.stop()
+ assert.equal(sent.filter(m=>m.method==='turn/interrupt').length,1)
+ let ended=false;task.done.then(()=>ended=true)
+ send({id:sent.at(-1).id,result:{}})
+ send({method:'turn/completed',params:{threadId:'thread',turn:{id:'wrong',status:'interrupted'}}})
+ await pause(15);assert.equal(ended,false)
+ send({method:'turn/completed',params:{threadId:'thread',turn:{id:'turn',status:'interrupted'}}})
+ await task.done
+ assert.equal(events.filter(x=>x.kind==='provider-terminal').at(-1).status,'cancelled')
  await q('quotaAlert.hidden=true')
  for(const width of [1280,920,390,360]){
   w.setContentSize(width,760)
