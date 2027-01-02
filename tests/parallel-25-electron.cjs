@@ -35,7 +35,9 @@ require.cache[require.resolve('node-pty')]={exports:{spawn(_exe,_args,{cwd}){
 const actorEvents={},wc={id:1,isDestroyed:()=>false,mainFrame:{},send:(_channel,e)=>events.push(e)}
 const call=(op,a={})=>actorEvents['work:call']({sender:wc,senderFrame:wc.mainFrame},op,a)
 const git=(cwd,...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-C',cwd,...args],{windowsHide:true,stdio:'ignore'})
-const wait=async n=>{for(let i=0;i<1000&&runs.length<n;i++)await new Promise(r=>setTimeout(r,25));assert.equal(runs.length,n)}
+// Both preflight and pre-dispatch validate the real Git worktree. Windows
+// runners under load can take more than 25 s across the two validations.
+const wait=async n=>{const deadline=Date.now()+90000;while(runs.length<n&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));assert.equal(runs.length,n)}
 let actor
 async function scenario(){
  actor=mod('workspace').workspace({guard:(op,fn)=>actorEvents[op]=fn,win:()=>({webContents:wc}),backend:'fixture',proxyUrl:()=> 'http://localhost:1',proxy:()=>({type:'http',host:'localhost',port:1}),localTest:()=>true,isAuthorized:()=>true,loadSettings:()=>({}),saveSettings(){}})
@@ -44,10 +46,10 @@ async function scenario(){
  git(root,'init','-b','main');git(root,'add','shared.txt');git(root,'commit','-m','base')
  fs.writeFileSync(path.join(root,'shared.txt'),'owner')
  const create=async(root,title)=>call('chat:create',{root,title})
- const start=chat=>{
+ const start=(chat,queued=false)=>{
   const scope={root:chat.root,chatId:chat.id,turnId:randomUUID()}
   const response=call('send',{...scope,id:chat.id,prompt:'fixture '+chat.id,agent:'codex',write:true,files:[]})
-  response.catch(e=>{console.error(e.message);process.exitCode=1})
+  if(!queued)response.catch(e=>{console.error(e.message);process.exitCode=1})
   return {scope,response}
  }
  const first=await create(root,'original'),turns=[start(first)]
@@ -70,6 +72,25 @@ async function scenario(){
  const termB=await call('terminal',{root:db.root,chatId:fourth.id})
  assert.equal(new Set(runs.map(r=>r.cwd)).size,4)
  assert.equal((await call('active-projects:list')).rows.length,4)
+ const fifth=await create(db.root,'waiting'),waiting=start(fifth,true)
+ const cancelled=assert.rejects(waiting.response,/снята с очереди/)
+ for(let i=0;i<200&&!events.some(e=>e.turnId===waiting.scope.turnId&&e.status==='queued');i++)await new Promise(r=>setTimeout(r,25))
+ await call('project',{root})
+ const queueRow=(await call('active-projects:list')).rows.find(row=>row.chatId===fifth.id)
+ assert.equal(queueRow.status,'queued');assert.equal(queueRow.providerStarted,false)
+ assert.equal(queueRow.projectId,fifth.projectId);assert.equal(queueRow.turnId,waiting.scope.turnId)
+ assert.equal(Object.hasOwn(queueRow,'root'),false)
+ const opened=await call('active-projects:open',queueRow)
+ assert.equal(opened.state.root,db.root);assert.equal(opened.chatId,fifth.id)
+ assert.equal(opened.state.activeTurns.find(t=>t.chatId===fifth.id).status,'queued')
+ await assert.rejects(call('chat:workshop',{root:db.root,id:fifth.id,from:'code',to:'game'}))
+ assert.equal(await call('stop',{...waiting.scope,chatId:fourth.id}),false)
+ assert.equal(await call('stop',waiting.scope),true)
+ await cancelled
+ assert.equal(events.filter(e=>e.turnId===waiting.scope.turnId&&e.kind==='agent-work'&&e.phase==='end'&&e.status==='cancelled').length,1)
+ assert.equal((await call('active-projects:list')).rows.length,4)
+ await assert.rejects(call('active-projects:open',queueRow))
+ assert.equal(runs.length,4)
  await call('stdin',{terminalId:termA.terminalId,value:'one'})
  await call('resize',{terminalId:termB.terminalId,cols:90,rows:30})
  ptys[0].output('first');ptys[1].output('second')
@@ -94,7 +115,7 @@ async function scenario(){
  const restored=await call('state')
  assert.equal(restored.activeTurns.length,0);assert.equal(runs.length,4)
  for(const c of chats)assert.equal(restored.chats.find(r=>r.id===c.id).messages.length,c.messages.length)
- console.log('PASS 3 Git + 1 other, 2 synthetic PTY, scoped approval/steer/stop, restart',desktop?'Electron':'Node',packed?'ASAR':process.env.QA25_EXTRACTED?'extracted ASAR':'source')
+ console.log('PASS 3 Git + 1 other + queued open/cancel, 2 synthetic PTY, scoped approval/steer/stop, restart',desktop?'Electron':'Node',packed?'ASAR':process.env.QA25_EXTRACTED?'extracted ASAR':'source')
 }
 app.whenReady().then(scenario).then(()=>finish(0),e=>{console.error(e);finish(1)})
 function finish(code){actor?.stop();if(desktop)app.exit(code);else process.exit(code)}

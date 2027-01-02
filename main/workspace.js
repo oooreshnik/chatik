@@ -365,7 +365,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
  }
 
  const admission=require('./turn-admission').admission({limit:taskLimit,active:()=>chatWork.items(),
-  notify:({chatId,turnId,root,provider},status)=>inform({kind:'agent-work',phase:'status',chatId,turnId,root,provider,status})})
+  notify:({profileId,projectId,chatId,turnId,root,provider,label},status,phase='status')=>inform({kind:'agent-work',phase,profileId,projectId,chatId,turnId,root,provider,label,status})})
  const settings=()=>db.studio[db.root]??={memory:'',agents:[],plugins:[],schedules:[],notes:[]}
  function applyProfileTheme(){
   if(!db||!workProfile.identity)return false
@@ -379,8 +379,9 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
   Object.assign(workProfile,next)
   if(db){const prev={theme:db.theme,themeVariant:db.themeVariant,profileIdentityTheme:db.profileIdentityTheme};if(applyProfileTheme())try{save()}catch{Object.assign(db,prev)}inform({kind:'profile-identity',profile:{...workProfile},theme:db.theme,themeVariant:db.themeVariant})}
  }
- const activeProjects=()=>activeProjectModule.snapshot(db,chatWork.items(),lightSession()?job:null)
- const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:chatWork.items().map(({chatId,turnId,root,provider,label,status,started})=>({chatId,turnId,root,provider,label,status,started})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
+ const visibleTurns=()=>[...chatWork.items(),...admission.pending()]
+ const activeProjects=()=>activeProjectModule.snapshot(db,visibleTurns(),lightSession()?job:null)
+ const state=()=>{pm.ensure(db);const {telegram,memoryStore,scheduledMessages,quotaProofs,recoveryJournal,recoveryView,recoveryExplanationPrefs,worktreeRecords,planner:plannerStorage,workflow:workflowStorage,liveThumbnailStore,liteVoiceSettings,...rest}=db;return {taskLimit,worktreeRoots:Array.isArray(worktreeRecords)?worktreeRecords.filter(r=>r.scope?.profileId===workProfile.id).map(r=>r.root):[],activeTurns:visibleTurns().map(({profileId,projectId,chatId,turnId,root,provider,label,status,started})=>({profileId,projectId,chatId,turnId,root,provider,label,status,started})),...rest,activeProjects:activeProjects(),workProfile,roomDefault:workProfile.secondary||lightSession()?false:db.room?.enabled??(app.isPackaged&&process.platform==='win32'),linked:!!telegram,skillsEnabled:SKILL_LIBRARY_ENABLED}}
  function record(provider,tokens,review=false){
   const day=Math.floor(Date.now()/86400000)
   db.stats=(db.stats||[]).filter(x=>x.day>=day-29&&x.day<=day)
@@ -1399,14 +1400,14 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(a.root!==db.root)throw Error('Проект изменился.')
     if(op==='worktree:prepare')return worktreeService().prepare(root,scope)
     if(op==='worktree:plan'){
-     if(!scope.chatId||chatWork.get(scope.chatId))throw Error('Чат уже занят.')
+     if(!scope.chatId||chatWork.get(scope.chatId)||admission.hasChat(scope.chatId))throw Error('Чат уже занят.')
      const request={chatId:scope.chatId,executionRoot:root,write:a.write===true}
      if(!admission.busy(request))return {mode:'direct'}
      if(worktreeRecord(root)||!fs.existsSync(path.join(root,'.git'))||a.hasFiles)return {mode:'queue'}
      return {mode:'fork',preview:await worktreeService().prepare(root,scope)}
     }
     if(op==='worktree:fork'){
-     if(!scope.chatId||chatWork.get(scope.chatId)||downloadCenter.busy()||workflow.active())throw Error('Чат или проект занят.')
+     if(!scope.chatId||chatWork.get(scope.chatId)||admission.hasChat(scope.chatId)||downloadCenter.busy()||workflow.active())throw Error('Чат или проект занят.')
      const original=db.chats.find(c=>c.id===scope.chatId&&c.root===root)
      const source=db
      const record=await worktreeService().create({token:a.worktreeToken,scope,confirmed:a.worktreeConfirmed,acceptDirty:a.worktreeAcceptDirty})
@@ -1509,7 +1510,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    case 'state':return state()
    case 'active-projects:list':return activeProjects()
    case 'active-projects:open':{
-    const t=activeProjectModule.openTarget(db,chatWork.items(),lightSession()?job:null,a)
+    const t=activeProjectModule.openTarget(db,visibleTurns(),lightSession()?job:null,a)
     if(!t)throw Error('Активная задача уже завершена или недоступна.')
     if(t.root!==db.root){
      await dispatch(e,'project',{root:t.root},false)
@@ -1521,7 +1522,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    }
    case 'chat:workshop':{
     const chat=db.chats.find(c=>c.id===a.id&&c.root===db.root&&c.projectId===pm.active(db)?.id)
-    if(!chat||chat.root!==a.root||chat.internalMode||session||db.room?.enabled||lightSession()||chatWork.get(chat.id)||a.from!==(chat.workMode||'code')||!require('./mode-catalog').isSelectableMode(a.to))throw Error('Чат изменился или занят. Выберите свободный чат.')
+    if(!chat||chat.root!==a.root||chat.internalMode||session||db.room?.enabled||lightSession()||chatWork.get(chat.id)||admission.hasChat(chat.id)||a.from!==(chat.workMode||'code')||!require('./mode-catalog').isSelectableMode(a.to))throw Error('Чат изменился или занят. Выберите свободный чат.')
     const before=chat.workMode
     chat.workMode=a.to
     try{save()}catch(err){chat.workMode=before;throw err}
@@ -1850,7 +1851,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     if(!parallel&&job&&!chatWork.hasControl(job))throw Error('Запрос уже запущен')
     if(parallel&&background.size>=2)throw Error('Уже запущены две фоновые задачи')
     if(typeof a.prompt!=='string'||!a.prompt.trim()||a.prompt.length>100000)throw Error('Введите до 100 000 знаков')
-    if(!parallel&&a.id&&chatWork.get(a.id))throw Error('Этот чат уже выполняет задачу')
+    if(!parallel&&a.id&&(chatWork.get(a.id)||admission.hasChat(a.id)))throw Error('Этот чат уже выполняет задачу')
     if(!parallel&&a.id&&!db.chats.some(c=>c.id===a.id&&c.root===origin))throw Error('Чат изменился')
     if(!parallel&&chatWork.count()&&/^\s*(?:запомни|забудь|что ты помнишь|покажи(?:,? что ты обо мне знаешь| память))/iu.test(a.prompt))throw Error('Изменение памяти доступно после завершения активных задач')
     if(!parallel&&!chatWork.count()&&!plannerRef&&!brokerRef&&!windRef){const backup=structuredClone(db);try{const local=pm.localCommand(db,a);if(local){save();return local}}catch(e){db=backup;throw e}}
@@ -1954,7 +1955,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
     try{
      if(!parallel&&chat&&(!internal||teamScope)&&localTest()){
       const stamp=childAccountStamp(),stat=fs.statSync(root,{bigint:true})
-      reservation=await admission.reserve({profileId:workProfile.id,projectId:project.id,chatId:chat.id,turnId,root:origin,executionRoot:root,write:!codex||writable,provider:agent.provider})
+      reservation=await admission.reserve({profileId:workProfile.id,projectId:project.id,chatId:chat.id,turnId,root:origin,executionRoot:root,write:!codex||writable,provider:agent.provider,label:agent.name||label})
       reservation.check()
       const current=fs.statSync(root,{bigint:true})
       if(!childAvailable()||db!==sendDB||teamScope&&!contextValid()||childAccountStamp()!==stamp||!db.chats.includes(chat)||chat.projectId!==project.id||

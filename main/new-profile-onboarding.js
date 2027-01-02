@@ -49,7 +49,7 @@ function publicCandidates(rows){
 }
 function createProfileOnboarding({session,authorized,create,verify,inspectEnvironment,routeRequest,regionAdvisory=false,
  load=()=>({}),save=()=>{},canCreate=()=>true,now=Date.now,id=randomUUID}){
- let draft=null
+ let draft=null,reserving=false,cancelling=false
  function clear(){draft?.wizard.clear();draft=null}
  function valid(d){try{return !!d&&draft===d&&authorized()===true&&session()===d.license&&d.expiresAt>now()}catch{return false}}
  function check(draftId){
@@ -63,13 +63,21 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  function start(){
   if(authorized()!==true)throw Error('Создание профилей доступно в основном окне Чатик Pro.')
   if(draft?.committing)throw Error('Создание профиля ещё не завершено.')
+  if(reserving||cancelling)throw Error('Сервер завершает предыдущий запрос маршрута. Повторите попытку через несколько секунд.')
   clear()
   const license=session()
   if(!license||license.license?.plan!=='pro')throw Error('Нужна действующая подписка Чатик Pro.')
-  const pending=load().pendingProfileRoute
+  const {pendingProfileRoute:pending,manualProfileDraft:prior}=load()
   const recover=pending&&pending.primaryId===license.route?.id&&isId(pending.profileId)&&pending.profileId!=='primary'&&canCreate(pending.profileId)
   const d={id:id(),profileId:recover?pending.profileId:id(),license,expiresAt:now()+15*60*1000,error:null,health:null,regionPolicy:recover?policy(pending.region_policy):license.route?.flexible_secondary_available===true?'flexible':'strict'}
   d.manual=recover?!!pending.candidateId:license.route?.manual_secondary_available===true
+  // An offer can reach the server even when its reply never reaches us. A new
+  // profile UUID would lock the same owner out of the list until server expiry.
+  // Reuse only the prospective ID. No selection, proof or consent is restored.
+  if(!recover&&d.manual&&prior&&prior.primaryId===license.route.id&&opaque(prior.profileId)&&
+     Number.isSafeInteger(prior.until)&&prior.until>now()&&prior.until<=d.expiresAt&&canCreate(prior.profileId)){
+   d.profileId=prior.profileId
+  }
   d.rows=[]
   if(recover&&d.manual){
    if(!opaque(pending.candidateId)||!opaque(pending.offerId)||!opaque(pending.routeId))throw Error(noSecond)
@@ -109,10 +117,11 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
  }
  function forget(d){
   const settings={...load()}
-  if(settings.pendingProfileRoute?.profileId===d.profileId){
-   delete settings.pendingProfileRoute
-   save(settings)
-  }
+  const pending=settings.pendingProfileRoute?.profileId===d.profileId
+  const offered=settings.manualProfileDraft?.profileId===d.profileId
+  if(pending)delete settings.pendingProfileRoute
+  if(offered)delete settings.manualProfileDraft
+  if(pending||offered)save(settings)
   d.pending=null
  }
  // Cancel by exact offer only. A timeout never authorizes a different route.
@@ -125,7 +134,7 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
     if(result?.error==='ROLLBACK_DENIED')d.error=messages.ROLLBACK_DENIED
     return false
    }
-   if(d.pending?.offerId===ids.offerId)forget(d)
+   if(d.pending?.offerId===ids.offerId||(!d.pending&&!d.loading))forget(d)
    return true
   }catch{return false}
  }
@@ -134,7 +143,14 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
   const routeId=action==='bind'?d.candidate.route.id:undefined
   const requested=d.regionPolicy
   const manual=d.manual&&action!=='list'?(action==='bind'?identifiers(d.candidate.route):{candidateId}):{}
-  const result=await routeRequest({action,profileId:d.profileId,primaryId:primary.id,routeId,...manual,...(requested==='flexible'?{region_policy:'flexible'}:{}),...(action==='bind'&&requested==='flexible'?{accept_region_warning:true}:{})})
+  let result
+  try{
+   result=await routeRequest({action,profileId:d.profileId,primaryId:primary.id,routeId,...manual,...(requested==='flexible'?{region_policy:'flexible'}:{}),...(action==='bind'&&requested==='flexible'?{accept_region_warning:true}:{})})
+  }catch(error){
+   if(d.manual&&action==='offer'&&!d.pending&&error?.code!=='PROXY_AUTH_REQUIRED')
+    d.error='Не удалось подтвердить резерв прокси. Обновите список и повторите выбор. Профиль ещё не создан.'
+   throw error
+  }
   if(!valid(d)){
    if(action==='offer'&&d.manual&&result?.route?.candidate_id===candidateId&&!result.route.bound)await release(d,identifiers(result.route))
    throw Error('Настройка профиля устарела.')
@@ -185,6 +201,8 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
   if(candidateId!==null&&(!d.manual||d.pending||!d.rows.some(row=>row.id===candidateId)))throw Error('Выберите прокси из актуального списка.')
   if(d.wizard.status().checking)throw Error('Проверка уже выполняется.')
   d.loading=true;d.error=null;d.health=null;bind(d,null)
+  const reservingManual=d.manual&&!!candidateId
+  if(reservingManual)reserving=true
   try{
    if(!routeRequest||!d.license.route){
     d.error='Сервер подписок не подтвердил поддержку двух отдельных маршрутов Pro. Повторите вход после обновления сервера или обратитесь в поддержку.'
@@ -195,11 +213,15 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
     d.rows=await request(d,'list')
     if(!d.rows.length)d.error='Сейчас нет свободных прокси. Обновите список позже или обратитесь к администратору.'
    }else{
+    if(reservingManual){
+     try{save({...load(),manualProfileDraft:{profileId:d.profileId,primaryId:d.license.route.id,until:now()+15*60*1000}})}
+     catch{d.error='Не удалось сохранить черновик профиля. Проверьте свободное место и повторите выбор.';throw Error(d.error)}
+    }
     const result=await request(d,'offer',d.pending?.candidateId||candidateId)
     bind(d,result)
    }
   }catch(e){d.error=d.error||(e?.code==='PROXY_AUTH_REQUIRED'?'Текущий прокси отклонил авторизацию (CONNECT HTTP 407). Повторите проверку или обратитесь к администратору.':noSecond)}
-  finally{d.loading=false}
+  finally{d.loading=false;if(reservingManual)reserving=false}
   return status(check(d.id))
  }
  async function commit(d,data){
@@ -213,7 +235,9 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
     throw Error(d.error)
    }
    const pending={profileId:d.profileId,primaryId:d.license.route.id,...(d.manual?identifiers(d.candidate.route):{}),...(d.regionPolicy==='flexible'?{region_policy:'flexible'}:{})}
-   save({...load(),pendingProfileRoute:pending})
+   const next={...load(),pendingProfileRoute:pending}
+   if(d.manual)delete next.manualProfileDraft
+   save(next)
    if(d.manual)d.pending=pending
    let assigned
    try{assigned=await request(d,'bind')}
@@ -252,7 +276,11 @@ function createProfileOnboarding({session,authorized,create,verify,inspectEnviro
    if(!draft||draft.id!==a.draftId||draft.committing)return {ok:false}
    const d=draft
    clear()
-   if(d.manual&&(d.pending||d.offer))return {ok:await release(d,d.pending||d.offer)}
+   if(d.manual&&(d.pending||d.offer)){
+    cancelling=true
+    try{return {ok:await release(d,d.pending||d.offer)}}
+    finally{cancelling=false}
+   }
    return {ok:true}
   }
   const d=check(a.draftId)

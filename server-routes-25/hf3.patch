@@ -182,14 +182,29 @@
          return result
 --- a/app/geoip_admin.py
 +++ b/app/geoip_admin.py
-@@ -26,5 +26,5 @@
-         row=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
+@@ -24,7 +24,9 @@
+     # Read exact snapshot, then release database connection before network.
+     with closing(dbmod.connect(path)) as db:
+-        row=db.execute("SELECT * FROM proxies WHERE id=?",(pid,)).fetchone()
++        row=db.execute("""SELECT p.*,COALESCE(g.generation,0) AS probe_generation
++            FROM proxies p LEFT JOIN pro_probe_generation g ON g.proxy_id=p.id
++            WHERE p.id=?""",(pid,)).fetchone()
          if row is None: raise NotFound()
 -        if row["status"]=="disabled": raise Unavailable()
 +        if row["status"] in ("disabled","retired"): raise Unavailable()
          snapshot=dict(row)
          prev=geoip_guard.public_state(db,pid,key=key,now_ms=now_ms())
-@@ -79,6 +79,6 @@
+@@ -52,4 +54,9 @@
+             with closing(dbmod.connect(path)) as db, db:
+                 db.execute("BEGIN IMMEDIATE")
++                current=db.execute("""SELECT p.status,COALESCE(g.generation,0) AS generation
++                    FROM proxies p LEFT JOIN pro_probe_generation g ON g.proxy_id=p.id
++                    WHERE p.id=?""",(pid,)).fetchone()
++                if not current or current["status"] in ("disabled","retired") or current["generation"]!=snapshot["probe_generation"]:
++                    raise Unavailable()
+                 geoip_guard.record(db,proxy_id=pid,captured_tag=tag,vendor_country=snapshot["country"],
+                     observed_country=result.get("observed_country"),source=result["source"],
+@@ -79,6 +86,6 @@
  _worker=None
  def _cycle(path):
 -    # Recheck only pool entries and reservations with no bound profile.
@@ -198,7 +213,7 @@
 +    # existing flexible manual bindings even when new offers are disabled.
      while not _stop.wait(60):
          try:
-@@ -87,11 +87,15 @@
+@@ -87,11 +94,15 @@
                  rows=db.execute("""SELECT p.id FROM proxies p
                      LEFT JOIN proxy_geoip_current g ON g.proxy_id=p.id
 -                    WHERE (p.status IN ('free','quarantined') OR EXISTS
@@ -382,7 +397,7 @@
    const meta=node('div',null,'proxy-meta')
    meta.append(node('div','Проверка: '+(v.checkedAt?new Date(v.checkedAt).toLocaleString('ru'):'не проводилась')))
 -  const binding=x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
-+  const binding=x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:x.catalog?.owner||'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='quarantined'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
++  const binding=x.catalog?.state==='reserved'?'Ожидает решения пользователя':x.status==='assigned'?'Назначен · лицензия №'+(Number.isSafeInteger(x.assigned_license_id)?x.assigned_license_id:x.catalog?.owner||'—'):x.status==='free'?'Свободен в каталоге · пригодность определяет сервер':x.status==='quarantine'||x.status==='quarantined'||x.status==='unverified'?'На проверке':'Статус пула: '+(['disabled','blocked','retired'].includes(x.status)?'неактивен':'неизвестен')
    meta.append(node('div',binding))
    const actions=node('div',null,'proxy-actions'),verify=node('button',verifyPending.has(x.id)?'Проверяем…':'Проверить','ghost')
 @@ -166,5 +271,5 @@
@@ -399,7 +414,25 @@
 +  item.append(head,geoLine,countries,meta,actions);catalogControls(item,x,meta,actions,verify);host.append(item)
   }
   filterRows()
-@@ -223,5 +328,5 @@
+@@ -197,5 +302,16 @@
+   if(seq!==generation)return
+   if(!d||typeof d.verification!=='object')throw Error('bad response')
+-  proxyRows=proxyRows.map(x=>x.id===id?{...x,verification:d.verification}:x)
++  if(manualSupported){
++   // A check can move an endpoint into or out of quarantine. Do not retain
++   // the previous availability label or overwrite another row's newer check.
++   const rows=await fetch('/v1/admin/proxies',{headers:headers(),cache:'no-store',credentials:'omit',redirect:'error'})
++   if(seq!==generation)return
++   if(!rows.ok)throw Error('catalog')
++   const current=await rows.json()
++   if(seq!==generation)return
++   const item=Array.isArray(current)&&current.find(x=>x?.id===id)
++   if(!item?.catalog)throw Error('catalog')
++   proxyRows=proxyRows.map(x=>x.id===id?item:x)
++  }else proxyRows=proxyRows.map(x=>x.id===id?{...x,verification:d.verification}:x)
+   $('proxyCapability').textContent='Диагностика обновлена. Связь, география и привязка показаны отдельно.'
+  }catch{if(seq===generation)$('proxyCapability').textContent='Не удалось получить подтверждённый результат диагностики.'}
+@@ -223,5 +339,5 @@
   finally{arr=null;proxyBusy=false;updateCapability();if(seq===generation)renderProxyRows()}
  }
 -setInterval(()=>{if(!$('panel').hidden&&!proxyBusy&&!verifyPending.size&&!document.activeElement?.closest('.proxy-item'))renderProxyRows()},30000)

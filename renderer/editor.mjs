@@ -334,6 +334,10 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
   if(e.source!==frame.contentWindow||!e.data||typeof e.data!=='object')return
   if(e.data.kind==='chatik-preview-ready'&&pendingPreview){const data=pendingPreview;pendingPreview=null;if(!data.allowed())return;frame.contentWindow.postMessage({kind:'chatik-preview-document',html:data.html},'*')}
   if(frame.getAttribute('sandbox')==='allow-scripts'){
+   if(e.data.kind==='chatik-preview-media-blocked'&&!siteToken&&!$('previewSite').hidden){
+    const msg='Выберите «JS и медиа» для локального плеера. Внешний HTTPS-адрес откройте в браузере.'
+    previewStatus(msg);addPreviewLog('warn',msg)
+   }
    if(e.data.kind==='chatik-preview-error'){const msg=String(e.data.message||'Ошибка скрипта').slice(0,200);previewStatus('Интерактивно · сеть отключена',msg);addPreviewLog('error',msg)}
    if(e.data.kind==='chatik-site-ready'&&siteToken){
     clearTimeout(siteTimer)
@@ -524,6 +528,20 @@ export function createEditor({$,el,btn,icon,call,notify,view,treeOpen,root,attac
     if(interactive){
      // Preserve selectors and handlers, suppress link navigation before project scripts.
      const guard=doc.createElement('script');guard.textContent=navigationGuard(idPrefix);doc.body.append(guard)
+     // Script-created players are absent from the HTML scan. Offer the trusted
+     // mode on a blocked load, without granting additional access automatically.
+     const mediaHint=doc.createElement('script')
+     mediaHint.textContent=`(()=>{
+      function hint(e){
+       if(e.type==='error'?!(e.target instanceof HTMLMediaElement||e.target instanceof HTMLSourceElement):e.effectiveDirective!=='media-src')return
+       removeEventListener('securitypolicyviolation',hint)
+       removeEventListener('error',hint,true)
+       parent.postMessage({kind:'chatik-preview-media-blocked'},'*')
+      }
+      addEventListener('securitypolicyviolation',hint)
+      addEventListener('error',hint,true)
+     })()`
+     doc.body.append(mediaHint)
      // Diagnostics are display-only; project code has no access to the app renderer.
      const monitor=doc.createElement('script');monitor.textContent="(()=>{let count=0;const report=(kind,level,message)=>{if(count++<50)parent.postMessage({kind,level,message:String(message).slice(0,200)},'*')};for(const level of ['log','info','warn','error']){const old=console[level].bind(console);console[level]=(...args)=>{old(...args);report('chatik-preview-console',level,args.map(x=>['string','number','boolean','undefined','bigint'].includes(typeof x)||x===null?String(x):'[object]').join(' '))}}addEventListener('error',e=>report('chatik-preview-error','error',e.message||'Ошибка скрипта'));addEventListener('unhandledrejection',e=>report('chatik-preview-error','error',e.reason?.message||'Ошибка Promise'))})()";doc.body.append(monitor)
      for(const source of discovered){

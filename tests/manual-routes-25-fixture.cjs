@@ -2,9 +2,9 @@
 // Test-only protocol peer, no accounts or network. Server behavior must also
 // be verified independently against the Python implementation and deployment.
 const {randomUUID}=require('node:crypto'),assert=require('node:assert/strict')
-const {licensing}=require('../main/route')
-const {createProfileOnboarding}=require('../main/new-profile-onboarding')
-module.exports=function fixture({registry}={}){
+module.exports=function fixture({registry,main=name=>require('../main/'+name)}={}){
+ const {licensing}=main('route')
+ const {createProfileOnboarding}=main('new-profile-onboarding')
  const primary={ok:true,license:{plan:'pro',country:'DE',expires_at:'2035-01-01'},proxy:{type:'http',host:'primary.invalid',port:1234},
   route:{protocol:2,id:randomUUID(),country:'DE',slot:1,bound:true,profile_id:'primary',manual_secondary_available:true,flexible_secondary_available:true}}
  const rows=['DE','NL','DE','NL'].map((country,i)=>({id:randomUUID(),name:['Берлин','Амстердам','Франкфурт','Роттердам'][i],country,protocol:i===1?'https':'http',password:'never-public'}))

@@ -3,7 +3,7 @@ import './activity-status.css'
 import {activityText} from './chat-activity.mjs'
 const plural=new Intl.PluralRules('ru')
 const instances=new WeakMap()
-const statuses=new Set(['preparing','thinking','reading','editing','checking','tool','approval','responding','stopping','completed','cancelled','error'])
+const statuses=new Set([...Object.keys(activityText),'stopping'])
 const defaultElapsed=ms=>{const sec=Math.max(0,Math.floor(ms/1000));return (sec>=60?Math.floor(sec/60)+' мин ':'')+sec%60+' с'}
 const types={command:'Выполняет команду',file:'Работает с файлами',mcp:'Вызывает MCP',plan:'Обновляет план',context:'Обновляет контекст',model:'Меняет модель',warning:'Предупреждение',hook:'Выполняет обработчик',web:'Ищет в интернете',agent:'Работает субагент', 'image-view':'Просматривает изображение','image-generation':'Создаёт изображение'}
 export function taskStatusModel({turn,status,summary,quota,now=Date.now()}){
@@ -47,6 +47,7 @@ export function mountActivityStatus({document:doc=globalThis.document,now=Date.n
   operation.textContent=['reading','editing'].includes(m.kind)&&m.operation===types.file?'':m.operation||''
   details.disabled=m.count==null||m.count===0
   stop.disabled=m.kind==='stopping'
+  stop.textContent=m.kind==='queued'?'Снять с очереди':'■ Остановить'
   const sig=JSON.stringify([m.rows,m.checked,m.quotaError,m.provider,m.source]);if(sig===lastSignature)return;lastSignature=sig
   limits.replaceChildren()
   if(m.provider!=='codex'){note.textContent='Расход отдельной задачи: нет подтверждённых данных';return}

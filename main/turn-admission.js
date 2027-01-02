@@ -15,10 +15,12 @@ function admission({limit,active,notify}){
    if(r.started)continue
    if(running.length>=limit||[...running,...blocked].some(t=>conflicts(t,r))){
     blocked.push(r)
-    if(!r.queued){r.queued=true;notify(r,'queued')}
+    if(!r.queued){r.queued=true;r.queuedAt=Date.now();notify(r,'queued')}
     continue
    }
-   r.started=true;running.push(r);r.resolve()
+   r.started=true;running.push(r)
+   if(r.queued)notify(r,'preparing')
+   r.resolve()
   }
  }
  async function reserve(input){
@@ -29,15 +31,28 @@ function admission({limit,active,notify}){
   requests.set(r.turnId,r)
   pump()
   await ready
-  return {check(){if(r.cancelled)throw Error('Запуск отменён.')},release(){requests.delete(r.turnId);pump()}}
+  return {check(){if(r.cancelled)throw Error('Запуск отменён.')},release(){
+   if(requests.get(r.turnId)!==r)return
+   requests.delete(r.turnId)
+   if(r.queued&&!active().some(t=>t.turnId===r.turnId))notify(r,r.cancelled?'cancelled':'error','end')
+   pump()
+  }}
  }
  function cancel({chatId,turnId}){
   const r=requests.get(turnId)
   if(!r||r.chatId!==chatId)return false
   r.cancelled=true
-  if(!r.started){requests.delete(turnId);r.reject(Error('Задача снята с очереди.'));pump()}
+  if(!r.started){requests.delete(turnId);notify(r,'cancelled','end');r.reject(Error('Задача снята с очереди.'));pump()}
   return true
  }
- return {get size(){return requests.size},reserve,busy,pump,cancel,clear(){for(const r of [...requests.values()].reverse())cancel(r)}}
+ // Never expose reservation callbacks or treat a granted slot as a started provider.
+ function pending(){
+  return [...requests.values()].filter(r=>r.queued).map(r=>({
+   profileId:r.profileId,projectId:r.projectId,chatId:r.chatId,turnId:r.turnId,root:r.root,
+   provider:r.provider,label:r.label,status:r.started?'preparing':'queued',started:false,
+   startedAt:r.queuedAt,updatedAt:r.queuedAt
+  }))
+ }
+ return {get size(){return requests.size},hasChat:id=>[...requests.values()].some(r=>r.chatId===id),pending,reserve,busy,pump,cancel,clear(){for(const r of [...requests.values()].reverse())cancel(r)}}
 }
 module.exports={admission}
