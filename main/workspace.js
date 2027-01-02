@@ -2368,6 +2368,11 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
    }
    case 'stop':if(!scopedControl(a))return admission.cancel(a);scopedControl(a).stop();return
    case 'stopBackground':background.get(a.folder)?.stop();return
+   case 'question:answer':{
+    const v=artifactView
+    if(internal||a.profileId!==workProfile.id||!a.turnId||!a.chatId||a.root!==db.root||!v||v.db!==db||v.renderer!==e.sender||v.chatId!==a.chatId||v.root!==a.root||v.projectId!==pm.active(db)?.id)return false
+    return scopedControl({turnId:a.turnId,chatId:a.chatId,folder:a.root})?.answerQuestion?.(a.id,a.values)===true
+   }
    case 'reply':scopedControl(a)?.respond(a.id,a.allow===true);return
    case 'usage':{
     if(job)throw Error('Дождитесь завершения запроса')
@@ -2507,6 +2512,9 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
      },async steer(text,images=[]){
      if(!codex||!task?.steer)throw Error('Дождитесь начала ответа Codex или добавьте в очередь')
      await task.steer(text,images)
+    },answerQuestion(id,values){
+      if(!codex||stopped||!isAuthorized()||!localTest()||lightSession()||db.room?.enabled||db!==sendDB||db.root!==origin||!activity||activity.ended||chatWork.get(chat.id,turnId)!==activity||env().HTTPS_PROXY!==childEnv.HTTPS_PROXY)return false
+      return task?.answerQuestion?.(id,values)===true
     },stop(){stopped=true;task?.stop()},respond(...args){task?.respond(...args)}}
     if(parallel)background.set(slot,control)
     const started=Date.now(),epoch=++taskEpoch,overlap=parallel||background.size>0||chatWork.count()>0
@@ -2718,6 +2726,7 @@ function workspace({guard,lightSession=()=>null,backend,win,proxyUrl,proxy,prepa
         agentArgs.executionGate29=proofAPI.createExecutionGate29({expectedProof:s.proof,nativeAttemptId:plannerRef.attemptId,nativeTurnId:turnId,expectedTurnBinding:turnBinding,scope:()=>validRun()?{...s.pinned,authorized:true,online:true,routeVerified:true,ownerSelected:true,routeCheckedAt:s.routeCheckedAt,confirmed:true,journaled:true,nativeAttemptId:plannerRef.attemptId,nativeTurnId:turnId,turnBinding}:null})
        }
        task=(codex?agents.codex:engine.start)({...agentArgs,emit:data=>{
+       if(data.kind==='question'||data.kind==='question-end'){inform({...data,profileId:workProfile.id,turnId,chatId:chat.id,root:folder});return}
        if(data.kind==='provider-quota-snapshot'){
          try{if(codex&&activity&&chatWork.get(chat.id,turnId)===activity&&!activity.ended&&!stopped&&!providerEnd&&db===sendDB&&isAuthorized()&&localTest()&&!session&&!db.room?.enabled&&env().HTTPS_PROXY===childEnv.HTTPS_PROXY){quotaRefresh.observe(data.rows);if(recoveryId||resumed?.recoveryId)recovery.observeQuota(recoveryId||resumed.recoveryId,data.rows)}}catch{}
          return

@@ -63,6 +63,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
  const liveEvents=createCodexLiveEvents({emit})
  const safe=x=>String(x||'').replace(/https?:\/\/[^\s/@:]+:[^\s/@]*@/gi,'https://***@').slice(0,600)
  const send=msg=>{if(child.stdin.writable)child.stdin.write(JSON.stringify(msg)+'\n')}
+ const questions=require('./codex-questions').requests({send,emit,current:p=>!!threadId&&!!turnId&&!ended&&child.stdin.writable&&p.threadId===threadId&&p.turnId===turnId})
  function rpc(method,params){
   return new Promise((resolve,reject)=>{
    if(ended||!child.stdin.writable)return reject(Error('Сеанс Codex закрыт'))
@@ -81,7 +82,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   for(const p of pending.values()){clearTimeout(p.timeout);p.reject(Error('Запрос завершён'))}
   pending.clear()
   for(const id of asks.keys())emit({kind:'cancel',id})
-  asks.clear()
+  asks.clear();questions.clear()
   child.stdin.end()
   const timer=setTimeout(()=>child.kill(),1600)
   timer.unref()
@@ -118,6 +119,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
    finish('Codex owner execution proof changed; no prompt sent');return
   }
   if(m.id!=null){
+   if(method==='item/tool/requestUserInput'){questions.receive(m.id,p);return}
    const cmd=method==='item/commandExecution/requestApproval',file=method==='item/fileChange/requestApproval'
    if(!cmd&&!file){send({id:m.id,error:{code:-32601,message:'Unsupported request'}});return}
    if(!writable||!threadId||p.threadId!==threadId||!turnId||p.turnId!==turnId){send({id:m.id,result:{decision:'decline'}});return}
@@ -136,6 +138,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   try{liveEvents.receive(method,p,threadId,turnId)}catch{} // Optional UI metadata must never interrupt a provider turn.
   if(method==='error'&&p.willRetry===false&&turnId&&p.turnId===turnId){terminalQuota=providerQuota.classifyCodexFailure(p.error,{snapshot:quotaSnapshot})}
   else if(method==='serverRequest/resolved'){
+   if(questions.resolved(p.requestId))return
    const id='codex-'+p.requestId
    if(asks.delete(id))emit({kind:'cancel',id})
   }else if(method==='item/agentMessage/delta'){
@@ -189,7 +192,7 @@ function codex({cwd,env,prompt,emit,launch=spawn,bin,session,writable=false,imag
   emit({kind:'provider-turn',threadId,turnId})
  }
  start().catch(e=>finish(e.message))
- return {done,respond,async readQuota(){
+ return {done,respond,answerQuestion:questions.answer,async readQuota(){
    if(ended||!turnId)throw Error('Сеанс Codex завершён')
    const expected=turnId,result=await rpc('account/rateLimits/read',{})
    if(ended||turnId!==expected)throw Error('Сеанс Codex изменился')
